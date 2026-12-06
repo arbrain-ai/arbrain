@@ -53,7 +53,7 @@
     "dagre": "^0.8.5",
     "date-fns": "^4.1.0",
     "docx-preview": "^0.4.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "fflate": "^0.8.3",
     "fontkit": "^2.0.4",
     "highlight.js": "^11.11.1",
