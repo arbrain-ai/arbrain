@@ -172,6 +172,17 @@ export function pasoDeFlecha(tecla: string, shift: boolean): { segundos: number 
   return shift ? { fotogramas: signo } : { segundos: signo * SALTO_FLECHA_S }
 }
 
+/**
+ * La proporción con la que se encuadra un video (30 nov 2026, Daniel desde el iPhone: un horizontal tenía que verse completo
+ * sin girar el teléfono). Manda la sonda del servidor; si no la hay (un enlace del chat, una evidencia), lo que el propio
+ * <video> dice al cargar sus metadatos (videoWidth × videoHeight); sin nada, 16:9.
+ */
+export function proporcionVideo(sonda?: { ancho: number | null; alto: number | null } | null, natural?: { ancho: number; alto: number } | null): number {
+  if (sonda?.ancho && sonda?.alto) return sonda.ancho / sonda.alto
+  if (natural && natural.ancho > 0 && natural.alto > 0) return natural.ancho / natural.alto
+  return 16 / 9
+}
+
 // ── Pantalla completa y volumen ──
 /** Sin movimiento del ratón ni toques, la capa de controles (y el cursor) se van tras este tiempo. */
 export const OCULTAR_MANDO_MS = 2500

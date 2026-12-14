@@ -10,7 +10,9 @@ import { pathToFileURL } from 'node:url'
 import { ClaudeInteractiveSession, requireClaudeSubscription } from './claude-session.js'
 import { dirClaudeAlternaO } from '../cuentas-alternas.js'
 
-export interface ClaudeCapabilities { configuredModel?: string | null; configuredEffort?: string | null; settingsSource?: string | null; account: string; observedAt: string; models: ModelInfo[]; commandNames: string[]; agentNames: string[] }
+export interface ClaudeCapabilities { configuredModel?: string | null; configuredEffort?: string | null; settingsSource?: string | null; account: string; observedAt: string; models: ModelInfo[]; commandNames: string[]; agentNames: string[]
+  /** Quién está conectado y con qué plan, leído del CLI (`accountInfo`), para el selector de proveedores (11 dic 2026). */
+  identidad?: { email: string | null; plan: string | null } }
 /** Preserve advertised context qualifiers even when resolvedModel omits them. */
 export function pinnedClaudeModel(row: ModelInfo): string | undefined {
   const canonical = row.resolvedModel ?? (row.value.startsWith('claude-') ? row.value : undefined)
@@ -85,10 +87,12 @@ export function createClaudeCatalog(cwd: string): ClaudeCapabilityCatalog {
     try {
       return await Promise.race([
         (async () => {
-          requireClaudeSubscription(await session.query.accountInfo())
+          const info = await session.query.accountInfo()
+          requireClaudeSubscription(info)
           const init = await session.query.initializationResult()
           const settings = await readClaudeSettings(cwd, account)
-          return { ...settings, account, observedAt: new Date().toISOString(), models: init.models, commandNames: init.commands.map(command => command.name), agentNames: init.agents.map(agent => agent.name) }
+          const identidad = { email: typeof info.email === 'string' ? info.email : null, plan: typeof info.subscriptionType === 'string' ? info.subscriptionType : null }
+          return { ...settings, account, identidad, observedAt: new Date().toISOString(), models: init.models, commandNames: init.commands.map(command => command.name), agentNames: init.agents.map(agent => agent.name) }
         })(),
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Claude capability discovery timed out')), 15_000) }),
       ])

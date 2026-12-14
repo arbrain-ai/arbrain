@@ -12,7 +12,7 @@ const SEMANA = { action: 'snapshot', from: '2026-10-19T06:00:00.000Z', to: '2026
 
 test('la edición cliente abre el calendario y sus rutas, pero no el scheduler de crons', () => {
   assert.equal(seccionPanelPermitida('calendario', true), true)
-  assert.equal(seccionPanelPermitida('finanzas', true), false)
+  assert.equal(seccionPanelPermitida('salud', true), false)
   assert.equal(vistaPermitidaEnCliente('calendario', true), true)
   assert.equal(apiPermitidaEnCliente('/api/planning'), true)
   assert.equal(apiPermitidaEnCliente('/api/planning/objectives'), true)

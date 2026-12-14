@@ -7,7 +7,8 @@
  * original sigue con su vista viva (RutinasViva.tsx).
  *
  * «De Arbrain» (1 nov 2026): debajo, las precargadas que trae la app (reporte de la mañana, cierre, semana, mes y otras),
- * en pausa hasta que el dueño pulsa «Activar». Cada una dice para qué le sirve y dónde deja su reporte; un reporte que
+ * en pausa hasta que el dueño pulsa «Activar» (salvo «Tu memoria de la noche», que va primera y nace activa en una
+ * instalación nueva; en una que ya existía le llega una tarjeta para activarla). Cada una dice para qué le sirve y dónde deja su reporte; un reporte que
  * llegó y no ha visto lleva «Nuevo» (la edición cliente no tiene campana: este es su aviso dentro de la app).
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -88,7 +89,7 @@ function RutinasDelDueno({ incrustada = false, sinLoops = false }: { incrustada?
         <p className={c.ceja} id="rutinas-de-arbrain">{tr('De Arbrain')}</p>
         {nuevos.length > 0 && <span className={c.nuevo} role="status">{trn(nuevos.length, '1 reporte nuevo', '{n} reportes nuevos')}</span>}
       </div>
-      <p className={c.nota}>{tr('Rutinas que Arbrain preparó para ti. Vienen en pausa: actívalas en un clic. Cada una deja su reporte en tu cerebro y te avisa al terminar, en tu computadora y en tu teléfono si lo conectaste.')}</p>
+      <p className={c.nota}>{tr('Rutinas que Arbrain preparó para ti. Las que están en pausa se activan en un clic. Cada una deja su reporte en tu cerebro y te avisa al terminar, en tu computadora y en tu teléfono si lo conectaste.')}</p>
       {data.suscripcion && <p className={c.aviso} role="note">{tr('Con tu suscripción de Claude estas rutinas no corren solas, ni siquiera al probarlas: la suscripción es para tu uso directo. Para que corran, conecta una llave en Ajustes › Llaves.')}</p>}
       <ul className={c.lista}>{deArbrain.map(r => <Fila key={r.id} r={r} nuevo={nuevos.includes(r)} alVer={() => marcarVisto(r.id, porId.get(r.id)?.last_run ?? 0)} />)}</ul>
     </section>}

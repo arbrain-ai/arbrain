@@ -1,0 +1,19 @@
+/* Paleta del editor .md estilo Notion (7 dic 2026): colores de resaltado como Notion (fondo suave en claro, velo en oscuro),
+   iconos de callout (máscaras SVG) y búsqueda. Es una paleta de DATO (el color lo elige quien escribe y viaja en el .md
+   como `<mark data-color>`), declarada en scripts/diseno/colores.mjs › PALETAS_DATO. */
+.paleta {
+  --r-amarillo: rgb(251, 236, 180); --r-verde: rgb(221, 237, 219); --r-azul: rgb(214, 234, 244); --r-morado: rgb(234, 226, 244);
+  --r-rosa: rgb(247, 224, 236); --r-rojo: rgb(251, 222, 224); --r-naranja: rgb(250, 225, 202); --r-gris: rgb(232, 232, 229);
+  /* fase 2: sugerencias de Levy como Google Docs (insertado verde subrayado, borrado rojo tachado) y lo comentado */
+  --sug-inserta: rgb(19, 115, 51); --sug-inserta-fondo: rgba(19, 115, 51, 0.08); --sug-borra: rgb(197, 34, 31);
+  --comentado-fondo: rgba(250, 204, 21, 0.22); --comentado-borde: rgba(217, 160, 6, 0.85);
+  --buscar-coincide: rgba(250, 204, 21, 0.35); --buscar-actual: rgba(249, 115, 22, 0.55); --buscar-actual-borde: rgba(249, 115, 22, 0.7);
+  --icono-callout-base: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5 .7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
+  --icono-callout-levy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z'/%3E%3C/svg%3E");
+}
+:global(.dark) .paleta {
+  --r-amarillo: rgba(250, 204, 21, 0.28); --r-verde: rgba(34, 197, 94, 0.24); --r-azul: rgba(59, 130, 246, 0.26); --r-morado: rgba(168, 85, 247, 0.26);
+  --r-rosa: rgba(236, 72, 153, 0.24); --r-rojo: rgba(239, 68, 68, 0.26); --r-naranja: rgba(249, 115, 22, 0.26); --r-gris: rgba(148, 163, 184, 0.26);
+  --sug-inserta: rgb(110, 231, 150); --sug-inserta-fondo: rgba(34, 197, 94, 0.12); --sug-borra: rgb(252, 129, 129);
+  --comentado-fondo: rgba(250, 204, 21, 0.16); --comentado-borde: rgba(250, 204, 21, 0.75);
+}

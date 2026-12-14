@@ -4,7 +4,7 @@
  * El alumno genera un token en su perfil de arbrain.ai («Conectar mi cerebro») y lo pega en Ajustes. Desde entonces,
  * una vez al día (y con «Enviar ahora») el daemon manda UNA señal mínima de avance:
  *   instalado y versión · meta del mes, la semana y el día (presentes o no; el texto solo si el alumno lo permite) ·
- *   hábitos activos y días cumplidos en 7 días (nombres solo con permiso) · conversaciones con Levy en 7 días (solo el
+ *   hábitos activos y días cumplidos en 7 días (nombres solo con permiso; de un hábito privado no sale nada) · conversaciones con Levy en 7 días (solo el
  *   número) · eventos del calendario · ofertas y conversaciones de venta que el alumno anota a mano.
  * NUNCA sale texto de conversaciones, memoria ni archivos: la señal se arma aquí campo por campo y es lo mismo que se
  * enseña en la vista previa.
@@ -183,6 +183,23 @@ export function metasVigentes(contenido: string, hoy: string): Record<'mes' | 's
   return out
 }
 
+/** Principios de hábitos del alumno (`lib/sistema/atomicos.ts`): ahí vive la marca `privado` de cada hábito. */
+const RUTA_ATOMICOS = '.claude/plan/habitos-atomicos.json'
+/**
+ * Claves de los hábitos marcados privados. Sin archivo: ninguno es privado. Archivo ilegible: null, porque no se sabe
+ * cuál es privado y entonces no sale ningún hábito (falla cerrada).
+ */
+export function habitosPrivados(contenido: string | null): Set<string> | null {
+  if (contenido === null) return new Set()
+  try {
+    const doc = JSON.parse(contenido) as { habitos?: unknown }
+    const h = doc && typeof doc === 'object' ? doc.habitos : undefined
+    if (h === undefined) return new Set()
+    if (!h || typeof h !== 'object' || Array.isArray(h)) return null
+    return new Set(Object.entries(h as Record<string, { privado?: unknown } | null>).filter(([, v]) => v?.privado === true).map(([k]) => k))
+  } catch { return null }
+}
+
 interface Habitos { habitos?: Array<{ clave?: string; nombre?: string; activo?: boolean }>; registro?: Record<string, Record<string, { hecho?: boolean | null }>> }
 interface Calendario { eventos?: Array<{ actualizado?: string; creado?: string }> }
 
@@ -241,7 +258,12 @@ export class Progreso {
     let h: Habitos = {}
     try { h = JSON.parse(leer('.claude/plan/habitos.json') ?? '{}') } catch { /* ilegible: sin hábitos */ }
     const dias7 = Array.from({ length: 7 }, (_, i) => sumarDia(hoy, -i))
-    const activos = (h.habitos ?? []).filter(x => x && typeof x.clave === 'string' && x.activo !== false)
+    // Regla de la hoguera (6 dic 2026, Daniel: «privado quiere decir que no sale»): del hábito que el alumno marcó
+    // privado no sale NADA, ni nombre, ni clave, ni cuántos días lo cumplió, ni que existe (no cuenta en
+    // `habitos_activos`), con o sin «compartir texto». Si quiere compartirlo, lo desmarca. Principios ilegibles: no se
+    // sabe cuál es privado, así que no sale ningún hábito (falla cerrada).
+    const privados = habitosPrivados(leer(RUTA_ATOMICOS))
+    const activos = privados === null ? [] : (h.habitos ?? []).filter(x => x && typeof x.clave === 'string' && x.activo !== false && !privados.has(x.clave))
     const habitos = activos.slice(0, 20).map(x => ({
       dias_7: dias7.filter(d => h.registro?.[d]?.[x.clave!]?.hecho === true).length,
       ...(texto ? { nombre: String(x.nombre || x.clave).slice(0, 80) } : {}),

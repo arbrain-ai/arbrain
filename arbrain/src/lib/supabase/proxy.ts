@@ -82,7 +82,10 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute = isAuthRoute ||
                         request.nextUrl.pathname.startsWith('/check-email') ||
                         request.nextUrl.pathname.startsWith('/forgot-password') ||
-                        request.nextUrl.pathname.startsWith('/update-password')
+                        request.nextUrl.pathname.startsWith('/update-password') ||
+                        // Lector flotante (9 dic 2026): la vista que monta la app nativa del lector, sin sesión web. No trae
+                        // datos ni voz por sí misma: el texto y el audio llegan solo por el puente de esa app (puente.ts).
+                        request.nextUrl.pathname === '/lector-flotante'
 
   // API routes: bearer-only endpoints pass through (no session cookie).
   // But if a session exists with a non-whitelisted email, block it.

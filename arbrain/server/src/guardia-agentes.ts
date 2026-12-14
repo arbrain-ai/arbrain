@@ -126,6 +126,8 @@ const notaComentario = (comentario: string) => `ARBRAIN · La persona aprobó es
 
 type Decision = SyncHookJSONOutput
 const negarHook = (razon: string): Decision => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: razon } })
+/** Razón del PreToolUse cuando corre porque la persona lo aprobó en su tarjeta (no por la política). */
+export const RAZON_PERSONA = 'La persona lo aprobó en Arbrain.'
 const mensajeNegado = (motivo: string) => `Guardia de Arbrain: ${motivo}. No se ejecutó. No busques otra vía; si de verdad hace falta, pídele a la persona que lo haga ella misma.`
 
 /**
@@ -450,9 +452,44 @@ export function guardiaHooks(registrar: (evento: Record<string, unknown>) => voi
         aprobadaPorLaPersona(input.tool_name, input.tool_input)
         const cambiado = fueraDelSandbox(input.tool_name, input.tool_input)
         if (cambiado && input.tool_use_id) { if (fueraDelSandboxPorId.size > 1000) fueraDelSandboxPorId.clear(); fueraDelSandboxPorId.add(input.tool_use_id) }
-        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'La persona lo aprobó en Arbrain.', ...(cambiado ? { updatedInput: cambiado } : {}), ...(r.comentario ? { additionalContext: notaComentario(r.comentario) } : {}) } }
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: RAZON_PERSONA, ...(cambiado ? { updatedInput: cambiado } : {}), ...(r.comentario ? { additionalContext: notaComentario(r.comentario) } : {}) } }
       }],
     }],
+  }
+}
+
+/** Una llamada de herramienta de un motor que no es el SDK (Codex): de qué sesión, en qué carpeta y con qué id. */
+export interface LlamadaMotor { sesion?: string; cwd?: string; id?: string; signal?: AbortSignal }
+export type VeredictoGuardia = { ok: true; comentario?: string; fueraDelSandbox?: boolean; porPersona?: boolean } | { ok: false; razon: string }
+
+/**
+ * Codex en la edición cliente (14 dic 2026): la MISMA guardia de los hooks del SDK (pausa, política, «Córrelo tú»,
+ * confirmación humana literal I8, bitácora, contaminada) para un motor que pide permiso por RPC. `antes` corre el
+ * PreToolUse y traduce su salida a un veredicto; `despues`, el PostToolUse (marca la sesión si lo que entró es de
+ * afuera). No duplica la política: si cambia la de Claude, cambia la de Codex.
+ */
+export function guardiaParaMotor(registrar: (evento: Record<string, unknown>) => void = () => {}, op: OpcionesGuardia = {}): {
+  antes: (herramienta: string, input: unknown, l: LlamadaMotor) => Promise<VeredictoGuardia>
+  despues: (herramienta: string, input: unknown, l: LlamadaMotor) => Promise<void>
+  prompt: (texto: string, l: LlamadaMotor) => Promise<void>
+} {
+  const g = guardiaHooks(registrar, op)
+  const base = (evento: string, l: LlamadaMotor) => ({ hook_event_name: evento, session_id: l.sesion ?? '', transcript_path: '', cwd: l.cwd ?? '', permission_mode: 'default' })
+  return {
+    antes: async (herramienta, input, l) => {
+      const id = l.id ?? `motor-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const out = await g.PreToolUse[0].hooks[0]({ ...base('PreToolUse', l), tool_name: herramienta, tool_input: input, tool_use_id: id } as HookInput, id, { signal: l.signal ?? new AbortController().signal })
+      const h = (out as SyncHookJSONOutput).hookSpecificOutput as { permissionDecision?: string; permissionDecisionReason?: string; updatedInput?: unknown; additionalContext?: string } | undefined
+      if (h?.permissionDecision === 'deny') return { ok: false, razon: h.permissionDecisionReason ?? mensajeNegado('la guardia lo negó') }
+      return { ok: true, ...(h?.additionalContext ? { comentario: h.additionalContext } : {}), ...(h?.updatedInput ? { fueraDelSandbox: true } : {}), ...(h?.permissionDecisionReason === RAZON_PERSONA ? { porPersona: true } : {}) }
+    },
+    despues: async (herramienta, input, l) => {
+      const id = l.id ?? ''
+      try { await g.PostToolUse[0].hooks[0]({ ...base('PostToolUse', l), tool_name: herramienta, tool_input: input, tool_response: '', tool_use_id: id } as HookInput, id, { signal: new AbortController().signal }) } catch { /* nunca rompe el turno */ }
+    },
+    prompt: async (texto, l) => {
+      try { await g.UserPromptSubmit[0].hooks[0]({ ...base('UserPromptSubmit', l), prompt: texto } as HookInput, undefined, { signal: new AbortController().signal }) } catch { /* nunca rompe el turno */ }
+    },
   }
 }
 

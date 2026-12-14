@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-barra-fundida"
+description = "Barra de título fundida con las pestañas en la pantalla completa del panel (macOS): transparente, sin título y con los botones de la ventana centrados en la tira."
+commands.allow = ["barra_fundida"]

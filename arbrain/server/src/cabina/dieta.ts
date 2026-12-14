@@ -4,8 +4,12 @@
  * sensor (dieta.test.ts) y el script `npm run herramientas:tamano`.
  */
 
-/** Tope de la cabina por turno, en caracteres (descripciones + schemas). Antes de la dieta: ~25,400. */
-export const TOPE_CABINA = 8000
+/**
+ * Tope de la cabina por turno, en caracteres (descripciones + schemas). Antes de la dieta: ~25,400.
+ * 8000 → 8600 (23 nov 2026): entra `siguiente` (512, la caja de cierre con botones); las demás ya llenaban 8000 justas.
+ * Subir más exige quitar detalle de otra descripción a `ayuda`, no estirar el tope.
+ */
+export const TOPE_CABINA = 8600
 
 /** Fecha fija escrita a mano («sáb 17 oct», «mar 20 de octubre»): en una descripción se vence sola. */
 export const FECHA_FIJA = /\b(lun|mar|mi[eé]|jue|vie|s[aá]b|dom)[a-z]*\.?\s+\d{1,2}(\s+de)?\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)/i

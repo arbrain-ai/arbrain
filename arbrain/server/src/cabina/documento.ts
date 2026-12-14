@@ -48,6 +48,36 @@ export function rutaPermitida(abs: string, raices: { repo: string; home: string 
   return null
 }
 
+/**
+ * Discos externos del dueño (3 dic 2026). Espejo de `volumenExterno`/`destinoPermitido` en
+ * arbrain/src/features/cabina/documento/ruta.ts: un enlace en ~/Developer cuyo DESTINO real vive en `/Volumes/<disco>`
+ * se muestra (solo lectura). Fuera: volúmenes del sistema, Time Machine y copias de seguridad (espejan el home entero).
+ * La ruta PEDIDA sigue en las raíces de siempre: el disco solo se alcanza por un enlace.
+ */
+const VOLUMEN_DEL_SISTEMA = /^(\..*|com\.apple\..*|Macintosh HD.*|Recovery|Preboot|VM|Update|Data|xarts|iSCPreboot|Hardware|.*time ?machine.*)$/i
+const COPIA_DE_SEGURIDAD = /^(Backups\.backupdb|.*\.(backup|backupbundle|sparsebundle))$/i
+export function volumenExterno(abs: string): string | null {
+  const m = /^\/Volumes\/([^/]+)(?:\/|$)/.exec(abs)
+  if (!m || VOLUMEN_DEL_SISTEMA.test(m[1])) return null
+  return `/Volumes/${m[1]}`
+}
+
+/** ¿El destino real (ya resuelto) se puede leer? `volumenes`: también un disco externo del dueño, sin credenciales ni copias. */
+export function destinoPermitido(real: string, raices: { repo: string; home: string; volumenes?: boolean }): string | null {
+  const error = rutaPermitida(real, raices)
+  if (!error || !raices.volumenes || !volumenExterno(real)) return error
+  const partes = real.split(path.sep)
+  if (partes.some(p => COPIA_DE_SEGURIDAD.test(p))) return 'Es una copia de seguridad: no se muestra.'
+  if (partes.some(p => CARPETA_VETADA.test(p))) return 'Esa carpeta guarda credenciales: no se muestra.'
+  if (NOMBRE_VETADO.test(partes[partes.length - 1] ?? '')) return 'Ese archivo parece una llave o credencial: no se muestra.'
+  return null
+}
+
+/** El disco está montado de verdad (otro dispositivo que /Volumes), no una carpeta suelta con ese nombre. */
+function montado(raiz: string): boolean {
+  try { return statSync(raiz).dev !== statSync('/Volumes').dev } catch { return false }
+}
+
 /** De lo que escribió Levy (relativa al repo, `~/…` o absoluta) a la ruta absoluta, o un error legible. */
 export function resolverRuta(pedida: string, raices = { repo: REPO, home: homedir() }): { abs: string } | { error: string } {
   const r = pedida.trim()
@@ -64,8 +94,12 @@ export function validarDocumento(pedida: string): { abs: string; tipo: TipoDocum
   if ('error' in r) return r
   if (!existsSync(r.abs)) return { error: `No existe ${pedida}. Revisa la ruta (relativa al repo artificial-brain, ~/… o absoluta).` }
   const real = realpathSync(r.abs)
-  const fuera = rutaPermitida(real, { repo: realpathSync(REPO), home: homedir() }) && rutaPermitida(real, { repo: REPO, home: homedir() })
+  // Enlaces hacia un disco externo del dueño: solo en la instalación original (la edición cliente no sale de su cerebro).
+  const volumenes = !esEdicionCliente()
+  const fuera = destinoPermitido(real, { repo: realpathSync(REPO), home: homedir(), volumenes }) && destinoPermitido(real, { repo: REPO, home: homedir(), volumenes })
   if (fuera) return { error: `El enlace apunta fuera de lo permitido: ${fuera}` }
+  const disco = volumenes ? volumenExterno(real) : null
+  if (disco && !montado(disco)) return { error: `${disco} no está conectado: conecta el disco o usa una copia local.` }
   // Una carpeta se abre como entrega (finales primero, luego piezas).
   if (statSync(real).isDirectory()) return { abs: r.abs, tipo: 'carpeta' }
   if (!statSync(real).isFile()) return { error: 'Eso no es un archivo ni una carpeta.' }

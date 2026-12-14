@@ -142,5 +142,54 @@ class Pruebas(unittest.TestCase):
         self.assertEqual([c["activa"] for c in cuentas if c["nombre"] == "Por cobrar"], ["no"])
 
 
+class RutaUnica(unittest.TestCase):
+    """26 nov 2026: la habilidad y Rumbo guardan en la misma carpeta (mi-rumbo/finanzas); la de antes se copia sin borrar."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        raiz = Path(self.tmp.name)
+        self.nueva = raiz / "memory" / "project" / "mi-rumbo" / "finanzas"
+        self.antes = raiz / "memory" / "project" / "finanzas"
+        self.estados_antes = raiz / "store" / "finanzas" / "estados"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_la_ruta_por_defecto_es_la_de_rumbo(self):
+        self.assertEqual(F.CARPETA.parts[-3:], ("project", "mi-rumbo", "finanzas"))
+
+    def test_migra_copiando_sin_pisar_ni_borrar(self):
+        (self.antes / "reportes").mkdir(parents=True)
+        (self.antes / "config.json").write_text('{"moneda_base": "MXN"}', encoding="utf-8")
+        (self.antes / "cuentas.csv").write_text("nombre,tipo\nBanco,banco\n", encoding="utf-8")
+        (self.antes / "reportes" / "2026-10.md").write_text("# Finanzas · octubre 2026\n", encoding="utf-8")
+        self.nueva.mkdir(parents=True)
+        (self.nueva / "2026-10.md").write_text("# el de Rumbo, que manda\n", encoding="utf-8")
+        self.estados_antes.mkdir(parents=True)
+        (self.estados_antes / "banco-oct.pdf").write_bytes(b"%PDF-1.4")
+        r = F.migrar(self.nueva, self.antes, self.estados_antes)
+        self.assertTrue(r["migrada"], r)
+        self.assertEqual((self.nueva / "cuentas.csv").read_text(encoding="utf-8"), "nombre,tipo\nBanco,banco\n")
+        self.assertEqual((self.nueva / "2026-10.md").read_text(encoding="utf-8"), "# el de Rumbo, que manda\n")
+        self.assertTrue((self.nueva / "estados" / "banco-oct.pdf").exists())
+        self.assertIn("*", (self.nueva / "estados" / ".gitignore").read_text(encoding="utf-8"))
+        # La de antes sigue entera, con su aviso.
+        self.assertTrue((self.antes / "cuentas.csv").exists() and (self.antes / "reportes" / "2026-10.md").exists())
+        self.assertTrue((self.antes / "SE-MUDO.md").exists())
+        self.assertTrue((self.estados_antes / "banco-oct.pdf").exists())
+        # Una segunda vez no hace nada.
+        self.assertFalse(F.migrar(self.nueva, self.antes, self.estados_antes)["migrada"])
+
+    def test_sin_nada_antes_no_crea_nada(self):
+        r = F.migrar(self.nueva, self.antes, self.estados_antes)
+        self.assertFalse(r["migrada"])
+        self.assertFalse(self.nueva.exists())
+
+    def test_estados_trae_su_gitignore(self):
+        e = F.preparar_estados(self.nueva)
+        self.assertEqual(e, self.nueva / "estados")
+        self.assertEqual((e / ".gitignore").read_text(encoding="utf-8").splitlines()[1:], ["*", "!.gitignore"])
+
+
 if __name__ == "__main__":
     unittest.main()

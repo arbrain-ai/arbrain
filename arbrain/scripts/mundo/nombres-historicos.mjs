@@ -1,0 +1,216 @@
+// Nombres en español de las entidades de CShapes 2.0 (nodo DATOS, 2 dic 2026), por código de Gleditsch y Ward y por
+// FECHA: la misma entidad cambia de nombre (Persia → Irán en 1935, Siam → Tailandia en 1939, Unión Soviética → Rusia
+// en 1991). La base salió del cruce automático con Natural Earth (name_es) y se curó a mano; los cambios con fecha son
+// los oficiales de cada estado. iso_a3 = el código ISO del estado de HOY que continúa a la entidad (null si no hay uno).
+// Para dependencias, CShapes usa el código del estado sucesor; el nombre de época va en los periodos.
+
+/** gwcode → [iso_a3, nombre_es base]. */
+const BASE = {
+  2: ['USA', 'Estados Unidos'], 3: [null, 'Alaska'], 4: [null, 'Hawái'], 6: ['PRI', 'Puerto Rico'], 20: ['CAN', 'Canadá'],
+  21: [null, 'Terranova'], 31: ['BHS', 'Bahamas'], 40: ['CUB', 'Cuba'], 41: ['HTI', 'Haití'], 42: ['DOM', 'República Dominicana'],
+  51: ['JAM', 'Jamaica'], 52: ['TTO', 'Trinidad y Tobago'], 53: ['BRB', 'Barbados'], 65: ['GLP', 'Guadalupe'], 66: ['MTQ', 'Martinica'],
+  70: ['MEX', 'México'], 80: ['BLZ', 'Belice'], 90: ['GTM', 'Guatemala'], 91: ['HND', 'Honduras'], 92: ['SLV', 'El Salvador'],
+  93: ['NIC', 'Nicaragua'], 94: ['CRI', 'Costa Rica'], 95: ['PAN', 'Panamá'], 100: ['COL', 'Colombia'], 101: ['VEN', 'Venezuela'],
+  110: ['GUY', 'Guyana'], 115: ['SUR', 'Surinam'], 120: ['GUF', 'Guayana Francesa'], 130: ['ECU', 'Ecuador'], 135: ['PER', 'Perú'],
+  140: ['BRA', 'Brasil'], 145: ['BOL', 'Bolivia'], 150: ['PRY', 'Paraguay'], 155: ['CHL', 'Chile'], 160: ['ARG', 'Argentina'],
+  165: ['URY', 'Uruguay'], 200: ['GBR', 'Reino Unido'], 205: ['IRL', 'Irlanda'], 210: ['NLD', 'Países Bajos'], 211: ['BEL', 'Bélgica'],
+  212: ['LUX', 'Luxemburgo'], 220: ['FRA', 'Francia'], 225: ['CHE', 'Suiza'], 230: ['ESP', 'España'], 235: ['PRT', 'Portugal'],
+  255: ['DEU', 'Alemania'], 260: ['DEU', 'Alemania Occidental (RFA)'], 265: [null, 'Alemania Oriental (RDA)'], 290: ['POL', 'Polonia'],
+  291: [null, 'Ciudad Libre de Dánzig'], 300: [null, 'Austria-Hungría'], 305: ['AUT', 'Austria'], 310: ['HUN', 'Hungría'],
+  315: [null, 'Checoslovaquia'], 316: ['CZE', 'República Checa'], 317: ['SVK', 'Eslovaquia'], 325: ['ITA', 'Italia'], 338: ['MLT', 'Malta'],
+  339: ['ALB', 'Albania'], 340: ['SRB', 'Serbia'], 341: ['MNE', 'Montenegro'], 343: ['MKD', 'Macedonia del Norte'], 344: ['HRV', 'Croacia'],
+  345: [null, 'Yugoslavia'], 346: ['BIH', 'Bosnia y Herzegovina'], 347: ['XKX', 'Kosovo'], 349: ['SVN', 'Eslovenia'], 350: ['GRC', 'Grecia'],
+  352: ['CYP', 'Chipre'], 355: ['BGR', 'Bulgaria'], 359: ['MDA', 'Moldavia'], 360: ['ROU', 'Rumania'], 365: ['RUS', 'Rusia'],
+  366: ['EST', 'Estonia'], 367: ['LVA', 'Letonia'], 368: ['LTU', 'Lituania'], 369: ['UKR', 'Ucrania'], 370: ['BLR', 'Bielorrusia'],
+  371: ['ARM', 'Armenia'], 372: ['GEO', 'Georgia'], 373: ['AZE', 'Azerbaiyán'], 375: ['FIN', 'Finlandia'], 380: ['SWE', 'Suecia'],
+  385: ['NOR', 'Noruega'], 390: ['DNK', 'Dinamarca'], 395: ['ISL', 'Islandia'], 402: ['CPV', 'Cabo Verde'], 404: ['GNB', 'Guinea-Bisáu'],
+  411: ['GNQ', 'Guinea Ecuatorial'], 420: ['GMB', 'Gambia'], 430: [null, 'África Occidental Francesa'], 432: ['MLI', 'Malí'],
+  433: ['SEN', 'Senegal'], 434: ['BEN', 'Benín'], 435: ['MRT', 'Mauritania'], 436: ['NER', 'Níger'], 437: ['CIV', 'Costa de Marfil'],
+  438: ['GIN', 'Guinea'], 439: ['BFA', 'Burkina Faso'], 450: ['LBR', 'Liberia'], 451: ['SLE', 'Sierra Leona'], 452: ['GHA', 'Ghana'],
+  460: [null, 'Togolandia alemana'], 461: ['TGO', 'Togo'], 462: [null, 'Togolandia británica'], 470: [null, 'Camerún alemán (Kamerun)'],
+  471: ['CMR', 'Camerún'], 472: [null, 'Camerún británico'], 475: ['NGA', 'Nigeria'], 481: ['GAB', 'Gabón'],
+  482: ['CAF', 'República Centroafricana'], 483: ['TCD', 'Chad'], 484: ['COG', 'República del Congo'],
+  490: ['COD', 'República Democrática del Congo'], 500: ['UGA', 'Uganda'], 501: ['KEN', 'Kenia'], 510: ['TZA', 'Tanzania'],
+  511: [null, 'Zanzíbar'], 515: [null, 'Ruanda-Urundi'], 516: ['BDI', 'Burundi'], 517: ['RWA', 'Ruanda'], 520: ['SOM', 'Somalia'],
+  521: [null, 'Somalilandia británica'], 522: ['DJI', 'Yibuti'], 530: ['ETH', 'Etiopía'], 531: ['ERI', 'Eritrea'], 540: ['AGO', 'Angola'],
+  541: ['MOZ', 'Mozambique'], 550: [null, 'Federación de Rodesia y Nyasalandia'], 551: ['ZMB', 'Zambia'], 552: ['ZWE', 'Zimbabue'],
+  553: ['MWI', 'Malaui'], 560: ['ZAF', 'Sudáfrica'], 561: [null, 'Colonia del Cabo'], 562: [null, 'Natal'],
+  563: [null, 'Transvaal (República Sudafricana)'], 564: [null, 'Estado Libre de Orange'], 565: ['NAM', 'Namibia'], 570: ['LSO', 'Lesoto'],
+  571: ['BWA', 'Botsuana'], 572: ['SWZ', 'Suazilandia'], 580: ['MDG', 'Madagascar'], 581: ['COM', 'Comoras'], 585: ['REU', 'Reunión'],
+  590: ['MUS', 'Mauricio'], 600: ['MAR', 'Marruecos'], 602: [null, 'Marruecos español (protectorado)'], 609: ['ESH', 'Sahara Español'],
+  610: [null, 'África Occidental Española'], 615: ['DZA', 'Argelia'], 616: ['TUN', 'Túnez'], 620: ['LBY', 'Libia'], 625: ['SDN', 'Sudán'],
+  626: ['SSD', 'Sudán del Sur'], 630: ['IRN', 'Irán'], 640: ['TUR', 'Turquía'], 645: ['IRQ', 'Irak'], 651: ['EGY', 'Egipto'],
+  652: ['SYR', 'Siria'], 660: ['LBN', 'Líbano'], 663: ['JOR', 'Jordania'], 665: [null, 'Palestina (Mandato británico)'], 666: ['ISR', 'Israel'],
+  670: ['SAU', 'Arabia Saudita'], 678: ['YEM', 'Yemen'], 680: [null, 'Yemen del Sur'], 681: [null, 'Adén'], 690: ['KWT', 'Kuwait'],
+  692: ['BHR', 'Baréin'], 694: ['QAT', 'Catar'], 696: ['ARE', 'Emiratos Árabes Unidos'], 698: ['OMN', 'Omán'], 700: ['AFG', 'Afganistán'],
+  701: ['TKM', 'Turkmenistán'], 702: ['TJK', 'Tayikistán'], 703: ['KGZ', 'Kirguistán'], 704: ['UZB', 'Uzbekistán'], 705: ['KAZ', 'Kazajistán'],
+  710: ['CHN', 'China'], 711: [null, 'Tíbet'], 712: ['MNG', 'Mongolia'], 713: ['TWN', 'Taiwán (República de China)'], 730: [null, 'Corea'],
+  731: ['PRK', 'Corea del Norte'], 732: ['KOR', 'Corea del Sur'], 740: ['JPN', 'Japón'], 750: ['IND', 'India'], 760: ['BTN', 'Bután'],
+  770: ['PAK', 'Pakistán'], 771: ['BGD', 'Bangladés'], 775: ['MMR', 'Birmania'], 780: ['LKA', 'Sri Lanka'], 781: ['MDV', 'Maldivas'],
+  790: ['NPL', 'Nepal'], 800: ['THA', 'Tailandia'], 811: ['KHM', 'Camboya'], 812: ['LAO', 'Laos'],
+  815: [null, 'Vietnam (Indochina francesa: Tonkín, Annam y Cochinchina)'], 816: ['VNM', 'Vietnam'], 817: [null, 'Vietnam del Sur'],
+  820: ['MYS', 'Malasia'], 821: [null, 'Estados Malayos Federados'], 822: [null, 'Estados Malayos No Federados'],
+  823: [null, 'Borneo del Norte (Sabah)'], 824: [null, 'Sarawak'], 827: [null, 'Establecimientos de los Estrechos'], 830: ['SGP', 'Singapur'],
+  835: ['BRN', 'Brunéi'], 840: ['PHL', 'Filipinas'], 850: ['IDN', 'Indonesia'], 851: [null, 'Nueva Guinea Neerlandesa (Irian Occidental)'],
+  860: ['TLS', 'Timor Oriental'], 900: ['AUS', 'Australia'], 901: [null, 'Nueva Gales del Sur'], 902: [null, 'Australia Occidental'],
+  903: [null, 'Australia Meridional'], 904: [null, 'Victoria'], 905: [null, 'Queensland'], 906: [null, 'Tasmania'],
+  910: ['PNG', 'Papúa Nueva Guinea'], 911: [null, 'Papúa'], 912: [null, 'Nueva Guinea alemana (Tierra del Káiser Guillermo)'],
+  920: ['NZL', 'Nueva Zelanda'], 930: ['NCL', 'Nueva Caledonia y dependencias'], 940: ['SLB', 'Islas Salomón'], 950: ['FJI', 'Fiyi'],
+  960: ['PYF', 'Polinesia Francesa'], 1201: [null, 'Inini'], 3461: [null, 'Bosnia'], 3462: [null, 'Herzegovina'], 4781: [null, 'Lagos'],
+  4782: [null, 'Protectorado de los Ríos del Aceite'], 4783: [null, 'Nigeria del Sur'], 4784: [null, 'Nigeria del Norte'],
+  5200: [null, 'Somalia italiana'], 5518: [null, 'Rodesia del Nordeste'], 5519: [null, 'Rodesia del Noroeste'],
+  5612: [null, 'Bechuanalandia británica'], 6021: [null, 'Zona sur del protectorado español de Marruecos (Cabo Juby)'],
+  6511: [null, 'Franja de Gaza'], 6631: [null, 'Cisjordania'], 6801: [null, 'Federación de Arabia del Sur'],
+  6812: [null, 'Protectorado de Adén Oriental'], 7020: [null, 'Emirato de Bujará'], 7030: [null, 'Kanato de Jiva'],
+  7351: [null, 'Sajalín del Sur (Karafuto)'], 7506: [null, 'Jammu y Cachemira'], 7708: [null, 'Cachemira del Norte (Azad)'],
+  8201: [null, 'Perak'], 8202: [null, 'Selangor'], 8203: [null, 'Pahang'], 9401: [null, 'Islas Salomón alemanas'],
+}
+
+/**
+ * Nombres de época: gwcode → [[hasta_exclusivo AAAA-MM-DD, nombre], …] en orden. Antes de cada fecha vale ese nombre;
+ * después de la última, el nombre BASE. Fechas: proclamaciones, independencias y cambios oficiales de nombre.
+ */
+const EPOCAS = {
+  365: [['1917-11-07', 'Imperio ruso'], ['1922-12-30', 'Rusia soviética'], ['1991-12-26', 'Unión Soviética']],
+  640: [['1923-10-29', 'Imperio otomano']],
+  255: [['1918-11-09', 'Imperio alemán']],
+  260: [['1949-05-23', 'Alemania (zonas de ocupación occidentales)'], ['1990-10-03', 'Alemania Occidental (RFA)'], ['9999-12-31', 'Alemania']],
+  265: [['1949-10-07', 'Alemania (zona de ocupación soviética)']],
+  345: [['1929-10-03', 'Reino de los Serbios, Croatas y Eslovenos'], ['1992-04-27', 'Yugoslavia'], ['2003-02-04', 'República Federal de Yugoslavia'], ['2006-06-05', 'Serbia y Montenegro']],
+  343: [['2019-02-12', 'Macedonia']],
+  572: [['2018-04-19', 'Suazilandia'], ['9999-12-31', 'Esuatini']],
+  630: [['1935-03-21', 'Persia']],
+  800: [['1939-06-24', 'Siam'], ['1945-09-07', 'Tailandia'], ['1949-05-11', 'Siam']],
+  780: [['1972-05-22', 'Ceilán']],
+  775: [['1989-06-18', 'Birmania'], ['9999-12-31', 'Birmania (Myanmar)']],
+  490: [['1908-11-15', 'Estado Libre del Congo'], ['1960-06-30', 'Congo Belga'], ['1971-10-27', 'Congo (Léopoldville/Kinshasa)'], ['1997-05-17', 'Zaire']],
+  484: [['1960-08-15', 'Congo francés (Congo Medio)']],
+  565: [['1915-07-09', 'África del Sudoeste alemana'], ['1990-03-21', 'África del Sudoeste']],
+  552: [['1965-11-11', 'Rodesia del Sur'], ['1980-04-18', 'Rodesia']],
+  551: [['1964-10-24', 'Rodesia del Norte']],
+  553: [['1964-07-06', 'Nyasalandia']],
+  571: [['1966-09-30', 'Bechuanalandia']],
+  570: [['1966-10-04', 'Basutolandia']],
+  510: [['1919-06-28', 'África Oriental Alemana'], ['1961-12-09', 'Tanganica (mandato británico)'], ['1964-04-26', 'Tanganica']],
+  501: [['1920-07-23', 'África Oriental Británica']],
+  404: [['1974-09-10', 'Guinea Portuguesa']],
+  411: [['1968-10-12', 'Guinea Española']],
+  432: [['1960-06-20', 'Sudán Francés']],
+  434: [['1975-11-30', 'Dahomey']],
+  439: [['1984-08-04', 'Alto Volta']],
+  452: [['1957-03-06', 'Costa de Oro']],
+  482: [['1958-12-01', 'Ubangui-Chari']],
+  522: [['1967-07-05', 'Somalia Francesa'], ['1977-06-27', 'Territorio Francés de los Afar y los Issas']],
+  625: [['1956-01-01', 'Sudán anglo-egipcio']],
+  620: [['1943-05-13', 'Libia italiana'], ['1951-12-24', 'Libia (administración aliada)']],
+  663: [['1946-05-25', 'Transjordania']],
+  678: [['1990-05-22', 'Yemen del Norte']],
+  696: [['1971-12-02', 'Estados de la Tregua']],
+  698: [['1970-08-09', 'Mascate y Omán']],
+  140: [['1889-11-15', 'Imperio del Brasil']],
+  710: [['1912-02-12', 'China (Imperio Qing)'], ['1949-10-01', 'República de China'], ['9999-12-31', 'República Popular China']],
+  713: [['1945-08-15', 'Taiwán (Formosa, bajo Japón)']],
+  730: [['1897-10-12', 'Corea (Joseon)'], ['1910-08-29', 'Imperio coreano'], ['1945-08-15', 'Corea (bajo Japón)']],
+  731: [['1948-09-09', 'Corea (zona de ocupación soviética)']],
+  732: [['1948-08-15', 'Corea (zona de ocupación estadounidense)']],
+  740: [['1947-05-03', 'Imperio del Japón']],
+  750: [['1947-08-15', 'India británica']],
+  811: [['1953-11-09', 'Camboya (protectorado francés)'], ['1970-10-09', 'Camboya'], ['1975-04-17', 'República Jemer'], ['1979-01-08', 'Kampuchea Democrática'], ['1989-05-01', 'Kampuchea'], ['1993-09-24', 'Estado de Camboya']],
+  812: [['1953-10-22', 'Laos (protectorado francés)']],
+  815: [['1954-05-01', 'Vietnam (Indochina francesa: Tonkín, Annam y Cochinchina)'], ['1954-07-21', 'Vietnam (en guerra, sin partir)']],
+  816: [['1975-05-01', 'Vietnam del Norte']],
+  820: [['1948-02-01', 'Unión Malaya'], ['1963-09-16', 'Malaya']],
+  850: [['1945-08-17', 'Indias Orientales Neerlandesas']],
+  860: [['1975-11-28', 'Timor Portugués']],
+  910: [['1975-09-16', 'Territorio de Papúa y Nueva Guinea']],
+  912: [['1914-09-17', 'Nueva Guinea alemana (Tierra del Káiser Guillermo)'], ['9999-12-31', 'Territorio de Nueva Guinea']],
+  940: [['1978-07-07', 'Protectorado de las Islas Salomón Británicas']],
+  110: [['1966-05-26', 'Guayana Británica']],
+  115: [['1975-11-25', 'Guayana Neerlandesa']],
+  80: [['1973-06-01', 'Honduras Británica']],
+  4: [['1898-08-12', 'República de Hawái'], ['1959-08-21', 'Hawái (territorio de EE. UU.)']],
+  580: [['1960-06-26', 'Madagascar (colonia francesa)']],
+  581: [['1975-07-06', 'Comoras (francesas)']],
+  615: [['1962-07-05', 'Argelia (francesa)']],
+  616: [['1956-03-20', 'Túnez (protectorado francés)']],
+  600: [['1912-03-30', 'Marruecos'], ['1956-03-02', 'Marruecos (protectorado francés)']],
+  540: [['1975-11-11', 'Angola (portuguesa)']],
+  541: [['1975-06-25', 'Mozambique (portugués)']],
+  645: [['1932-10-03', 'Irak (mandato británico)']],
+  652: [['1946-04-17', 'Siria (mandato francés)']],
+  660: [['1943-11-22', 'Líbano (mandato francés)']],
+  352: [['1960-08-16', 'Chipre (británico)']],
+  338: [['1964-09-21', 'Malta (británica)']],
+  375: [['1917-12-06', 'Gran Ducado de Finlandia']],
+  205: [['1937-12-29', 'Estado Libre Irlandés']],
+  560: [['1961-05-31', 'Unión Sudafricana']],
+  95: [['1903-11-03', 'Panamá (Colombia)']],
+  6: [['1952-07-25', 'Puerto Rico (territorio de EE. UU.)'], ['9999-12-31', 'Puerto Rico (Estado Libre Asociado de EE. UU.)']],
+}
+
+/**
+ * Nombre de época (ronda 2, 2 dic 2026): cómo se llamaba la entidad ESE año, en español y con el régimen o la tutela
+ * cuando cambia lo que uno ve en el mapa («Japón (ocupación aliada)», «Estado de Vietnam (Indochina francesa)»).
+ * Misma forma que EPOCAS: antes de cada fecha vale ese nombre; tras la última, el que dé la fila '9999-12-31' o, si no
+ * hay, el nombre corto de EPOCAS/BASE. Fuentes de las fechas: docs/…/nodos/datos2/CORRECCIONES.md (tabla de nombres).
+ */
+const LARGO = {
+  4: [['1959-08-21', 'Hawái (territorio de EE. UU.)']],
+  140: [['1889-11-15', 'Imperio del Brasil']],
+  255: [['1918-11-09', 'Imperio alemán'], ['1933-01-30', 'Alemania (República de Weimar)'], ['1945-05-08', 'Alemania nazi (Tercer Reich)']],
+  260: [['1949-05-23', 'Alemania (zonas de ocupación estadounidense, británica y francesa)'], ['1990-10-03', 'Alemania Occidental (República Federal de Alemania)'], ['9999-12-31', 'Alemania']],
+  265: [['1949-10-07', 'Alemania (zona de ocupación soviética)'], ['9999-12-31', 'Alemania Oriental (República Democrática Alemana)']],
+  290: [['1939-09-01', 'Polonia'], ['1945-05-08', 'Polonia (ocupada por Alemania y la URSS)'], ['1952-07-22', 'Polonia'], ['1989-12-29', 'República Popular de Polonia']],
+  510: [['1919-06-28', 'África Oriental Alemana'], ['1946-12-13', 'Tanganica (mandato británico)'], ['1961-12-09', 'Tanganica (fideicomiso británico de la ONU)'], ['1964-04-26', 'Tanganica']],
+  300: [['9999-12-31', 'Imperio austrohúngaro']],
+  305: [['1919-10-21', 'Austria alemana (República de la Austria Alemana)'], ['1938-03-13', 'Austria'], ['1945-04-27', 'Austria (anexionada por la Alemania nazi)'], ['1955-07-27', 'Austria (ocupación aliada)']],
+  315: [['1939-03-15', 'Checoslovaquia'], ['1945-05-08', 'Checoslovaquia (ocupada: Protectorado de Bohemia y Moravia y Estado eslovaco)']],
+  316: [['9999-12-31', 'República Checa (Chequia)']],
+  345: [['1929-10-03', 'Reino de los Serbios, Croatas y Eslovenos'], ['1941-04-17', 'Reino de Yugoslavia'], ['1945-05-15', 'Yugoslavia (ocupada por el Eje)'], ['1992-04-27', 'Yugoslavia (socialista)'], ['2003-02-04', 'República Federal de Yugoslavia (Serbia y Montenegro)'], ['2006-06-05', 'Serbia y Montenegro']],
+  365: [['1917-03-15', 'Imperio ruso'], ['1917-11-07', 'Rusia (Gobierno Provisional)'], ['1922-12-30', 'Rusia soviética (RSFS de Rusia)'], ['1991-12-26', 'Unión Soviética (URSS)']],
+  375: [['1917-12-06', 'Gran Ducado de Finlandia (Imperio ruso)']],
+  484: [['1960-08-15', 'Congo francés (Congo Medio)'], ['1969-12-31', 'República del Congo (Brazzaville)'], ['1991-06-15', 'República Popular del Congo']],
+  490: [['1908-11-15', 'Estado Libre del Congo'], ['1960-06-30', 'Congo Belga'], ['1964-08-01', 'República del Congo (Léopoldville)'], ['1971-10-27', 'República Democrática del Congo'], ['1997-05-17', 'Zaire']],
+  530: [['1936-05-09', 'Etiopía (Abisinia)'], ['1941-05-05', 'Etiopía (ocupada por Italia)']],
+  552: [['1965-11-11', 'Rodesia del Sur (colonia británica)'], ['1979-06-01', 'Rodesia'], ['1979-12-12', 'Zimbabue-Rodesia'], ['1980-04-18', 'Rodesia del Sur (administración británica)']],
+  565: [['1915-07-09', 'África del Sudoeste alemana'], ['1990-03-21', 'África del Sudoeste (bajo administración sudafricana)']],
+  630: [['1935-03-21', 'Persia']],
+  640: [['1922-11-01', 'Imperio otomano'], ['1923-10-29', 'Turquía (Gobierno de Ankara)']],
+  651: [['1914-12-18', 'Egipto (jedivato bajo ocupación británica)'], ['1922-02-28', 'Egipto (protectorado británico)'], ['1953-06-18', 'Reino de Egipto'], ['1958-02-22', 'Egipto'], ['1971-09-02', 'República Árabe Unida (Egipto)']],
+  652: [['1946-04-17', 'Siria (mandato francés)'], ['1958-02-22', 'Siria'], ['1961-09-28', 'República Árabe Unida (Siria)']],
+  678: [['1962-09-26', 'Reino de Yemen (Yemen del Norte)'], ['1990-05-22', 'República Árabe de Yemen (Yemen del Norte)']],
+  680: [['9999-12-31', 'Yemen del Sur (República Democrática Popular de Yemen)']],
+  710: [['1912-02-12', 'Imperio Qing (China)'], ['1949-10-01', 'República de China'], ['9999-12-31', 'República Popular China']],
+  712: [['1924-11-26', 'Mongolia (Kanato de Bogd)'], ['1992-02-12', 'República Popular de Mongolia']],
+  713: [['1945-08-15', 'Taiwán (Formosa, colonia japonesa)'], ['9999-12-31', 'República de China (Taiwán)']],
+  730: [['1897-10-12', 'Corea (reino Joseon)'], ['1910-08-29', 'Imperio coreano'], ['1945-08-15', 'Corea (Chōsen, colonia japonesa)']],
+  740: [['1945-09-02', 'Imperio del Japón'], ['1952-04-28', 'Japón (ocupación aliada)']],
+  750: [['1947-08-15', 'India británica (Raj)']],
+  770: [['1971-12-16', 'Pakistán (Occidental y Oriental)']],
+  775: [['1948-01-04', 'Birmania (británica)'], ['1989-06-18', 'Birmania (Unión de Birmania)'], ['9999-12-31', 'Myanmar (Birmania)']],
+  780: [['1948-02-04', 'Ceilán (británico)'], ['1972-05-22', 'Ceilán']],
+  811: [['1953-11-09', 'Camboya (protectorado francés)'], ['1970-10-09', 'Reino de Camboya'], ['1975-04-17', 'República Jemer'], ['1979-01-08', 'Kampuchea Democrática (jemeres rojos)'], ['1989-05-01', 'República Popular de Kampuchea'], ['1993-09-24', 'Estado de Camboya']],
+  812: [['1953-10-22', 'Laos (protectorado francés)'], ['1975-12-02', 'Reino de Laos']],
+  815: [['1893-10-03', 'Vietnam (Tonkín, Annam y Cochinchina bajo Francia)'], ['1945-09-02', 'Indochina francesa (Tonkín, Annam y Cochinchina)'], ['1949-06-14', 'Vietnam (Indochina francesa)'], ['1954-05-01', 'Estado de Vietnam (Indochina francesa)'], ['1954-07-21', 'Vietnam (Estado de Vietnam y República Democrática de Vietnam en guerra)']],
+  816: [['1975-05-01', 'República Democrática de Vietnam (Vietnam del Norte)'], ['1976-07-02', 'Vietnam (reunificado de hecho; formalmente el 2 jul 1976)']],
+  817: [['1955-10-26', 'Estado de Vietnam (Vietnam del Sur)'], ['9999-12-31', 'República de Vietnam (Vietnam del Sur)']],
+  820: [['1948-02-01', 'Unión Malaya'], ['1963-09-16', 'Federación Malaya']],
+  850: [['1945-08-17', 'Indias Orientales Neerlandesas'], ['1949-12-27', 'Indonesia (en guerra de independencia)']],
+}
+
+const deTabla = (tabla, gwcode, fecha) => {
+  for (const [hasta, n] of tabla[gwcode] ?? []) if (fecha < hasta) return n
+  return null
+}
+
+/** Nombre en español de una entidad de CShapes en la fecha dada (AAAA-MM-DD): corto (`nombre_es`) y de época. */
+export function nombreHistorico(gwcode, nombreFuente, fecha) {
+  const base = BASE[gwcode]
+  const iso_a3 = base?.[0] ?? null
+  const nombre_es = deTabla(EPOCAS, gwcode, fecha) ?? base?.[1] ?? nombreFuente
+  const nombre_epoca = deTabla(LARGO, gwcode, fecha) ?? nombre_es
+  return { nombre_es, nombre_epoca, nombre_en: nombreFuente, iso_a3, curado: !!base }
+}
+
+/** Para pruebas y para el verificador: cuántos códigos tienen nombre curado. */
+export const codigosCurados = () => Object.keys(BASE).map(Number)

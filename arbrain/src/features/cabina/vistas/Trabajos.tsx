@@ -147,16 +147,16 @@ export function VistaTrabajos({ agenteId, grande }: { agenteId?: number; grande?
   if (!data) return <div className={s.cargando} aria-busy="true">{error ? <p className={s.aviso}>{tr(error)}</p> : tr('Mirando qué corre en el Studio…')}</div>
   // Con agenteId Levy enseña UN agente (Daniel, 3 oct: salían los de todas las conversaciones). Solo ese.
   if (agenteId != null) {
-    const t = data.terminales.find(x => x.id === agenteId)
+    const t = (data.terminales ?? []).find(x => x.id === agenteId)
     return <div className={s.trabajos}>
       {t ? <Agente t={t} enfocada grande={grande} /> : <p className={s.fuente}>{tr('El agente {id} ya no está en el motor: terminó y se cerró.', { id: agenteId })}</p>}
       <p className={s.fuente}>{tr('Leído {hora} · {fuente}.', { hora: hora(data.leidoEn), fuente: fuenteEnPalabras(data) })}</p>
     </div>
   }
   const orden = (a: Terminal, b: Terminal) => Number(b.id === agenteId) - Number(a.id === agenteId) || Number(!!b.subagente) - Number(!!a.subagente) || Number(b.estado === 'trabajando') - Number(a.estado === 'trabajando') || Number(!!b.conversacion) - Number(!!a.conversacion)
-  const todos = data.terminales.filter(esAgente).sort(orden)
+  const todos = (data.terminales ?? []).filter(esAgente).sort(orden)
   const { vivos: agentes, terminados: agentesTerminados } = partirTerminales(todos)
-  const shells = data.terminales.filter(t => !esAgente(t))
+  const shells = (data.terminales ?? []).filter(t => !esAgente(t))
   const visibles = grande ? agentes : agentes.slice(0, agenteId != null ? 3 : 4)
   const corriendo = data.servicios.filter(x => x.estado === 'corriendo'), fallaron = data.servicios.filter(x => x.estado === 'falló')
   const conNombre = data.servidores.filter(x => x.nombre)
@@ -222,7 +222,7 @@ export function VistaTrabajos({ agenteId, grande }: { agenteId?: number; grande?
 
 export function resumenTrabajos(d: Datos | undefined) {
   if (!d) return null
-  const agentes = d.terminales.filter(esAgente)
+  const agentes = (d.terminales ?? []).filter(esAgente)
   const t = agentes.filter(x => x.estado === 'trabajando').length
   const term = agentes.filter(agenteTerminado).length
   const tope = d.topes ? ` · ${tr('{vivos}/{max} subagentes', { vivos: d.topes.paralelo.vivos, max: d.topes.paralelo.max })}` : ''

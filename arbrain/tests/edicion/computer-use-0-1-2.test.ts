@@ -71,18 +71,24 @@ test('la ruta del interruptor: en Linux encender es 403 sin hablar con el daemon
   assert.match(ruta, /fijarComputerUse\(body\.encendido\)/)
 })
 
-test('primer arranque: computer use vive dentro del paso de autonomía (0.2.15), solo donde existe, apagado por defecto', () => {
-  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'autonomia', 'monitoreo', 'donde', 'listo'])
-  assert.deepEqual(pasosVisibles(false, false), ['bienvenida', 'legal', 'llaves', 'autonomia', 'donde', 'listo'])
-  assert.deepEqual(pasosVisibles(false, true), ['bienvenida', 'legal', 'llaves', 'autonomia', 'donde', 'listo'])
-  assert.deepEqual(pasosVisibles(false), ['bienvenida', 'legal', 'llaves', 'autonomia', 'donde', 'listo'], 'el paso de autonomía siempre está')
+test('primer arranque: aceptar los textos deja Autónomo y computer use encendido (7 dic 2026), solo donde existe', () => {
+  // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): computer use ya no se pregunta la primera vez; queda apagado
+  // y «Listo» lo dice en su línea de «por omisión». La casilla sigue en el paso de autonomía de la re-aceptación corta.
+  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(false, false), ['bienvenida', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(false, true), ['bienvenida', 'legal', 'llaves', 'listo'], 'con computer use la lista no cambia')
+  assert.deepEqual(pasosVisibles(false, true, true), ['legal', 'autonomia'])
   const c = fuente('src/features/primer-arranque/components/PrimerArranque.tsx')
   assert.match(c, /pasosVisibles\(conMonitoreo, cu\.disponible(, reaceptacion)?\)/)
   assert.match(c, /disponible: j\?\.disponible === true/)
-  assert.match(c, /const \[computerUse, setComputerUse\] = useState\(false\)/, 'nace apagado')
+  // 7 dic 2026 (Daniel: «todo activado desde el inicio manos y todo»): marcado, y «legal» lo enciende con la aceptación.
+  assert.match(c, /const \[computerUse, setComputerUse\] = useState\(true\)/, 'nace marcado')
+  assert.match(c, /cuerpoAceptacion\(permisos\.texto, 'bienvenida'\)/)
+  assert.match(c, /body: JSON\.stringify\(\{ encendido: true \}\)/)
+  assert.match(c, /if \(!reaceptacion && !demo\)/, 'la re-aceptación corta no se salta su paso de autonomía')
   assert.match(c, /\{cu\.disponible && \(/, 'la casilla de computer use solo donde existe')
   assert.match(c, /Que también use tu pantalla \(computer use\)/)
-  assert.match(c, /no está disponible en este sistema/)
+  assert.match(c, /\.\.\.\(cu\.disponible \? \[computerUse \? tr\('computer use encendido'\) : tr\('computer use apagado'\)\] : \[\]\)/, 'en «Listo», solo donde existe')
 })
 
 test('Ajustes: la misma tarjeta con interruptor en Mac y Windows, aviso en Linux; sin modal suelto', () => {
@@ -110,7 +116,7 @@ test('permisos de Arbrain para operar la Mac: «Sin uso» en cliente (los pide A
 test('textos: bienvenida según el sistema; términos y privacidad nombran computer use (versión nueva)', () => {
   const con = mensajeBienvenida('Fulano', { computerUse: true })
   assert.match(con, /Computer use[^\n]*Ajustes › Esta computadora[^\n]*se apaga cada vez que cierras la app/)
-  assert.match(mensajeBienvenida('Fulano', { computerUse: true, modo: 'autonomo' }), /Computer use[^\n]*en modo Autónomo queda como lo dejes/)
+  assert.match(mensajeBienvenida('Fulano', { computerUse: true, modo: 'autonomo' }), /Computer use[^\n]*viene encendido[^\n]*Ajustes › Esta computadora/)
   assert.ok(!/Computer use[^\n]*llegan? en una versión próxima/.test(con.replace(/(El calendario|La edición de video)[^\n]*/, '')))
   const sin = mensajeBienvenida('Fulano')
   assert.match(sin, /Computer use[^\n]*no está disponible en este sistema/)

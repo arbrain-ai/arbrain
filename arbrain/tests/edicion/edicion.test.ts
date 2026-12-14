@@ -30,10 +30,13 @@ test('lista blanca: chat, panel, lienzo y seguridad sí; negocio de Daniel no', 
     assert.equal(apiPermitidaEnCliente(r), false, r)
   }
   assert.equal(paginaPermitidaEnCliente('/chat'), true)
-  assert.equal(paginaPermitidaEnCliente('/finanzas'), false)
-  assert.equal(seccionPanelPermitida('finanzas', true), false)
+  // Finanzas (26 nov 2026): el alumno tiene las suyas en /finanzas; /finanzas/cobros (Polar) y /api/finanzas siguen fuera.
+  assert.equal(paginaPermitidaEnCliente('/finanzas'), true)
+  assert.equal(paginaPermitidaEnCliente('/finanzas/cobros'), false)
+  assert.equal(paginaPermitidaEnCliente('/salud'), false)
+  assert.equal(seccionPanelPermitida('salud', true), false)
   assert.equal(seccionPanelPermitida('lienzo', true), true)
-  assert.equal(seccionPanelPermitida('finanzas', false), true)
+  assert.equal(seccionPanelPermitida('salud', false), true)
 })
 
 test('proxy cliente: sin sesión no entra nadie; complete y el canje del secreto pasan; el negocio es 404', () => {
@@ -43,7 +46,9 @@ test('proxy cliente: sin sesión no entra nadie; complete y el canje del secreto
   assert.deepEqual(decidirCliente('/api/desktop/sesion', false), { tipo: 'pasa' })
   assert.equal(decidirCliente('/api/finanzas', true).tipo, 'json')
   assert.deepEqual(decidirCliente('/chat', false), { tipo: 'redirige', a: '/sin-sesion' })
-  assert.deepEqual(decidirCliente('/finanzas', true), { tipo: 'redirige', a: '/chat' })
+  assert.deepEqual(decidirCliente('/salud', true), { tipo: 'redirige', a: '/chat' })
+  assert.deepEqual(decidirCliente('/finanzas/cobros', true), { tipo: 'redirige', a: '/chat' })
+  assert.deepEqual(decidirCliente('/finanzas', true), { tipo: 'pasa' })
   assert.deepEqual(decidirCliente('/login', true), { tipo: 'redirige', a: '/chat' })
   assert.deepEqual(decidirCliente('/sin-sesion', false), { tipo: 'pasa' })
   assert.deepEqual(decidirCliente('/manual-dueno/index.html', false), { tipo: 'pasa' })

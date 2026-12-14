@@ -255,7 +255,7 @@ describe('herramienta conversacion con accion (MCP de la Cabina)', () => {
     const { t, db } = await cargar()
     const tool = t.CABINA_TOOLS.find(x => x.name === 'conversacion')!
     expect((tool.inputSchema.properties as Record<string, { enum?: string[] }>).accion.enum).toEqual(['crear', 'listar', 'renombrar', 'fijar', 'desfijar', 'enviar'])
-    expect(tool.inputSchema.required).toEqual([])
+    expect(tool.inputSchema.required ?? []).toEqual([])
     db.close()
   })
 

@@ -9,7 +9,7 @@ import { useTasksStore } from '@/shared/stores/tasks-store'
 import { useAuth } from '@/hooks/useAuth'
 import { LayoutGrid, List, Tag } from 'lucide-react'
 import { GestorEtiquetas } from '@/features/tasks/components/GestorEtiquetas'
-import { abrirCasa } from '@/features/cabina/panel/Secciones'
+import { abrirDia } from '@/features/cabina/panel/Secciones'
 
 const HORIZONS: { key: string; h: DueHorizon; label: string }[] = [
   { key: 'd', h: 'today', label: 'Día' },
@@ -39,12 +39,12 @@ export default function BoardPage() {
   // Etiquetas (2 oct 2026): se mudaron aquí desde Configuración; `/board?etiquetas=1` las abre directo.
   const [etiquetasAbiertas, setEtiquetasAbiertas] = useState(searchParams.get('etiquetas') === '1')
 
-  // El dueño sale a Tareas, salvo que venga a una tarjeta concreta (?task=, push de asignación) o a las etiquetas.
+  // El dueño sale al Día del Calendario (antes la pestaña Tareas, retirada el 3 dic 2026), salvo que venga a una tarjeta concreta (?task=, push de asignación) o a las etiquetas.
   const vieneAAlgo = searchParams.has('task') || searchParams.get('etiquetas') === '1'
   const llevarATareas = !loading && isOwner && !vieneAAlgo
   useEffect(() => {
     if (!llevarATareas) return
-    abrirCasa('tareas')
+    abrirDia()
     router.replace(searchParams.get('tab') === 'objetivos' ? '/calendar?mode=month' : '/chat')
   }, [llevarATareas, router, searchParams])
 

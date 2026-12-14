@@ -301,6 +301,17 @@ export function fraseDe(mensaje: string): Frase {
     if (/^memoria$/i.test(rutina[1])) return { tipo: 'cambio', rutina: nombre, frase: cuantos ? `${n === 1 ? 'Llegó' : 'Llegaron'} ${cuantos} de memoria desde ${mayuscula(nombre)}` : limpiar(resto) || `Memoria sincronizada desde ${nombre}` }
     return { tipo: 'cambio', rutina: nombre, frase: cuantos ? `Se puso al día sola: ${cuantos} (${nombre})` : limpiar(resto) || `Se puso al día sola (${nombre})` }
   }
+  // «merge: main en X» y «merge: lo que trae (rama)» (asuntos de agentes, 26 nov 2026): se leen igual que «Merge branch…»;
+  // antes salían con el tema «Merge», jerga a la vista.
+  const mergeConv = /^merge:\s*(.+)$/i.exec(asunto)
+  if (mergeConv) {
+    const cuerpo = mergeConv[1].trim()
+    const trae = /^(\S+)\s+(?:en|into)\s+(\S+)$/i.exec(cuerpo)
+    if (trae) return fraseDe(`Merge '${trae[1]}' into ${trae[2]}`)
+    const paren = /^(.*?)\s*\(([^()\s]+)\)\s*$/.exec(cuerpo)
+    if (paren && paren[1]) return fraseDe(`Merge branch '${paren[2]}': ${paren[1]}`)
+    return { tipo: 'cambio', frase: limpiar(cuerpo) || 'Cambio sin descripción' }
+  }
   const merge = /^Merge (?:remote-tracking )?(?:branch )?'?([^'\s:;]+)'?(?: of \S+)?(?:\s+(?:into|en)\s+([^\s:;(]+))?\s*(?:\(([^)]*)\))?\s*(?:[:;]\s*(.*))?$/i.exec(asunto)
   if (merge) {
     const rama = merge[1].replace(/^origin\//, '')

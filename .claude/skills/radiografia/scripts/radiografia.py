@@ -590,10 +590,124 @@ def lienzo(c: Path, revisar_solo: bool) -> tuple[int, dict]:
                "juez": juez.get("ok"), "bloqueados": r2.get("bloqueados") or []}
 
 
+# ── El sistema nervioso: la Radiografía como diagrama vivo (11 dic 2026) ──
+# El mismo mapa, como bloque «diagrama» del Lienzo: cada etapa es un nodo con su número (o «por medir»), su clic a su
+# enlace (la landing, el WhatsApp, el checkout que el dueño dio) y el cuello encendido; si la Expansión opera, el lazo se
+# cierra. Contrato del bloque: arbrain/src/features/canvas/islas/bloques/diagrama/modelo.ts. Sin números inventados.
+
+FORMA_ETAPA = {"Adquisición": "pastilla", "Nutrición": "nota", "Conversión": "rombo", "Bienvenida": "caja", "Entrega": "caja", "Expansión": "circulo"}
+ICONO_ETAPA = {"Adquisición": "persona", "Nutrición": "mensaje", "Conversión": "dinero", "Bienvenida": "puerta", "Entrega": "casa", "Expansión": "estrella"}
+
+
+def enlace_de(e: dict) -> str | None:
+    """El enlace de una etapa como destino del diagrama: solo https y sin credenciales (como los enlaces del lienzo)."""
+    u = str(e.get("enlace") or "").strip()
+    return f"url:{u}" if re.match(r"^https://[^/@\s]+\.[^/@\s]+", u) else None
+
+
+def numero_corto(n: dict, moneda: str) -> str:
+    if not n:
+        return ""
+    if n.get("valor") is None:
+        return f"{n.get('nombre', 'Número')}: por medir"
+    cuando = f" (medido el {n['medido_en']})" if n.get("medido_en") else ""
+    return f"{n.get('nombre', 'Número')}: {valor_numero(n, moneda)}{cuando}"
+
+
+def receta_diagrama(d: dict) -> dict:
+    """La Radiografía como receta de isla con un bloque `diagrama` (puro: lo prueba test_radiografia.py)."""
+    etapas = {e["etapa"]: e for e in d["etapas"]}
+    cu = (d.get("cuello") or {}).get("etapa")
+    nodos, aristas = [], []
+    for nombre in ETAPAS:
+        e = etapas.get(nombre)
+        if not e:
+            continue
+        opera = bool(e.get("opera_hoy"))
+        n = {"id": SLUG_ETAPA[nombre], "texto": e.get("nombre") or nombre, "detalle": corto(numero_corto(e.get("numero") or {}, d.get("moneda", "")) or e["que_pasa"], 110),
+             "simple": corto(e["que_pasa"], 300), "forma": FORMA_ETAPA[nombre], "tono": "oro" if cu == nombre else ("morado" if opera else "acero"),
+             "icono": ICONO_ETAPA[nombre], "sello": {"estado": "opera" if opera else "por-construir"}}
+        if not opera:
+            n["porConstruir"] = True
+        if cu == nombre:
+            n["cuello"] = True
+        destino = enlace_de(e)
+        if destino:
+            n["destino"], n["accion"] = destino, e.get("enlace_texto") or "Abrir"
+        nodos.append(n)
+    for a, b in zip(nodos, nodos[1:]):
+        arista = {"desde": a["id"], "hacia": b["id"]}
+        if a.get("porConstruir") or b.get("porConstruir"):
+            arista["tipo"] = "hueco"
+        aristas.append(arista)
+    exp, adq = etapas.get("Expansión"), etapas.get("Adquisición")
+    lazo = bool(exp and adq)
+    if lazo:
+        aristas.append({"desde": "expansion", "hacia": "adquisicion", "tipo": "vuelta", "texto": "vuelven y traen a otros",
+                        **({} if exp.get("opera_hoy") else {"porConstruir": True})})
+    diagrama = {"titulo": f"El sistema de {d['negocio']}", "ceja": f"Radiografía · {d.get('fecha', '')}".strip(" ·"),
+                "pregunta": "¿Dónde se atora el dinero?", "nodos": nodos, "aristas": aristas,
+                "pie": "Cada número es una foto con su fecha (o «por medir»). El cuello sale de la Radiografía; los clics llevan a los enlaces que dio el dueño."}
+    if lazo:
+        diagrama["disposicion"] = "lazo"
+        meta = ((d.get("meta") or {}).get("texto") or "").strip()
+        if meta:
+            diagrama["centro"] = {"texto": corto(meta, 90), "sub": "la meta del dueño"}
+    return {"esquema": "arbrain.isla/v1", "id": "sistema-nervioso", "titulo": f"Sistema nervioso · {d['negocio']}", "variante": "neutra",
+            "animacion": "quieta", "vida": "siempre", "ancho": 2100, "alto": 1300, "rejilla": {"columnas": 12, "fila": 8, "hueco": 0, "margen": 0},
+            "bloques": [{"tipo": "diagrama", "id": "radiografia", "en": [0, 0, 12, 162], **diagrama}]}
+
+
+def diagrama(c: Path, ensayo: bool) -> tuple[int, dict]:
+    """Escribe la Radiografía como diagrama vivo en la página «Sistema nervioso · <negocio>» (la crea si no existe). Lo que
+    no es de esta pluma se conserva entero, y la mano del consultor sobre el diagrama (`islaMano`) también."""
+    d = leer_datos(c)
+    r = revisar(d)
+    if not r["ok"]:
+        return 2, r
+    receta = receta_diagrama(d)
+    poner_json(c / "diagrama.json", receta, True)
+    if ensayo:
+        return 0, {"ensayo": True, "nodos": len(receta["bloques"][0]["nodos"]), "receta": relativa(c / "diagrama.json")}
+    base = os.environ.get("MISSION_CONTROL_ORIGIN", "").rstrip("/")
+    if not base or not os.environ.get("ARBRAIN_PASE_AGENTE"):
+        return 0, {"lienzo": "sin_app", "detalle": "Solo dentro de la app Arbrain. La receta queda en diagrama.json."}
+    nombre = receta["titulo"]
+    st, lista = _pedir("GET", f"{base}/api/canvas/pages")
+    if st != 200:
+        return 0, {"lienzo": "no_responde", "detalle": f"El lienzo respondió {st}."}
+    pag = next((p for p in (lista.get("paginas") or lista.get("pages") or []) if (p.get("nombre") or p.get("name")) == nombre), None)
+    if not pag:
+        st, nueva = _pedir("POST", f"{base}/api/canvas/pages", {"nombre": nombre})
+        pag = nueva.get("pagina") if st == 200 else None
+        if not pag:
+            return 0, {"lienzo": "no_se_creo", "detalle": f"Crear la página respondió {st}."}
+    st, r1 = _pedir("GET", f"{base}/api/canvas/pages/{pag['id']}")
+    actual = r1.get("pagina") or {}
+    if st != 200 or actual.get("esV4") is False:
+        return 0, {"lienzo": "no_responde", "detalle": f"Leer la página respondió {st}."}
+    previos = actual.get("elements") or []
+    ahora = int(dt.datetime.now().timestamp() * 1000)
+    mio = next((e for e in previos if e.get("id") == "diagrama-radiografia"), None)
+    if mio and mio.get("locked"):
+        return 0, {"lienzo": "candado", "detalle": "El diagrama tiene candado: pregúntale al consultor antes de tocarlo."}
+    el = {**(mio or {"id": "diagrama-radiografia", "type": "embed", "x": 0, "y": 0, "width": 10500, "height": 6500, "rotation": 0,
+                    "zIndex": 2, "opacity": 1, "locked": False, "version": 1, "createdAt": ahora, "interactive": False, "gen": True}),
+          "url": "isla:sistema-nervioso", "name": nombre, "isla": receta, "updatedAt": ahora}
+    els = [el if e.get("id") == "diagrama-radiografia" else e for e in previos] if mio else [*previos, el]
+    camara = actual.get("camera") if previos else {"x": 5250, "y": 3250, "zoom": 0.1}
+    st, w = _pedir("PUT", f"{base}/api/canvas/pages/{pag['id']}", {"elements": els, "camera": camara, "nombre": nombre, "baseVersion": actual.get("version", 0)})
+    if st == 409:
+        return 0, {"lienzo": "choque", "detalle": "Alguien guardó la página mientras tanto: vuelve a correrlo."}
+    if st != 200 or not w.get("ok"):
+        return 0, {"lienzo": "no_se_escribio", "detalle": f"Guardar respondió {st}."}
+    return 0, {"lienzo": nombre, "paginaId": pag["id"], "nodos": len(receta["bloques"][0]["nodos"]), "mano": "conservada" if (mio or {}).get("islaMano") else "vacía"}
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Radiografía de un negocio: preguntas → mapa del sistema → qué arreglar.")
     sub = ap.add_subparsers(dest="orden", required=True)
-    for nombre in ("nueva", "revisar", "armar", "lienzo"):
+    for nombre in ("nueva", "revisar", "armar", "lienzo", "diagrama"):
         p = sub.add_parser(nombre)
         p.add_argument("slug", nargs="?")
         p.add_argument("--carpeta")
@@ -604,6 +718,8 @@ def main(argv: list[str]) -> int:
             p.add_argument("--reemplazar", action="store_true")
         if nombre == "lienzo":
             p.add_argument("--revisar", action="store_true")
+        if nombre == "diagrama":
+            p.add_argument("--ensayo", action="store_true")
     a = ap.parse_args(argv)
     try:
         c = carpeta_de(a.slug, a.carpeta)
@@ -619,6 +735,8 @@ def main(argv: list[str]) -> int:
             codigo = 0 if out["ok"] else 2
         elif a.orden == "armar":
             codigo, out = armar(c, a.reemplazar)
+        elif a.orden == "diagrama":
+            codigo, out = diagrama(c, a.ensayo)
         else:
             codigo, out = lienzo(c, a.revisar)
     except Alto as e:

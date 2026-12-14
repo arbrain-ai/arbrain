@@ -8,10 +8,11 @@ import { NotificationBell } from '@/features/notifications/components/Notificati
 import { ThemeToggle } from '@/shared/components/ThemeToggle'
 import { esEdicionCliente } from '@/lib/edicion'
 import { tr } from '@/shared/i18n'
+import { BotonUso } from '@/features/uso/BotonUso'
 
 /**
  * Pie de la barra lateral única. Rediseño del 4 oct 2026 (noche): a la izquierda el perfil, que lleva a ajustes
- * (el engrane suelto se fue ahí); a la derecha Manual, avisos con su contador y tema. Igual en escritorio y en el
+ * (el engrane suelto se fue ahí); a la derecha Manual, Uso (24 nov), avisos con su contador y tema. Igual en escritorio y en el
  * cajón del teléfono; en el teléfono cada blanco mide 44 px.
  */
 export function AccionesBarra({ onNavegar, tactil = false }: { onNavegar?: () => void; tactil?: boolean }) {
@@ -27,14 +28,15 @@ export function AccionesBarra({ onNavegar, tactil = false }: { onNavegar?: () =>
         // eslint-disable-next-line @next/next/no-img-element
         ? <img src={profile.avatar_url} alt="" className={`shrink-0 rounded-full object-cover ring-1 ring-border-subtle ${tactil ? 'size-8' : 'size-7'}`} />
         : <span className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand/80 to-brand-ink/90 font-semibold text-white ${tactil ? 'size-8 text-[13px]' : 'size-7 text-[length:var(--tam-texto-meta)]'}`} aria-hidden>{inicial}</span>}
-      <span className="min-w-0 flex-1 text-left leading-tight">
+      {/* Con la barra angosta (cinco blancos desde «Uso», 24 nov 2026) el nombre se cortaba en «D…»: ahí queda solo la foto. */}
+      <span className="hidden min-w-0 flex-1 text-left leading-tight @[6.5rem]:block">
         <span className={`block truncate font-medium text-foreground ${tactil ? 'text-[14px]' : 'text-[length:var(--tam-texto-control)]'}`}>{nombre ? tr(nombre) : tr('Ajustes')}</span>
         {nombre && <span className={`block truncate text-muted ${tactil ? 'text-[12px]' : 'text-[length:var(--tam-texto-meta)]'}`}>{tr('Ajustes')}</span>}
       </span>
       {!nombre && <Settings className="size-4 shrink-0 text-muted" aria-hidden />}
     </>
   )
-  const clasePerfil = `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 transition-colors hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:outline-brand ${tactil ? 'min-h-12' : 'min-h-[var(--tam-icono-boton)]'} ${enAjustes ? 'bg-foreground/[0.06]' : ''}`
+  const clasePerfil = `@container flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 transition-colors hover:bg-foreground/[0.06] focus-visible:outline-2 focus-visible:outline-brand ${tactil ? 'min-h-12' : 'min-h-[var(--tam-icono-boton)]'} ${enAjustes ? 'bg-foreground/[0.06]' : ''}`
   return (
     <div className={`flex items-center gap-0.5 py-1.5 ${tactil ? '[&_.icon-btn-ghost]:size-11' : '[&_.icon-btn-ghost]:size-[var(--tam-icono-boton)]'}`}>
       {canAccessRoute('/settings', role)
@@ -49,6 +51,8 @@ export function AccionesBarra({ onNavegar, tactil = false }: { onNavegar?: () =>
       >
         <BookOpen className="size-[var(--tam-icono)]" />
       </button>}
+      {/* Uso (24 nov 2026, referente: Usage de T3 Code): límites de cada suscripción y tokens de subagentes de hoy; ⌘U. */}
+      <BotonUso tactil={tactil} />
       {/* Campana única (1 oct): lleva el contador de avisos; el botón del cajón en la cabecera del teléfono lleva un punto. */}
       {!esEdicionCliente() && <NotificationBell compact placement="top" ghost />}
       {/* Tema (dark<->light, ⌘⌥T): lo elegido a mano dura hasta el siguiente cambio de tramo y vuelve a «por hora». */}

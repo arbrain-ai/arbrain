@@ -196,23 +196,30 @@ export function Proporcion({ c, lectura, dibuja }: { c: Consulta; lectura: Lectu
   </div>
 }
 
-/** El embudo: cada paso con su gente, y entre pasos cuánto pasa; el paso más estrecho se marca. */
+/**
+ * El embudo: cada paso con su gente, y entre pasos encadenados cuánto pasa; el paso más estrecho se marca. Un paso sin medir
+ * dice «sin medir» (nunca 0) y su motivo; uno «aparte» (otra fuente, como Polar) dice que no sigue a las mismas personas.
+ * La fuente de cada paso va en su línea fina cuando cambia respecto a la de la tarjeta.
+ */
 export function Embudo({ c, lectura, dibuja }: { c: Consulta; lectura: Lectura; dibuja: boolean }) {
   const pasos = lectura.pasos ?? []
   const primero = pasos[0]?.valor || 1
   const peor = lectura.anotacion?.indice
   return <ol className={`${g.embudo} ${dibuja ? g.dibuja : ''}`}>
-    {pasos.map((p, i) => <li key={p.etiqueta} style={{ '--i': i, '--w': `${Math.max(1.2, Math.sqrt(p.valor / primero) * 100)}%` } as CSSProperties} data-peor={i === peor || undefined}>
-      {i > 0 && <span className={g.paso} data-peor={i === peor || undefined}>{p.paso === null ? '—' : tr('pasa {pct}', { pct: tr('{p} %', { p: Math.round(p.paso * 100) }) })}{i === peor ? ` · ${tr('aquí se cae')}` : ''}</span>}
+    {pasos.map((p, i) => <li key={p.etiqueta} style={{ '--i': i, '--w': p.valor === null ? '0%' : `${Math.max(1.2, Math.sqrt(Math.min(1, p.valor / primero)) * 100)}%` } as CSSProperties} data-peor={i === peor || undefined} data-sin-medir={p.valor === null || undefined} data-aparte={p.aparte || undefined}>
+      {i > 0 && <span className={g.paso} data-peor={i === peor || undefined}>{p.aparte ? tr('otra fuente · sin porcentaje') : p.paso === null ? '—' : tr('pasa {pct}', { pct: pctPaso(p.paso) })}{i === peor ? ` · ${tr('aquí se cae')}` : ''}</span>}
       <span className={g.embudoFila}>
-        <span className={g.embudoEtiqueta}>{p.etiqueta}</span>
+        <span className={g.embudoEtiqueta} title={p.etiqueta}>{p.etiqueta}</span>
         <span className={g.embudoCarril}><span className={g.embudoBarra} /></span>
-        <b className={g.embudoValor}>{cifraDe(p.valor, c)}</b>
+        <b className={g.embudoValor}>{p.valor === null ? tr('sin medir') : cifraDe(p.valor, c)}</b>
       </span>
+      {(p.nota || (p.fuente && p.fuente !== c.fuente)) && <small className={g.embudoNota}>{[p.fuente && p.fuente !== c.fuente ? p.fuente : null, p.nota].filter(Boolean).join(' · ')}</small>}
     </li>)}
-    <li className={g.escala} aria-hidden>{tr('Ancho en raíz cuadrada: los pasos chicos se siguen viendo.')}</li>
+    <li className={g.escala} aria-hidden>{lectura.nota ? `${lectura.nota} ` : ''}{tr('Ancho en raíz cuadrada: los pasos chicos se siguen viendo.')}</li>
   </ol>
 }
+/** El porcentaje de paso con un decimal por debajo de 10 % (0.3 %, no «0 %»). */
+const pctPaso = (f: number) => { const p = f * 100; return tr('{p} %', { p: p > 0 && p < 10 ? Math.round(p * 10) / 10 : Math.round(p) }) }
 
 /** El boceto mientras Levy piensa: una línea que se dibuja sola y se borra, sin datos. */
 export function Boceto() {

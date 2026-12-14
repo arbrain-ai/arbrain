@@ -70,6 +70,12 @@
 .estadoLinea > span[data-fuente='radar']::before { background: var(--warning); }
 .estadoLinea > .icono { margin-left: auto; width: 24px; height: 24px; }
 .estadoLinea > span[data-viejo]::before { background: var(--warning) !important; box-shadow: none !important; }
+.cortes { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.cortesLinea { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 11.5px; color: var(--muted); }
+.cortesLinea b { font-weight: 600; color: color-mix(in srgb, var(--foreground) 70%, transparent); }
+.cortesLinea span[data-vencida] { color: var(--warning); }
+.corteAviso { margin: 0; padding: 7px 11px; border-radius: 9px; font-size: 12.5px; line-height: 1.4; color: var(--foreground);
+  background: color-mix(in srgb, var(--warning) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); }
 .estadoPie { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--linea); }
 .estadoPie > .icono { margin-left: 0; }
 
@@ -554,13 +560,13 @@
 .sala[data-cine] .pantalla { width: var(--video-w, 100%); margin-inline: auto; border-radius: 0 !important; box-shadow: none; position: relative; }
 .sala[data-cine] .barra { margin-top: 0; padding: 4px 20px 10px; }
 .velo { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 0; color: #fff; font: inherit; }
-.veloPausa { background: radial-gradient(60% 60% at 50% 50%, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.86)); backdrop-filter: blur(3px); cursor: pointer; }
-.veloPausa small { font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+/* Pausa sin velo (1 dic 2026): transparente, atrapa el clic y deja ver el cuadro tal cual. */
+.capaPausa { position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; }
+.capaPausa:focus-visible { outline: 2px solid rgba(var(--gold-rgb), 0.7); outline-offset: -2px; }
+.pastillaPausa { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.92); background: rgba(0, 0, 0, 0.45); opacity: 0.85; transition: opacity 160ms ease; pointer-events: none; }
+.capaPausa:hover .pastillaPausa { opacity: 1; }
 .veloFin { background: rgba(7, 6, 10, 0.93); padding: 24px; text-align: center; }
 .respira { width: 54px; height: 54px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.15); border-top-color: var(--gold-bright); animation: gira 1s linear infinite; }
-.botonPlay { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; color: #1c1407; background: linear-gradient(180deg, var(--gold-bright), var(--gold)); box-shadow: 0 0 0 10px rgba(var(--gold-rgb), 0.18), 0 10px 30px rgba(0, 0, 0, 0.5); transition: transform 200ms var(--ease-out-expo); }
-.veloPausa:hover .botonPlay { transform: scale(1.06); }
-.botonPlay svg { margin-left: 4px; }
 .finTexto { margin: 0; max-width: 46ch; font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.82); }
 .finGrande { margin: 0; font-family: var(--serif); font-size: clamp(34px, 6cqi, 60px); line-height: 1; font-weight: 600; color: var(--gold-bright); text-shadow: 0 0 40px rgba(var(--gold-rgb), 0.45); animation: subeFin 900ms var(--ease-out-expo) both; }
 @keyframes subeFin { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
@@ -1094,3 +1100,27 @@
   .riel.riel .rielItem[aria-current='page']::before { top: 12px; bottom: 12px; left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .riel.riel, .rielVelo { transition: none !important; animation: none !important; } }
+
+/* ── Buscar un canal (24 nov 2026): cualquier canal de YouTube, con la barra y las filas del cuartel ───────────── */
+.buscarCanal { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.buscarCanal > form.barraFiltro { position: static; margin: 0; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 0; }
+.buscarCanal .filtroCampo:focus-within { border-color: rgba(var(--brand-rgb), 0.5); box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.12); }
+.buscarIr { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 9px; color: #1c1407; background: linear-gradient(180deg, var(--gold-bright), var(--gold)); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: filter 160ms, opacity 160ms; }
+.buscarIr:hover:not(:disabled) { filter: brightness(1.05); }
+.buscarIr:disabled { opacity: 0.45; cursor: default; }
+.buscarRecientes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 2px 0; font-size: 12px; color: var(--muted); }
+.buscarRecientes button { height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--linea-2); background: none; color: var(--foreground); font: inherit; font-size: 12.5px; cursor: pointer; transition: background 140ms, border-color 140ms; }
+.buscarRecientes button:hover { background: rgba(var(--brand-rgb), 0.08); border-color: rgba(var(--brand-rgb), 0.4); }
+.buscarLista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+.buscarCanalFila { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--linea); background: var(--card); color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: border-color 160ms, background 160ms, transform 160ms var(--ease-out-expo); }
+.buscarCanalFila:hover { border-color: rgba(var(--brand-rgb), 0.4); background: var(--card-hover); transform: translateY(-1px); }
+.buscarCanalFila:focus-visible { outline: 2px solid rgba(var(--brand-rgb), 0.6); outline-offset: 2px; }
+.buscarCanalFila > img, .buscarCanalFila > i { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-style: normal; font-size: 19px; font-weight: 700; color: var(--muted); background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.buscarCanalFila[data-capa] > img, .buscarCanalFila[data-capa] > i { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--tinta, var(--oro-tinta)); }
+.buscarCanalTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.buscarCanalTexto > b { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14.5px; font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buscarCanalTexto > small { font-size: 12px; line-height: 1.4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buscarDescripcion { opacity: 0.85; }
+.buscarSello { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-style: normal; font-weight: 650; letter-spacing: 0.02em; color: var(--oro-tinta); background: var(--oro-velo); }
+.buscarFlecha { color: var(--muted); transition: transform 160ms var(--ease-out-expo), color 160ms; }
+.buscarCanalFila:hover .buscarFlecha { color: var(--foreground); transform: translateX(2px); }

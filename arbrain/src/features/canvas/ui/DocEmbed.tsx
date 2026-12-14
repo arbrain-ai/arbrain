@@ -14,7 +14,7 @@
  * foto en el canvas mientras la cámara se mueve o está lejos, iframe vivo (y tocable sin doble clic) cuando descansa
  * cerca, con puente de acciones y datos. Lo demás (la v15, cualquier `doc:` de hoy) sigue exactamente igual.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EmbedElement, Camera } from '../model/element'
 import type { Theme } from '../theme/tokens'
 import { worldToScreen, type Viewport } from '../render/viewport'
@@ -25,6 +25,8 @@ import { useEstadoIsla, type InfoIsla, type Islas, type Nativa } from '../islas/
 import { IslaNativa } from '../islas/bloques/registro'
 import { encajar } from '../islas/bloques/pintar'
 import { anotarIsla } from '../render/sonda'
+import { vidaSiempre } from '../islas/vida'
+import type { IslaLista } from '../islas/modelo'
 import type { CamaraViva } from './CamaraViva'
 
 const ANCHO_LOGICO = 1440
@@ -153,7 +155,15 @@ export function IslaEmbed({ el, info, islas, camViva, viewport, temaInicial }: {
  * (`islas/bloques/pintar.ts`) en las mismas cajas. Los botones (`data-control`) no inician gestos del lienzo; el resto de
  * la isla sí (se puede panear o seleccionar desde ella).
  */
-export function IslaNativaEmbed({ el, nativa, islas, camViva, viewport }: {
+export function IslaNativaEmbed(p: {
+  el: EmbedElement; nativa: Nativa; islas: Islas; camViva: CamaraViva; viewport: Viewport
+}) {
+  const lista = p.nativa.lista
+  if (lista?.receta.vida === 'siempre') return <IslaSiempreEmbed el={p.el} lista={lista} islas={p.islas} camViva={p.camViva} viewport={p.viewport} />
+  return <IslaFotoOVidaEmbed {...p} />
+}
+
+function IslaFotoOVidaEmbed({ el, nativa, islas, camViva, viewport }: {
   el: EmbedElement; nativa: Nativa; islas: Islas; camViva: CamaraViva; viewport: Viewport
 }) {
   const estado = useEstadoIsla(islas.vida, el.id)
@@ -176,10 +186,56 @@ export function IslaNativaEmbed({ el, nativa, islas, camViva, viewport }: {
       onPointerDown={e => { if ((e.target as HTMLElement).closest?.('[data-control]')) e.stopPropagation() }}
       onDoubleClick={e => { if ((e.target as HTMLElement).closest?.('[data-control]')) e.stopPropagation() }}>
       <IslaNativa isla={lista} almacen={islas.almacen} ir={islas.ir} vivo={despierta}
+        enlace={islas.enlace} mano={el.islaMano} editar={mano => islas.editarMano(el.id, mano)} candado={el.locked}
         estilo={{
           position: 'absolute', left: 0, top: 0, transform: `translate(${tl.x}px, ${tl.y}px) scale(${s})`, transformOrigin: '0 0',
           visibility: despierta ? 'visible' : 'hidden', pointerEvents: despierta ? 'auto' : 'none',
         }} />
+    </div>
+  )
+}
+
+/**
+ * 1 dic 2026 · una isla de vida «siempre» (`receta.vida`, hoy el calendario del mapa v21): UNA sola interfaz a cualquier zoom.
+ * Daniel: «no me gusta que desde lejos se cambie la foto a una vista como está en el calendario» · «es un poco molesto que esté
+ * cambiando como parpadeando entre interfaces. Si podemos dejar solo la original te lo agradecería».
+ *
+ * El componente vivo se monta UNA vez con la página y nunca se desmonta ni se cambia por un dibujo: sigue a la cámara cuadro a
+ * cuadro con un `transform` escrito directo en el DOM (sin pasar por React: el calendario no se vuelve a pintar al panear) y se
+ * oculta solo cuando sale de la vista. Lo único que cambia con la cámara es si se TOCA: de lejos o en movimiento queda `inert`
+ * (la rueda y el arrastre son del lienzo); quieta y legible, se toca como siempre.
+ */
+function IslaSiempreEmbed({ el, lista, islas, camViva, viewport }: {
+  el: EmbedElement; lista: IslaLista; islas: Islas; camViva: CamaraViva; viewport: Viewport
+}) {
+  const estado = useEstadoIsla(islas.vida, el.id)
+  const caja = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const colocar = () => {
+      const d = caja.current
+      if (!d) return
+      const cam = camViva.ref.current
+      const { k, dx, dy } = encajar(el, lista)
+      const tl = worldToScreen({ x: el.x + dx, y: el.y + dy }, cam, viewport)
+      d.style.transform = `translate(${tl.x}px, ${tl.y}px) scale(${k * cam.zoom})`
+      d.style.visibility = vidaSiempre({ x: el.x, y: el.y, width: el.width, height: el.height }, cam, viewport, false).visible ? 'visible' : 'hidden'
+    }
+    colocar()
+    return camViva.suscribir(colocar)
+  }, [camViva, el, lista, viewport])
+  // El contenido no depende de la cámara ni del estado: no se vuelve a pintar al empezar o terminar un gesto.
+  // La mano del diagrama (11 dic 2026) cambia el contenido: va en las dependencias; la cámara sigue sin tocarlo.
+  const editar = useCallback((mano: unknown) => islas.editarMano(el.id, mano), [islas, el.id])
+  const contenido = useMemo(() => <IslaNativa isla={lista} almacen={islas.almacen} ir={islas.ir} vivo estilo={{ position: 'relative' }}
+    enlace={islas.enlace} mano={el.islaMano} editar={editar} candado={el.locked} />,
+    [lista, islas.almacen, islas.ir, islas.enlace, el.islaMano, editar, el.locked])
+  const tocable = estado === 'despierta'
+  return (
+    <div ref={caja} data-isla={lista.receta.id} data-isla-estado={estado} data-isla-vida="siempre" inert={!tocable}
+      style={{ position: 'absolute', left: 0, top: 0, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: tocable ? 'auto' : 'none' }}
+      onPointerDown={e => { if ((e.target as HTMLElement).closest?.('[data-control]')) e.stopPropagation() }}
+      onDoubleClick={e => { if ((e.target as HTMLElement).closest?.('[data-control]')) e.stopPropagation() }}>
+      {contenido}
     </div>
   )
 }

@@ -45,8 +45,11 @@ describe('persisted chat envelope execution', () => {
     const t = turn('default'); t.journal.transition(t.id, 'running')
     const seen: string[] = []
     f.events = [{ type: 'init', sessionId: 's' }, { type: 'ask_user_question', requestId: 'q-1', questions: [] }, { type: 'question_resolved', requestId: 'q-1', outcome: 'answered' }, { type: 'result', text: 'ok' }]
-    await executeChatJob(t.journal, t.record, (e: unknown) => { const type = (e as { type: string }).type; if (type === 'ask_user_question' || type === 'question_resolved') seen.push(`${type}:${t.journal.get(t.id)!.status}`) }, new AbortController().signal)
+    let alPreguntar: unknown
+    await executeChatJob(t.journal, t.record, (e: unknown, snap?: unknown) => { const type = (e as { type: string }).type; if (type === 'ask_user_question') alPreguntar = snap; if (type === 'ask_user_question' || type === 'question_resolved') seen.push(`${type}:${t.journal.get(t.id)!.status}`) }, new AbortController().signal)
     expect(seen).toEqual(['ask_user_question:waiting', 'question_resolved:running'])
+    // Al preguntar viaja el snapshot con la pregunta: el journal lo guarda y el aviso del sistema lo lee de ahí.
+    expect((alPreguntar as { questions: Record<string, unknown> }).questions['q-1']).toBeTruthy()
     expect(t.journal.activeTurns('owner')[0]?.status).toBe('running')
   })
   it('passes the accepted native selection unchanged through the durable worker', async () => {

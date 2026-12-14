@@ -124,7 +124,7 @@ test('la sección Estrategia: vista del panel, del «+» y de la edición del al
   assert.doesNotMatch(seccion, /role="tablist" aria-label="Estrategia"/, 'sin la tira de pestañas de antes')
   assert.match(leer('src/features/cabina/model.ts'), /'negocio', 'estrategia', 'bi'/)
   assert.match(leer('src/features/cabina/panel/menu-orden.ts'), /'negocio', 'estrategia', 'bi'/)
-  assert.match(leer('src/lib/edicion.ts'), /'negocio', 'estrategia', 'bi', 'explorador', ('extensiones', )?'taller'/)
+  assert.match(leer('src/lib/edicion.ts'), /'negocio', 'estrategia', 'bi', ('finanzas', )?'explorador', ('extensiones', )?'taller'/)
   assert.match(leer('src/lib/edicion.ts'), /'\/negocio', '\/estrategia', '\/bi'/)
 })
 

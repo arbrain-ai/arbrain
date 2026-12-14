@@ -14,7 +14,6 @@ import { Leyenda, type ControlLeyenda } from './Leyenda'
 import { LeyendaDrip, useGobierno } from './gobierno'
 import { FranjaPlan } from './FranjaPlan'
 import { objetivoDe } from './periodo-vivo'
-import { HabitosHoy } from './HabitosHoy'
 import { VENTANA_RACHA } from './habitos-dia'
 import { sinEmoji, useAhora } from './vivo-piezas'
 import { Segmentos, useCasillas } from './ObjetivoCaja'
@@ -144,23 +143,17 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
     if (conHabito) habits.mark(dia, HABITO_OBJETIVO, siguiente ? true : null)
     if (eventoObjetivo?.editable && onObjetivo && tituloCumplido(eventoObjetivo.title) !== siguiente) void onObjetivo(eventoObjetivo, siguiente).catch(() => {})
   }
-  // La casilla del objetivo en «Hábitos de hoy»: cumplido por la tarea/Google o marcado a mano (desde el teléfono o por Levy).
-  const objetivoHecho = cumplido || habits.record(dia, HABITO_OBJETIVO)?.hecho === true
-  const alternarObjetivo = () => {
-    if (objetivoHecho && !cumplido) habits.mark(dia, HABITO_OBJETIVO, null)
-    else if (puedeMarcar) marcarObjetivo()
-    else habits.toggle(dia, HABITO_OBJETIVO, 'manual')
-  }
   // Solo sin objetivo: fijar uno nace como tarea P1 con la etiqueta `objetivo`.
   const fijarObjetivo = () => onNueva({ kind: 'task', allDay: true, start: startOfDay(fecha), titulo: '', prioridad: 1, etiquetas: [ETIQUETA_OBJETIVO] })
   const leyendoObjetivo = !goals.data && !goals.error && !ancla && !eventoObjetivo
 
   // Una sola lista (3 nov 2026): casillas del objetivo y tareas del día (las que vencen hoy, las vencidas si es hoy y las ligadas al objetivo
-  // por `taskIds`). La tarea-objetivo es el título de la franja: no se repite si su hábito la marca; sin hábito, va en la lista.
+  // por `taskIds`). La tarea-objetivo va en la lista siempre (30 nov 2026): la fila de hábitos que también la marcaba salió del Día, y
+  // cerrarla aquí sigue escribiendo en los tres lugares (tarea, ✓ en Google y hábito `objetivo_dia`, `marcarObjetivo`).
   const ligadas = useMemo(() => new Set((goals.data?.goals ?? []).filter(g => g.scope === 'day' && g.start <= dia && g.end > dia).flatMap(g => g.taskIds)), [goals.data, dia])
   const abiertasDia = useMemo(() => [...tareas, ...(snapshot?.tasks ?? []).filter(t => (ligadas.has(t.id) || ligadas.has(t.externalId)) && !tareas.some(x => x.id === t.id))], [tareas, snapshot?.tasks, ligadas])
-  const lista = useMemo(() => listaDelDia({ dia, hoy, zona, casillas: pluma.items, abiertas: abiertasDia, completadas: snapshot?.completedTasks ?? [], goals: goals.data?.goals, sin: conHabito ? ancla?.tarea.id : null }),
-    [dia, hoy, zona, pluma.items, abiertasDia, snapshot?.completedTasks, goals.data, conHabito, ancla])
+  const lista = useMemo(() => listaDelDia({ dia, hoy, zona, casillas: pluma.items, abiertas: abiertasDia, completadas: snapshot?.completedTasks ?? [], goals: goals.data?.goals, sin: null }),
+    [dia, hoy, zona, pluma.items, abiertasDia, snapshot?.completedTasks, goals.data])
   const enAgenda = useMemo(() => enElTimeline(lista, agenda.bloques, startOfDay(fecha).getTime(), eventosExplicitos(goals.data?.goals, dia, agenda.bloques)), [lista, agenda.bloques, fecha, goals.data, dia])
   // Lo suelto con hora: las tareas de Todoist son bloques en su hora; las casillas del objetivo, la marca tenue de siempre.
   const sueltas = useMemo(() => bloquesDeTareas(enAgenda.sueltas, startOfDay(fecha).getTime()), [enAgenda.sueltas, fecha])
@@ -236,12 +229,6 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
       <AgendaMini central={central} llenar={dosColumnas || entero} bloques={agenda.bloques} bandas={agenda.bandas} fecha={fecha} ahora={ahora} esHoy={esHoy} pasado={pasado} cargando={cargando && !snapshot}
         onAbrir={onAbrir} onMover={onMover} pendientes={{ dentro: enAgenda.dentro, sueltas: sueltas.marcas, tareas: sueltas.bloques, alternar: alternarItem, puede: puedeItem, resaltado, onResaltar: setResaltado }} />
     </div>
-  const habitos = <>
-    {/* Hábitos de hoy, en mínimo (25 oct 2026): una línea por hábito con casilla y racha; su historia vive en la vista H.
-        La casilla del objetivo es el mismo dato que la caja de arriba: tarea, ✓ en Google y hábito `objetivo_dia`. */}
-    <HabitosHoy dia={dia} donde={donde} habits={habits} today={today} i={6} minimo
-      especial={conHabito ? { [HABITO_OBJETIVO]: { hecho: objetivoHecho, onToggle: alternarObjetivo } } : undefined} />
-  </>
   const etiqueta = tr('Día {fecha}', { fecha: format(fecha, tr("EEEE d 'de' MMMM"), { locale: localeFechas() }) })
 
   // La franja (25 oct 2026, Daniel: «la UI actual me quita la mitad de la pantalla»): «Hoy · objetivo │ hábitos» en UNA línea
@@ -262,13 +249,11 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
       {chips}
       {agendaMini}
     </div>
-    <div className={d.pieHabitos}>{habitos}</div>
   </section>
 
   return <section className={d.dia} data-compacta data-entero={entero || undefined} aria-label={etiqueta}>
     {franja}
     {chips}
     {agendaMini}
-    <div className={d.pieHabitos}>{habitos}</div>
   </section>
 }

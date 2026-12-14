@@ -37,7 +37,6 @@ function cerrarSeccionesOcultas(ids: string[]) {
   const st = usePanelFijadas.getState()
   st.cargar()
   for (const id of ids) {
-    if (id === 'tareas') { if (usePanelFijadas.getState().orden.includes('tareas')) usePanelFijadas.getState().cerrar('tareas'); continue }
     if (id === 'taller') { if (usePanelFijadas.getState().taller) usePanelFijadas.getState().cerrar('taller'); continue }
     // Calendario y Objetivos son una sola vista (alias, fijadas.ts).
     const vistas = id === 'calendario' ? ['calendario', 'objetivos'] : [id]

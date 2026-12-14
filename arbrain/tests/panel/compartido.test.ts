@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { alRecibir, basePrimerContacto, codificarVista, conAjenas, separarAjenas, sumarAjenas, decodificarVista, firmaEstado, iguales, rehacer, VACIO, type EstadoPanel, type FijadaCompartida } from '../../src/features/cabina/panel/compartido-puro'
 
 const f = (id: string, vista = 'calendario', extra: Record<string, unknown> = {}): FijadaCompartida => ({ id, input: { vista, ...extra }, en: 1 })
-const e = (fs: FijadaCompartida[], extra: Partial<EstadoPanel> = {}): EstadoPanel => ({ fijadas: fs, orden: ['tareas', ...fs.map(x => x.id)], taller: true, ancladas: [], ...extra })
+const e = (fs: FijadaCompartida[], extra: Partial<EstadoPanel> = {}): EstadoPanel => ({ fijadas: fs, orden: fs.map(x => x.id), taller: true, ancladas: [], ...extra })
 const ids = (x: EstadoPanel) => x.fijadas.map(y => y.id)
 
 describe('panel compartido: rehacer lo de aquí sobre lo que llegó', () => {
@@ -17,7 +17,7 @@ describe('panel compartido: rehacer lo de aquí sobre lo que llegó', () => {
     const local = e([f('a'), f('tel')]), remoto = e([f('a'), f('levy')])
     const r = rehacer(remoto, base, local)
     assert.deepEqual(ids(r), ['a', 'levy', 'tel'])
-    assert.deepEqual(r.orden, ['tareas', 'a', 'levy', 'tel'])
+    assert.deepEqual(r.orden, ['a', 'levy', 'tel'])
   })
 
   it('lo que se cerró aquí se quita aunque el remoto lo tenga; lo que cerró otro no vuelve', () => {
@@ -35,16 +35,15 @@ describe('panel compartido: rehacer lo de aquí sobre lo que llegó', () => {
 
   it('el orden: si aquí se reacomodó manda el de aquí; si no, el remoto', () => {
     const base = e([f('a'), f('b')])
-    const reacomodado = { ...base, orden: ['b', 'tareas', 'a'] }
-    assert.deepEqual(rehacer(e([f('a'), f('b'), f('c')]), base, reacomodado).orden, ['b', 'tareas', 'a', 'c'])
-    assert.deepEqual(rehacer({ ...base, orden: ['a', 'b', 'tareas'] }, base, base).orden, ['a', 'b', 'tareas'])
+    const reacomodado = { ...base, orden: ['b', 'a'] }
+    assert.deepEqual(rehacer(e([f('a'), f('b'), f('c')]), base, reacomodado).orden, ['b', 'a', 'c'])
+    assert.deepEqual(rehacer({ ...base, orden: ['b', 'a'] }, base, base).orden, ['b', 'a'])
   })
 
-  it('cerrar Tareas o el Taller aquí viaja; si no se tocaron, manda lo remoto', () => {
+  it('cerrar el Taller aquí viaja; si no se tocó, manda lo remoto', () => {
     const base = e([f('a')])
-    const sinTareas = { ...base, orden: ['a'], taller: false }
-    const r = rehacer(base, base, sinTareas)
-    assert.equal(r.orden.includes('tareas'), false)
+    const sinTaller = { ...base, taller: false }
+    const r = rehacer(base, base, sinTaller)
     assert.equal(r.taller, false)
     assert.equal(rehacer({ ...base, taller: false }, base, e([f('a'), f('n')])).taller, false)
   })
@@ -123,10 +122,10 @@ describe('panel compartido: lo que este aparato no sabe pintar no lo cierra (9 n
     assert.deepEqual(r.orden, ['est', 'bi', 'cal', 'nueva'])
   })
   it('una ajena que ya no figura en el orden va al final; sin ajenas no cambia nada', () => {
-    const aqui = e([f('cal')])
+    const aqui = e([f('a'), f('cal')])
     assert.equal(conAjenas(aqui, []), aqui)
-    assert.deepEqual(conAjenas(aqui, [{ fijada: f('x', 'estrategia'), antes: null, anclada: false }]).orden, ['tareas', 'cal', 'x'])
-    assert.deepEqual(conAjenas(aqui, [{ fijada: f('x', 'estrategia'), antes: ['borrada', 'tareas'], anclada: false }]).orden, ['tareas', 'x', 'cal'])
+    assert.deepEqual(conAjenas(aqui, [{ fijada: f('x', 'estrategia'), antes: null, anclada: false }]).orden, ['a', 'cal', 'x'])
+    assert.deepEqual(conAjenas(aqui, [{ fijada: f('x', 'estrategia'), antes: ['borrada', 'a'], anclada: false }]).orden, ['a', 'x', 'cal'])
   })
   it('entre ventanas solo se suman (quitar una ajena es cosa del Studio)', () => {
     const a = { fijada: f('a', 'estrategia'), antes: null, anclada: false }, b = { fijada: f('b', 'estrategia'), antes: null, anclada: false }

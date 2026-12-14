@@ -379,7 +379,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
         : trMarca('No pude seguir este turno en vivo. Levy sigue en el servidor: su respuesta aparece aquí al terminar; si no llega, recarga la conversación.') }
       : m))
   }, [])
-  const { currentModel, currentEffort, ultracode, setCurrentEffort, setUltracode: setUltracodeView, bindStreamSettings } = useChatSettings({ owner: profile?.id, sessionId, account, pending: pendingCreation })
+  const { currentModel, currentEffort, ultracode, fast, setCurrentEffort, setUltracode: setUltracodeView, setFast: setFastView, bindStreamSettings } = useChatSettings({ owner: profile?.id, sessionId, account, pending: pendingCreation })
   useEffect(() => {
     if (!profile?.id) return
     const scope = { localOwner: profile.id, account: account ?? 'default', conversationId: pendingCreation ? null : sessionId ?? null }
@@ -541,7 +541,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     },
   ): Promise<{ sawResult: boolean; sawError: boolean }> => {
     const { assistantId } = ctx
-    const { setCurrentModel, setCurrentEffort, setUltracode } = bindStreamSettings({ owner: profile?.id, account: ctx.account ?? account, sessionId: ctx.sessionId }, ctx.isCurrent ?? (() => true))
+    const { setCurrentModel, setCurrentEffort, setUltracode, setFast } = bindStreamSettings({ owner: profile?.id, account: ctx.account ?? account, sessionId: ctx.sessionId }, ctx.isCurrent ?? (() => true))
     const decoder = new TextDecoder()
     let buffer = ''
     let accumulatedText = ''
@@ -1077,6 +1077,10 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
           case 'init':
             // Lista real de comandos del SDK: alimenta la paleta «/» (nombres, sin descripción).
             if (Array.isArray(event.slashCommands)) useCommandStore.getState().setInitNames(ctx.account ?? account ?? 'default', event.slashCommands)
+            break
+
+          case 'fast_changed':
+            setFast(event.enabled)
             break
 
           case 'ultracode_changed':
@@ -1994,7 +1998,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   /** Cambia el esfuerzo (o Ultracode) de una conversación YA creada directo en el daemon, sin pasar por
    *  /chat/stream (2 oct 2026): por el stream, `sendMessage` descartaba el cambio en silencio si había un
    *  turno en curso y Daniel veía volver el dial a su nivel anterior. Lanza Error si el daemon lo rechaza. */
-  const changeEffort = useCallback(async (change: { effort: string } | { ultracode: boolean }, targetSession: string) => {
+  const changeEffort = useCallback(async (change: { effort: string } | { ultracode: boolean } | { fast: boolean }, targetSession: string) => {
     const response = await fetch('/api/chat/efforts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session: targetSession, account: account ?? 'default', ...change }),
@@ -2003,12 +2007,13 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     if (!response.ok) throw new Error(data?.error ? tr(data.error) : tr('No se pudo cambiar el esfuerzo.'))
     if (data && Object.hasOwn(data, 'current') && (data.current === null || typeof data.current === 'string')) setCurrentEffort(data.current)
     if (typeof data?.ultracode === 'boolean') setUltracodeView(data.ultracode)
+    if (typeof data?.fast === 'boolean') setFastView(data.fast)
     // La selección cacheada llevaría el nivel viejo al próximo turno: se descarta y se relee.
     if (profile?.id) {
       const scope = { localOwner: profile.id, account: account ?? 'default', conversationId: targetSession }
       invalidateSelection(scope)
       if (isOnline()) void refreshSelection(scope).catch(() => {})
     }
-  }, [account, profile?.id, setCurrentEffort, setUltracodeView])
-  return { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, setCurrentEffort, removeMessages, suggestions, answerQuestion }
+  }, [account, profile?.id, setCurrentEffort, setUltracodeView, setFastView])
+  return { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, setCurrentEffort, removeMessages, suggestions, answerQuestion }
 }

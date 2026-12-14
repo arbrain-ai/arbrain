@@ -53,7 +53,8 @@ algo chico: «Debajo del umbral: la báscula lo captura en el cierre». Si insis
 
 ## El ritual mensual (el único momento en que se tocan las finanzas)
 
-El día 1 de cada mes (o el que él elija; si quiere, que sea una rutina: `arbrain/cerebro/manuales/rutinas.md`):
+El día 1 de cada mes (o el que él elija). Arbrain trae la rutina «Tus finanzas del mes» (de Arbrain, día 1 a las
+9:00, nace en pausa): si la activa, ese día Levy le pide los estados nuevos y hace este ritual solo.
 
 1. `resumen` para ver la foto anterior y sus cuentas activas.
 2. Pídele los saldos de todas las cuentas activas, de jalón o una por una. Tarjetas en negativo. Si hay otra moneda,
@@ -62,16 +63,46 @@ El día 1 de cada mes (o el que él elija; si quiere, que sea una rutina: `arbra
 4. `foto` y `bascula`.
 5. Lee la hormiga. Si es normal, no digas nada. Si se disparó o salió negativa, una pregunta.
 6. Revisa sus fijos: ¿alguno ya no lo usa? Una línea con el total al mes y el candidato a cortar.
-7. Escribe `reportes/AAAA-MM.md`: lo que tiene, lo que entró, lo que salió, la hormiga, sus decisiones del mes («esto
-   se corta», «esto es de la casa») y si se cumplieron las del mes anterior.
+7. Escribe el cierre en `.claude/memory/project/mi-rumbo/finanzas/AAAA-MM.md` (el mes que cierras) con el formato de
+   abajo: lo que entró, lo que salió, el espacio, su decisión del mes («esto se corta», «esto es de la casa») y si se
+   cumplió la del mes anterior. Compara el espacio con el del mes anterior en una línea, sin opinar del monto.
 
 Cinco minutos para él. El resto es trabajo tuyo.
+
+## El cierre del mes (`AAAA-MM.md`, el formato que lee la app)
+
+La sección Finanzas de la app y Rumbo leen este archivo. Los encabezados y las tres líneas en negritas van tal cual;
+los montos con su número completo (`$32,500` o `32500 MXN`), sin «aprox.» ni rangos. Lo que no sabes, no se escribe:
+sin total de entradas, la línea dice `**Total entró: sin dato**`.
+
+```markdown
+# Finanzas · octubre 2026
+Fuente: estados de cuenta de banco y tarjeta (en estados/, solo en esta computadora) + cajero
+## Entró
+- Trabajo: $28,000
+**Total entró: $28,000**
+## Salió
+- Renta: $9,000
+- Comida: $6,200
+- (pago a la tarjeta $7,500 = transferencia, no gasto)
+**Total salió: $21,400**
+## El espacio
+**entró − salió = $6,600**  (tanteo previo: «como 5 mil»)
+## Mi decisión
+- La que él te dicte; si no la ha dicho: «Pendiente: la decides tú».
+## Lo revisa el siguiente cierre
+- ¿Se cumplió la decisión? ¿Creció el espacio?
+```
+
+Con la báscula, «Salió» es el gasto derivado; si quieres, agrega al final `## Cómo se llegó` con registrado, fijos y
+hormiga. El espacio es entró − salió del mes: no es lo que tiene ni lo que le toca a nadie.
 
 ## Modo detalle: estados de cuenta cargo por cargo
 
 Cuando quiere ver **en qué** se le va, no solo cuánto, se cargan sus estados de cuenta:
 
-1. Él te pasa el PDF o el CSV de su banco (guárdalo en `store/finanzas/estados/`). Léelo completo.
+1. Él te pasa el PDF o el CSV de su banco (desde la sección Finanzas ya queda en
+   `.claude/memory/project/mi-rumbo/finanzas/estados/`; si llega por el chat, guárdalo ahí). Léelo completo.
 2. **Cada cargo con su fecha real**, nunca un total por mes: así la vista por día dice la verdad.
 3. Arma un lote CSV (columnas `fecha,tipo,cuenta,monto,categoria,nota,fuente`, con `fuente` = `estado-de-cuenta`) y
    córrelo primero con `--probar`. El script rechaza duplicados y no escribe nada si una sola fila falla.

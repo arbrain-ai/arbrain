@@ -17,6 +17,8 @@ import { Check, Copy, KeyRound, Loader2, Power, RefreshCw, Smartphone } from 'lu
 import { Aviso } from '@/features/primer-arranque/components/PanelLlaves'
 import { caminoQR, codigoQR } from './qr'
 import { TarjetaConectar } from './TarjetaConectar'
+import { CerrarSesiones, ConexionSinVencer } from './TarjetaSinVencer'
+import type { LlavesTailscale } from './sin-vencer'
 import { localeIntl, tr, trMarca, trMarcas } from '@/shared/i18n'
 import { trNodos } from '@/shared/i18n'
 
@@ -30,6 +32,8 @@ interface Estado {
   detalle?: string
   error?: string
   desdeTelefono?: boolean
+  /** 27 nov 2026: vencimiento de la llave de Tailscale de esta computadora y de los teléfonos de la persona. */
+  llaves?: LlavesTailscale | null
   ayuda?: { teToca: string | null; enlace: string | null; abierto: string | null }
 }
 
@@ -229,6 +233,8 @@ export function SeccionTelefono() {
             </div>
           </div>
         )}
+        {(encendido || estado?.estado === 'apagado') && <ConexionSinVencer llaves={estado?.llaves} />}
+        {encendido && !estado?.desdeTelefono && <CerrarSesiones />}
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2" aria-label={tr('Paso a paso')}>
@@ -236,13 +242,15 @@ export function SeccionTelefono() {
           'Instala Tailscale desde la App Store y entra con la misma cuenta que en tu computadora.',
           'Escanea el QR con la Cámara y abre la dirección en Safari.',
           'Toca Compartir › «Agregar a pantalla de inicio». Se llama «Tu Arbrain».',
-          'Abre «Tu Arbrain» desde tu pantalla y entra con el código de aquí (o tu contraseña). Dura 30 días.',
+          'Abre «Tu Arbrain» desde tu pantalla y entra con el código de aquí (o tu contraseña). Es una sola vez: tu sesión no vence.',
+          'Toca «Activar avisos» y te llega una prueba. Desde ahí Levy te avisa aunque la app esté cerrada.',
         ])} />
         <Pasos titulo="Android" pasos={trMarcas([
           'Instala Tailscale desde Google Play y entra con la misma cuenta que en tu computadora.',
           'Escanea el QR con la cámara y abre la dirección en Chrome.',
-          'Entra con el código de aquí (o tu contraseña).',
+          'Entra con el código de aquí (o tu contraseña). Es una sola vez: tu sesión no vence.',
           'Menú ⋮ › «Instalar app» (o «Agregar a la pantalla principal»). Se llama «Tu Arbrain».',
+          'Toca «Activar avisos» y te llega una prueba. Desde ahí Levy te avisa aunque la app esté cerrada.',
         ])} />
       </section>
 

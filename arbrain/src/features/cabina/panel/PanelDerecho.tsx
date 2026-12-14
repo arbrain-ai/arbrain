@@ -2,12 +2,9 @@
 /**
  * Panel derecho de Arbrain · diseño v2 (firmado por Daniel el 1 oct, 07:40).
  *
- * «En el chat va lo que hablamos; en el panel, lo que está pasando.» La unidad
- * es la TAREA, no la conversación: una sola lista con lo que hace el dueño y lo
- * que hacen sus agentes, con su dueño visible. Secciones dinámicas que solo
- * aparecen si tienen algo: Espera tu decisión, En curso y, debajo, todo Todoist
- * (Hoy · Próximas · Sin fecha · Hechas; 5 oct 2026, retiro de /todotask).
- * Lo que Levy muestra se fija arriba como pestaña. El Taller (terminales,
+ * «En el chat va lo que hablamos; en el panel, lo que está pasando.» Lo que Levy muestra se fija arriba como pestaña.
+ * La pestaña Tareas (decisiones y Todoist) se retiró el 3 dic 2026: las tareas y «Esperan tu toque» viven en el Día del
+ * Calendario (DiaVivo). El Taller (terminales,
  * servidores, servicios y archivos del cerebro) es para quien construye.
  *
  * Escritorio: columna con divisor arrastrable que recuerda su ancho (⌘B).
@@ -19,8 +16,8 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePathname, useRouter } from 'next/navigation'
-import { AppWindow, ArrowLeft, Bell, ChevronLeft, ChevronRight, Hammer, ListChecks, PanelRightClose, Pin, PinOff, X } from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { AppWindow, ArrowLeft, ChevronLeft, ChevronRight, Hammer, PanelRightClose, Pin, PinOff, X } from 'lucide-react'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { useMejora } from '@/features/mejoras/lib/mejoras-store'
 import { ZoomDoc } from '../vistas/Documento'
@@ -42,7 +39,7 @@ import { PrimerDia, usePrimerDia } from '@/features/primer-dia/PrimerDia'
 import { useAtenderPedidos, useGuardado } from './archivero'
 import { useAtenderPanel } from './bus'
 import { atenderVentana, coordinarPrincipal, devolverAlPanel, llevarA, puedeDesprender, sacarAVentanaNueva, seguirLlegadas, useHueco, useVentanas } from './ventanas'
-import { indiceEnOrden, pestanaActiva, PRINCIPAL, TALLER, TAREAS, tiraDe, todasLasClaves, ventanaDe, ventanasCon } from './pestanas-fuera'
+import { indiceEnOrden, pestanaActiva, PRINCIPAL, TALLER, tiraDe, todasLasClaves, ventanaDe, ventanasCon } from './pestanas-fuera'
 import { arrastrarPestana } from './arrastre'
 import { Division } from './VentanaDividida'
 import { useDivision, useDivisiones } from './division-store'
@@ -54,18 +51,14 @@ import { CuerpoSeccion, IconoVista, MenuSecciones, OpcionesPanel, esSeccion } fr
 import { siguienteNacimiento, vivasTras, type Nacimiento } from './vivas'
 import { FichaConsumo } from './GastoAgente'
 import {
-  abrirEnNavegador, esAgente, hace, nombreTerminal, urlPanel,
+  esAgente, hace, nombreTerminal, urlPanel,
   type Terminal, type Trabajos,
 } from './datos'
 import { lineaLimpia, dondeVive, esperaALevy, fuenteEnPalabras, preguntaAlgo, ultimaRespuesta } from '../trabajos-modelo'
 import { TerminalViva } from './TerminalViva'
 import { ResponderAgente } from './ResponderAgente'
 import { firmaRevision, usePendientes } from './pendientes'
-import { TareasTodoist, useTodoist } from './TareasTodoist'
-import { Bandeja } from '@/features/decisiones/Bandeja'
-import { useAskLevy } from '@/shared/hooks/useAskLevy'
 import { Registro } from './Registro'
-import t from './todoist.module.css'
 import { DetalleInterna } from './InternaDetalle'
 import { useConversacionActiva } from '../conversaciones'
 import { IconoTipo, NOMBRE_TIPO, estadoTerminal, tipoTerminal } from './Tipo'
@@ -73,9 +66,8 @@ import s from './panel.module.css'
 import { HistoriaTaller } from '@/features/historia/Historia'
 import w from './taller.module.css'
 import { esEdicionCliente, sinRespuestaDelServidor } from '@/lib/edicion'
-import { zonaDueno } from '@/shared/lib/zona-dueno'
 import { useSoySegunda } from './segunda'
-import { localeIntl, tr, trn } from '@/shared/i18n'
+import { tr } from '@/shared/i18n'
 import { modPrincipal, textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
 
 const CLAVE = 'arbrain.panelDerecho'
@@ -240,8 +232,7 @@ function PestanaTelefono() {
   useEffect(() => { if (ruta !== rutaInicial.current) useLayoutStore.getState().setPanelDerecho(false) }, [ruta])
   // El lienzo llega hasta el borde inferior (9 oct 2026): su barra de capítulos ya respeta la zona segura por su cuenta.
   return <div className={s.pestanaTelefono} data-pestana-telefono data-hasta-el-borde={fijada?.input.vista === 'lienzo' || undefined}>
-    {actual === TAREAS ? <Tareas />
-      : actual === TALLER ? <TallerPanel />
+    {actual === TALLER ? <TallerPanel />
       : fijada ? null
       : <PanelVacio />}
     {vivas.map(f => <VistaFijada key={f.id} f={f} oculta={f.id !== fijada?.id} />)}
@@ -322,7 +313,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
   }, [modo, telefono, ventana])
   // Dar el foco a una parte (clic dentro o en su «+»): lo nuevo que se abra cae en su grupo.
   const enfocarParte = (r: Ranura) => { useDivisiones.getState().poner(ventana, { foco: r }); const c = celdas[r]; if (c) activar(c) }
-  const vistaDe = (clave: string) => clave === TAREAS ? <Tareas /> : clave === TALLER ? <TallerPanel /> : (() => { const f = fijadas.find(x => x.id === clave); return f ? <VistaFijada key={f.id} f={f} /> : null })()
+  const vistaDe = (clave: string) => clave === TALLER ? <TallerPanel /> : (() => { const f = fijadas.find(x => x.id === clave); return f ? <VistaFijada key={f.id} f={f} /> : null })()
   // La activa siempre a la vista en la tira (una vista recién abierta desde «+» o por Levy queda al final).
   useEffect(() => { if (actual) tiraRef.current?.querySelector(`[data-clave="${CSS.escape(actual)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [actual, tira.length])
 
@@ -346,13 +337,14 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
   // Cerrar la pestaña que ves a pantalla completa te regresa a donde estabas (chat + panel), nunca a otra pestaña a
   // pantalla completa ni fuera de Arbrain (5 oct 2026).
   const enfoque = useLayoutStore(st => st.enfoquePanel) && modo === 'lateral'
+  // Barra fundida (13 dic 2026): sin barra de título, la cabecera es de donde se arrastra la ventana (su hueco y la tira
+  // vacía; pestañas y botones siguen siendo clics) y doble clic la maximiza, como en Chrome o Safari.
+  const arrastraVentana = useLayoutStore(st => st.barraFundida) && enfoque ? 'deep' : undefined
   const cerrarPestana = (clave: string) => { if (enfoque && clave === actual) salirPantallaCompleta(); cerrar(clave) }
 
   // Una pestaña de una tira (la de la ventana o la de un grupo). `activaAqui`: la que se ve en esa tira.
   const pestanaDe = (clave: string, activaAqui: boolean, deTira: string[], alElegir: () => void) => {
     const anclada = ancladas.includes(clave)
-    if (clave === TAREAS) return <Pestana key={clave} clave={clave} activa={activaAqui} nombre={tr('Tareas')} icono={<ListChecks size={14} aria-hidden />} anclada={anclada}
-      onElegir={alElegir} onCerrar={() => cerrarPestana(clave)} onArrastrar={arrastrar(clave, deTira)} onTeclas={teclas(clave)} onMenu={menuDe(clave)} sugerencia={sugerencia} />
     if (clave === TALLER) return <Pestana key={clave} clave={TALLER} activa={activaAqui} nombre={tr('Taller')} icono={<Hammer size={13} aria-hidden />} taller
       titulo={tr('Taller: terminales, servidores, servicios y archivos')} onElegir={alElegir} onCerrar={() => cerrarPestana(TALLER)}
       onArrastrar={arrastrar(TALLER, deTira)} onMenu={menuDe(TALLER)} sugerencia={sugerenciaTaller} />
@@ -371,7 +363,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
     const delGrupo = miembros(estadoDiv, r, dentro)
     const visibleAqui = celdas[r]
     const fijadaAqui = fijadas.find(f => f.id === visibleAqui)
-    return <header className={s.cabecera} data-cabecera-grupo data-ranura={r}>
+    return <header className={s.cabecera} data-cabecera-grupo data-ranura={r} data-tauri-drag-region={arrastraVentana}>
       {r === 0 && enfoque && <BotonVolver />}
       <nav className={s.pestanas} role="tablist" aria-label={tr('Pestañas de esta parte')} style={{ flex: '0 1 auto' }} data-tira>
         {delGrupo.filter(c => c !== TALLER).map(c => pestanaDe(c, c === visibleAqui, delGrupo, () => activar(c)))}
@@ -385,13 +377,11 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
 
   return (
     <div className={s.contenido}>
-      {!dividido && <header className={s.cabecera}>
+      {!dividido && <header className={s.cabecera} data-tauri-drag-region={arrastraVentana}>
         {enfoque && <BotonVolver />}
         <nav ref={tiraRef} className={s.pestanas} role="tablist" aria-label={tr('Qué ver')} style={{ flex: '0 1 auto' }} data-tira>
           {tira.map(clave => {
             const anclada = ancladas.includes(clave)
-            if (clave === TAREAS) return <Pestana key={clave} clave={clave} activa={actual === clave} nombre={tr('Tareas')} icono={<ListChecks size={14} aria-hidden />} anclada={anclada}
-              onElegir={() => activar(clave)} onCerrar={() => cerrarPestana(clave)} onArrastrar={arrastrar(clave)} onTeclas={teclas(clave)} onMenu={menuDe(clave)} sugerencia={sugerencia} />
             const f = fijadas.find(x => x.id === clave)
             if (!f) return null
             return <Pestana key={clave} clave={clave} activa={actual === clave} nombre={nombrePestana(f)} icono={<IconoVista vista={f.input.vista} size={13} />} titulo={titulo(f.input)} anclada={anclada}
@@ -415,8 +405,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
             onFoco={enfocarParte} derechaOculta={ocultaDerecha}
             onCortes={(cortes, persistir) => useDivisiones.getState().poner(ventana, { cortes }, persistir)} />
           : <>
-            {actual === TAREAS ? <Tareas />
-              : actual === TALLER ? <TallerPanel />
+            {actual === TALLER ? <TallerPanel />
               : fijada ? null
               : <PanelVacio />}
             {vivas.map(f => <VistaFijada key={f.id} f={f} oculta={f.id !== fijada?.id} />)}
@@ -432,15 +421,13 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
  */
 export function PestanaDelFantasma({ clave }: { clave: string }) {
   const f = usePanelFijadas(st => st.fijadas.find(x => x.id === clave))
-  const [nombre, icono] = clave === TAREAS ? [tr('Tareas'), <ListChecks key="i" size={14} aria-hidden />]
-    : clave === TALLER ? [tr('Taller'), <Hammer key="i" size={13} aria-hidden />]
+  const [nombre, icono] = clave === TALLER ? [tr('Taller'), <Hammer key="i" size={13} aria-hidden />]
     : f ? [nombrePestana(f), <IconoVista key="i" vista={f.input.vista} size={13} />] : [tr('Pestaña'), null]
   return <span className={`${s.pestana} ${s.pestanaDelFantasma}`} aria-hidden>{icono}<span>{nombre}</span></span>
 }
 
 export function CuerpoDelFantasma({ clave }: { clave: string }) {
   const f = usePanelFijadas(st => st.fijadas.find(x => x.id === clave))
-  if (clave === TAREAS) return <Tareas />
   if (f) return <VistaFijada key={f.id} f={f} />
   return <div className={s.cuerpo}><div className={s.vacioPanel}><Hammer size={28} aria-hidden /></div></div>
 }
@@ -554,95 +541,16 @@ function PanelVacio() {
   </div>
 }
 
-// ── Tareas: una sola lista, quien sea que la haga ──
-const DUENO_AVISO: Record<string, string> = { agente: 'Levy', dinero: 'Levy', agenda: 'Levy' }
+// ── La pestaña Tareas se retiró el 3 dic 2026 (Daniel: «esta seccion de tareas no deberia estar porque añade variedad y las tareas
+// ya las manejo en la vista del dia»): las tareas y «Esperan tu toque» viven en el Día del Calendario (DiaVivo). ──
 const harness = (t: Terminal) => { const h = (t.subagente?.harness ?? t.proc).toLowerCase(); return h === 'claude' ? 'Claude' : h === 'codex' ? 'Codex' : h }
 
-export function Tareas() {
-  const router = useRouter()
-  const { trabajos, avisos, piden, sinLeer, marcarRevisado, marcarLeido } = usePendientes()
-  // Todoist completo vive aquí desde el 5 oct 2026 (retiro de /todotask): Hoy · Próximas · Sin fecha · Hechas, con el detalle nuevo.
-  const todoist = useTodoist(), ask = useAskLevy()
-  const [detalle, setDetalle] = useState<number | null>(null)
-  // Una pregunta sigue arriba hasta que se conteste o Daniel diga «Visto».
-  const abrir = (t: Terminal) => setDetalle(t.id)
-
-  if (detalle != null) return <div className={s.cuerpo} role="tabpanel"><DetalleTerminal id={detalle} onVolver={() => setDetalle(null)} /></div>
-
-  const plan = todoist.planning
-  const nada = !trabajos.data && !avisos.data && !plan.snapshot
-  const decidir = piden.length + sinLeer.length
-  return <div className={t.raiz}><div className={s.cuerpo} role="tabpanel">
-    {nada ? <Cargando error={trabajos.error ?? plan.error ?? undefined} /> : <>
-      <Resumen decidir={decidir} tuyas={todoist.cuentas.hoy} hechas={todoist.cuentas.hechasHoy} />
-      {/* Autonomía v2 (3 nov 2026): la bandeja única. Lo irreversible espera aquí tu toque; debajo, lo que Levy hizo solo. */}
-      <Bandeja />
-
-      {decidir > 0 && <Seccion titulo={tr('Espera tu decisión')} n={decidir} tono="oro">
-        {piden.map(t => <Fila key={t.id}
-          marca={<IconoTipo tipo={tipoTerminal(t)} estado="pregunta" />}
-          titulo={nombreTerminal(t)} linea={tr('Te pregunta: {pregunta}', { pregunta: resumenRespuesta(t) ?? tr('ábrelo para contestarle') })} lineaTono="oro"
-          dueno={t.subagente ? 'Levy' : harness(t)} cuando={t.subagente ? hace(t.subagente.creado) : undefined} onClick={() => abrir(t)} flecha
-          accion={<button className={s.accionFila} onClick={e => { e.stopPropagation(); marcarRevisado(firmaRevision(t)) }} title={tr('Ya lo revisé')}>{tr('Visto')}</button>} />)}
-        {sinLeer.map(a => <Fila key={a.id}
-          marca={<span className={s.marcaAviso}><Bell size={12} /></span>}
-          titulo={a.title} linea={lineaAviso(a.body)} dueno={DUENO_AVISO[a.kind] ?? 'Levy'} cuando={hace(a.created_at)} flecha={!!a.url}
-          onClick={a.url ? () => a.url!.startsWith('/') ? router.push(a.url!) : void abrirEnNavegador(a.url!) : undefined}
-          accion={<button className={s.accionFila} onClick={e => { e.stopPropagation(); void marcarLeido(a) }} title={tr('Ya lo vi')}>{tr('Leído')}</button>} />)}
-      </Seccion>}
-
-      {/* Los agentes viven en la píldora junto a «Levy» y en el Taller (5 oct 2026): aquí no se repiten. */}
-      <TareasTodoist todoist={todoist} onConversar={ask} />
-      {trabajos.error && <p className={s.nota}>{sinRespuestaDelServidor().replace(/\.$/, '')}: {trabajos.error}.</p>}
-    </>}
-  </div></div>
-}
-
-function Resumen({ decidir, tuyas, hechas }: { decidir: number; tuyas: number; hechas: number }) {
-  const partes = [decidir && trn(decidir, '{n} espera tu decisión', '{n} esperan tu decisión'), tuyas && tr('{n} tuyas hoy', { n: tuyas }), hechas && trn(hechas, '{n} hecha', '{n} hechas')].filter(Boolean)
-  const fecha = new Date().toLocaleDateString(localeIntl(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: zonaDueno() })
-  return <div className={s.resumen}><h2>{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</h2>{partes.length > 0 && <p>{partes.join(' · ')}</p>}</div>
-}
-
-function Seccion({ titulo, n, tono, children }: { titulo: string; n: number; tono?: 'oro'; children: React.ReactNode }) {
-  return <section className={s.seccion} data-tono={tono} aria-label={titulo}>
-    <h3 className={s.seccionTitulo}>{titulo}<small>{n}</small></h3>
-    <div className={s.lista}>{children}</div>
-  </section>
-}
-
-function Fila({ marca, titulo, linea, lineaTono, dueno, cuando, onClick, accion, flecha, hecha }: {
-  marca: React.ReactNode; titulo: string; linea?: string | null; lineaTono?: 'oro'; dueno?: string; cuando?: string
-  onClick?: () => void; accion?: React.ReactNode; flecha?: boolean; hecha?: boolean
-}) {
-  const cuerpo = <>
-    <span className={s.filaTexto}>
-      <span className={s.filaNombre}>{titulo}</span>
-      {linea && <span className={s.filaLinea} data-tono={lineaTono}>{linea}</span>}
-    </span>
-    {(dueno || cuando) && <span className={s.filaLado}>
-      {dueno && <span className={s.dueno} data-dueno={dueno === 'Tú' ? 'tu' : dueno === 'Levy' ? 'levy' : 'agente'}>{dueno}</span>}
-      {cuando && <span className={s.cuando}>{cuando}</span>}
-    </span>}
-  </>
-  return <div className={s.tarea} data-hecha={hecha || undefined} data-tocable={onClick ? '' : undefined}>
-    <span className={s.marca}>{marca}</span>
-    {onClick ? <button className={s.tareaBoton} onClick={onClick}>{cuerpo}</button> : <span className={s.tareaBoton}>{cuerpo}</span>}
-    {accion}
-    {flecha && <ChevronRight size={14} className={s.flecha} aria-hidden />}
-  </div>
-}
-
-/** El cuerpo de un aviso en una línea legible: sin el encabezado en mayúsculas del cron ni rutas crudas. */
-const resumenRespuesta = (t: Terminal) => primeraLinea(ultimaRespuesta(t)?.texto ?? null)
 /** Lo que el agente preguntó, completo: el diálogo abierto o el último párrafo de su mensaje (donde cierra con «?»). */
 const textoPregunta = (t: Terminal): string | null => {
   const dicha = t.subagente?.pregunta?.texto ?? ultimaRespuesta(t)?.texto ?? null
   if (!dicha) return null
   return dicha.trim().split(/\n\s*\n/).at(-1)!.replace(/\s+/g, ' ').trim().slice(-500) || null
 }
-const lineaAviso = (t: string | null) => primeraLinea(t)?.replace(/^[A-ZÁÉÍÓÚÑ0-9 ]{6,}\s*·\s*/, '').replace(/\\/g, '/') ?? null
-const primeraLinea = (t: string | null) => t ? t.replace(/[#*_`>]/g, '').split('\n').map(x => x.trim()).find(Boolean)?.slice(0, 160) ?? null : null
 
 function Cargando({ error }: { error?: string }) {
   return <div className={s.cargando} aria-busy={!error}>
@@ -664,7 +572,7 @@ function Pie({ leidoEn, error, data }: { leidoEn?: number; error?: string; data?
 function DetalleTerminal({ id, onVolver }: { id: number; onVolver: () => void }) {
   const lectura = useFuente<Trabajos>(urlPanel(false), 4000)
   const data = lectura.data ?? lecturaEnCache<Trabajos>(urlPanel(false))
-  const t = data?.terminales.find(x => x.id === id)
+  const t = data?.terminales?.find(x => x.id === id)
   const [soloLectura, setSoloLectura] = useState(false)
   const { marcarRevisado } = usePendientes()
   useEffect(() => {

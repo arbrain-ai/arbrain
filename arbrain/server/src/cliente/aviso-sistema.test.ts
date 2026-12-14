@@ -35,4 +35,16 @@ describe('aviso del sistema', () => {
     expect(avisarSistema('cf_4', 't', 'c', { plataforma: 'darwin', correr, ahora: 40_000, cliente: false })).toBe('no_cliente')
     expect(lanzados).toEqual(['osascript', 'osascript'])
   })
+  it('fin de turno: etiqueta que reemplaza (Windows y Linux), sin sonido y sin los 3 s entre conversaciones', () => {
+    const win = comandoAviso('Plan', 'Levy terminó', 'win32', { etiqueta: 'arbrain-abc\'; rm', sonido: false })!.args.at(-1)!
+    expect(win).toMatch(/\$x\.Tag = 'arbrain-abcrm'; \$x\.Group = 'Arbrain'/)
+    expect(win).toMatch(/SetAttribute\('silent', 'true'\)/)
+    expect(comandoAviso('a', 'b', 'win32')!.args.at(-1)).not.toMatch(/\.Tag =|silent/)
+    expect(comandoAviso('a', 'b', 'linux', { etiqueta: 'arbrain-1' })!.args).toEqual(['-a', 'Arbrain', '-h', 'string:x-canonical-private-synchronous:arbrain-1', '-h', 'string:x-dunst-stack-tag:arbrain-1', 'a', 'b'])
+    expect(comandoAviso('a', 'b', 'darwin', { sonido: false })!.args[1]).toBe('display notification "b" with title "a"')
+    _avisoSistemaParaPruebas()
+    const correr = () => {}
+    expect(avisarSistema('fin:1', 't', 'c', { plataforma: 'darwin', correr, ahora: 10_000, cliente: true, silencio: false })).toBe('enviado')
+    expect(avisarSistema('fin:2', 't', 'c', { plataforma: 'darwin', correr, ahora: 10_500, cliente: true, silencio: false })).toBe('enviado')
+  })
 })

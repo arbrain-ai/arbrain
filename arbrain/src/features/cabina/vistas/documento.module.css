@@ -5,12 +5,23 @@
 .codigo { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13.5px; color: var(--muted); }
 
 .barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; padding-right: 40px; } /* la esquina es del botón flotante de «Escuchar» */
+/* Fija al bajar (7 dic 2026): título, conmutador y estado de guardado siempre a la vista. */
+.barraFija { position: sticky; top: 0; z-index: 5; padding-top: 6px; padding-bottom: 6px; background: var(--background); box-shadow: 0 1px 0 var(--border); }
+.tituloDoc { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--foreground); }
+.hoja[data-limpio] .txt { white-space: pre-wrap; }
 .conmutador { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface, rgba(var(--l-sombra-rgb, 127, 127, 127), 0.08)); border: 1px solid var(--border); }
 .conmutador button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 12px; font-weight: 550; cursor: pointer; }
 .conmutador button[aria-selected='true'] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.12); }
 .destino { font-size: 11.5px; color: var(--muted); }
 .editar, .cancelar, .guardar, .enlace { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-size: 12px; font-weight: 550; cursor: pointer; }
 .editar { margin-left: auto; }
+.acciones { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
+.acciones .editar { margin-left: 0; }
+/* En el teléfono (táctil) las acciones de la barra se tocan con el dedo: 34 px, como las de las fases 3 y 4 del editor */
+@media (pointer: coarse) { .acciones .editar, .acciones a.editar { height: 34px; } }
+.guardado { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.guardado[data-estado='conflicto'], .guardado[data-estado='error'] { color: var(--l-tinta-rojo-oscura, #b42318); }
+:global(.dark) .guardado[data-estado='conflicto'], :global(.dark) .guardado[data-estado='error'] { color: var(--l-tinta-rojo-clara, #ff8a80); }
 .editar:hover, .cancelar:hover, .enlace:hover { border-color: rgba(var(--brand-rgb), 0.35); }
 .guardar { background: var(--brand); border-color: var(--l-borde-morado, var(--brand)); color: var(--l-gris-16, #fff); }
 .guardar:disabled { opacity: 0.45; cursor: default; }
@@ -36,9 +47,9 @@
 /* El marco manda el ancho (el del panel) y el iframe lo llena en absoluto: un iframe en flujo trae 300 px intrínsecos y
    su `width: 100%` puede resolverse contra otra cosa y ensanchar el panel (el dueño, 3 oct 2026: nada de scroll horizontal). */
 .htmlMarco { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; height: 520px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--card); touch-action: pan-x pan-y; }
-.htmlMarco[data-grande] { height: calc((100vh - 170px) / var(--ui-zoom, 1)); min-height: 420px; }
+.htmlMarco[data-grande] { height: var(--alto-visor, calc((100vh - 170px) / var(--ui-zoom, 1))); min-height: 420px; }
 /* Con la barra de «Escuchar» en su franja, el marco cede ese alto (≈ 64 px) para que el documento no desborde el panel. */
-:global([data-fijada]):has([data-leyendo]) .htmlMarco[data-grande] { height: calc((100vh - 240px) / var(--ui-zoom, 1)); }
+:global([data-fijada]):has([data-leyendo]) .htmlMarco[data-grande] { height: var(--alto-visor, calc((100vh - 240px) / var(--ui-zoom, 1))); }
 /* Causa real del corte (4 oct 2026, medido en WKWebView, el motor del escritorio): el zoom CSS de la app (ZoomController,
    ⌘+/−; el dueño lo tiene en 1.3–1.4) va en <html>, y WebKit maqueta el documento DEL iframe al ancho con zoom (794 px) pero
    le da la ventana sin zoom (623 px): ~170 px cortados a la derecha. Chrome headless a zoom 1 no lo ve. El iframe se
@@ -56,6 +67,9 @@
 /* «Descargar» junto a «Pantalla completa» (12 nov 2026): los dos en una fila en la esquina del marco. */
 .accionesMarco { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; }
 .accionesMarco .pantallaBtn { position: static; }
+/* En la pantalla completa del panel el marco ya llega hasta abajo (13 dic 2026) y el botón fijo de Levy (40 px, a 20 del
+   borde, abajo a la derecha) le caería encima a «Pantalla completa»: las acciones suben y quedan apiladas sobre él. */
+:global(html[data-enfoque]) [data-panel-derecho] .accionesMarco { bottom: 52px; }
 a.editar, a.pantallaBtn { text-decoration: none; }
 /* La X de salir (29 oct 2026: «cuando quise salir no vi ningún botón»): fija arriba a la derecha, fuera del notch, de 44 px
    y con contraste alto sobre cualquier lámina. Un toque arriba del deck la hace latir para que se encuentre. */
@@ -65,11 +79,28 @@ a.editar, a.pantallaBtn { text-decoration: none; }
 .salirPantalla:hover, .salirPantalla:focus-visible, .salirPantalla[data-llamada] { background: rgba(var(--l-sombra-rgb, 0, 0, 0), 0.9); transform: scale(1.12); }
 .lienzo { overflow: auto; }
 
-.editor { display: flex; flex-direction: column; gap: 8px; }
-.editor textarea { width: 100%; min-height: 55vh; resize: vertical; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-family: ui-serif, 'New York', Georgia, serif; font-size: 15px; line-height: 1.6; }
-.editor textarea:focus { outline: 2px solid rgba(var(--brand-rgb), 0.45); outline-offset: 0; }
-.pieEditor { display: flex; align-items: center; gap: 8px; }
-.pieEditor small { margin-left: auto; font-size: 11px; color: var(--muted); }
+/* Markdown crudo con autoguardado (7 dic 2026): se escribe directo en la hoja, sin caja dentro de la caja; crece con el texto. */
+.editor { display: flex; flex-direction: column; gap: 10px; }
+.editor textarea { display: block; width: 100%; min-height: 60vh; field-sizing: content; resize: none; padding: 0; border: 0; background: transparent; color: var(--foreground);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 14px; line-height: 1.75; tab-size: 2; overflow-wrap: anywhere; caret-color: var(--brand); }
+.editor textarea:focus { outline: none; }
+
+/* La hoja (7 dic 2026, Daniel: «un panel visualizador de docs… mejores prácticas de márgenes, algo similar a gdocs, pero 8020»).
+   Una columna centrada como una hoja de Google Docs: ~780 px con márgenes de hasta 72 px dejan ~640 px de texto (65–75
+   caracteres por línea); en el panel angosto los márgenes bajan en proporción (% del ancho) y la hoja llena el panel. */
+.hoja { box-sizing: border-box; width: 100%; max-width: 780px; margin: 0 auto; padding: clamp(20px, 6%, 64px) clamp(18px, 7%, 72px) clamp(28px, 8%, 80px);
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: 0 1px 3px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.06), 0 8px 28px -14px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.18); }
+.enHoja { box-sizing: border-box; width: 100%; max-width: 780px; margin-left: auto; margin-right: auto; }
+.hoja :global(.markdown-message) { line-height: 1.72; }
+.hoja :global(.markdown-message) h1 { margin-bottom: 0.6em; letter-spacing: -0.01em; }
+.hoja :global(.markdown-message) h2 { margin-top: 1.8em; margin-bottom: 0.5em; }
+.hoja :global(.markdown-message) h3 { margin-top: 1.4em; }
+.hoja :global(.markdown-message) p, .hoja :global(.markdown-message) ul, .hoja :global(.markdown-message) ol { margin-bottom: 0.95em; }
+/* Tablas dentro de la columna: ancho de la hoja, celdas arriba y en sans más chica (se leen como tabla, no como prosa). */
+.hoja table { width: 100%; border-collapse: collapse; font-family: var(--font-inter), system-ui, sans-serif; font-size: 13.5px; line-height: 1.5; }
+.hoja th, .hoja td { vertical-align: top; overflow-wrap: break-word; }   /* parte solo la palabra que no cabe, nunca «Jueve·s» */
+.hoja .txt { font-size: 17px; line-height: 1.72; }
+.hoja .diff { line-height: 1.72; }
 
 .cambios { display: flex; flex-direction: column; gap: 8px; }
 .leyenda { margin-left: auto; }
@@ -121,3 +152,15 @@ a.editar, a.pantallaBtn { text-decoration: none; }
    chat sí los respeta (pre-wrap), aquí el párrafo fluye al ancho del panel como en cualquier lector de markdown. */
 .md :global(p), .md :global(li) { white-space: normal; }
 .zoomable { min-width: 0; max-width: 100%; touch-action: pan-x pan-y; } /* el pellizco es del zoom de la pestaña, no del viewport */
+
+/* Editor estilo Notion (7 dic 2026): en modo enfoque la barra fija se va; «Comentar» espera a la fase 2. */
+.doc[data-enfoque] > .barraFija { display: none; }
+.editar:disabled { opacity: 0.45; cursor: default; }
+.editar:disabled:hover { border-color: var(--border); }
+/* Editor .md, fase 2 (7 dic 2026): hueco de la barra para «Sugerencias (n)» del editor, y el Redactor fijo abajo mientras
+   se comenta una selección (el documento sigue a la vista). */
+.ranura { display: contents; }
+.redactorFijo { position: sticky; bottom: 8px; z-index: 7; width: 100%; max-width: 780px; margin: 0 auto; box-sizing: border-box; }
+/* En el teléfono la barra del Editor no cabe en una fila: las acciones bajan de línea en vez de encimarse ni aplastar sus iconos. */
+.acciones { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.acciones > * { flex-shrink: 0; }

@@ -54,25 +54,29 @@
 .rejilla[data-angosto] .esquina, .rejilla[data-desliza] .esquina { z-index: 7; }
 
 /* ——— Encabezado ——— */
-.cab { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; padding: 4px 2px 7px; border: 0; background: transparent;
+/* Día y número en UNA línea (30 nov 2026, el dueño: «veo mucho espacio vacío debajo de los números»): «LUN 30», como Notion Calendar;
+   la cabecera baja de ~55 a ~36 px y lo de día completo queda pegado debajo. En siete columnas del teléfono (mínimo) sigue apilado. */
+.cab { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 5px 2px; border: 0; background: transparent;
   color: var(--foreground); font: inherit; line-height: 1; cursor: pointer; border-radius: 10px 10px 0 0;
   animation: subir var(--mov-entrada, 560ms) var(--mov-curva, cubic-bezier(.16, 1, .3, 1)) backwards; animation-delay: calc(var(--i, 0) * var(--mov-paso, 45ms)); transition: background 140ms; }
 .cab:hover { background: var(--card-hover, rgba(var(--l-sombra-rgb, 0, 0, 0), 0.03)); }
 .cab small { font-size: 10.5px; font-weight: 650; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
-.cab b { font-family: var(--serif); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 3px; letter-spacing: -.3px; }
+.cab b { font-family: var(--serif); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.3px; }
 /* Hoy (28 oct 2026, Daniel: la columna de hoy en la cabecera se veía como «un corte raro», una tarjeta blanca recortada que no se
    integraba con lo de día completo ni con la cuadrícula). Como Google Calendar, Fantastical y Notion Calendar: la cabecera no lleva
    caja; hoy se dice con el número dentro de un círculo de oro y el día de la semana en oro. La columna lleva un lavado apenas
    perceptible, continuo de arriba abajo y sin cantos, así nada se corta donde empieza lo de día completo. */
 .cab[data-hoy] small { color: var(--oro-texto); }
-.cab b { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; border-radius: 999px; box-sizing: border-box; }
+.cab b { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 999px; box-sizing: border-box; }
 .cab[data-hoy] b { background: var(--gold); color: var(--l-gris-1, #09090b); }
 .cab[data-hoy]:hover { background: transparent; }
 .cab[data-hoy]:hover b { box-shadow: 0 0 0 3px rgba(var(--gold-rgb), .18); }
 .cab[data-pasado] small, .cab[data-pasado] b { opacity: .42; }
 
 /* ——— La franja: ⭐ y día completo ——— */
-.franja { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 3px 6px; border-bottom: 1px solid var(--linea); }
+.franja { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 3px 4px; border-bottom: 1px solid var(--linea); }
+/* Sin nada de día completo en los días a la vista, la franja no se pinta: la línea que cierra la cabecera va bajo los números. */
+.rielCab[data-sin-franja] .lienzo { border-bottom: 1px solid var(--linea); }
 .franja[data-hoy] { background: transparent; }
 .franja[data-pasado] > * { opacity: .6; }
 .esquina.franja { border-bottom: 1px solid var(--linea); }
@@ -87,7 +91,7 @@
 .marca:disabled { cursor: default; }
 .marca span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Plegada (el default): una línea por día. Si hay más de una cosa, la primera y «+N»; un toque abre la franja entera. */
-.rielCab[data-plegada] .franja { padding-bottom: 5px; }
+.rielCab[data-plegada] .franja { padding-bottom: 4px; }
 /* Lo de varios días (25 oct 2026): una barra por evento que cruza sus columnas, debajo de lo de un día. Compacta: una línea. */
 .barras { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(var(--dias), minmax(0, 1fr)); grid-auto-flow: row dense; gap: 2px 0; min-width: 0; padding: 3px 0 6px; border-bottom: 1px solid var(--linea); }
 .barrasEsquina { border-bottom: 1px solid var(--linea); }
@@ -223,9 +227,10 @@
 .rejilla[data-denso] .fuera { padding: 1px 3px; font-size: 9.5px; }
 
 /* La zona horaria en la esquina (el engrane). */
-.zona { align-self: flex-end; margin: 0 auto 8px; font-size: 9px; font-weight: 650; letter-spacing: .2px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zona { align-self: center; margin: 0 auto; font-size: 9px; font-weight: 650; letter-spacing: .2px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ——— Siete días en el teléfono (ronda 2, 10 oct 2026): compacta. Bloques mínimos, sin hora; tocar un día lo abre. ——— */
+.rejilla[data-minimo] .cab { flex-direction: column; gap: 1px; padding: 3px 1px 4px; }
 .rejilla[data-minimo] .cab b { font-size: 16px; }
 .rejilla[data-minimo] .cab small { font-size: 9.5px; letter-spacing: .4px; }
 .rejilla[data-minimo] .columna { cursor: pointer; }

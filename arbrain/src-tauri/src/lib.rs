@@ -24,6 +24,7 @@ mod actualizacion;
 #[cfg(not(target_os = "macos"))]
 #[path = "actualizacion_otros.rs"]
 mod actualizacion;
+mod barra;
 mod daemon;
 mod desktop_env;
 // Solo en builds de prueba del empaquetado (`--features evidencia`); nunca en el build que se reparte.
@@ -965,6 +966,8 @@ fn conceder_ipc_cliente(app: &AppHandle, origen: &str) -> Result<(), String> {
         .permission("allow-permisos")
         .permission("allow-actualizacion")
         .permission("allow-tema-nativo")
+        .permission("allow-barra-fundida")
+        .permission("core:window:allow-start-dragging")
         .permission("allow-read-chat-image")
         .permission("allow-cliente");
     app.add_capability(capacidad).map_err(|error| format!("Permisos de la ventana: {}", error))?;
@@ -2290,8 +2293,13 @@ pub fn run() {
             });
             Ok(())
         })
+        // Cada carga de página nace sin pantalla completa: la barra fundida (barra.rs) vuelve a la normal.
+        .on_page_load(|webview, carga| {
+            if carga.event() == tauri::webview::PageLoadEvent::Started { barra::al_cargar(&webview.window()); }
+        })
         .on_window_event(|window, event| {
             ventanas::al_evento(window, event);
+            barra::al_evento(window, event);
             if window.label() == "main"
                 && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_))
             {
@@ -2329,6 +2337,7 @@ pub fn run() {
             permisos::permisos_abrir,
             permisos::permisos_pedir,
             tema::tema_nativo,
+            barra::barra_fundida,
             actualizacion::actualizacion_estado,
             actualizacion::actualizacion_aplicar,
             ventanas::abrir_ventana,

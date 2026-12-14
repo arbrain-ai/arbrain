@@ -93,21 +93,42 @@ enum Permisos {
                 "ruta": Bundle.main.bundlePath]
     }
 
+    /// Lo que dicen las manos cuando macOS no le da Accesibilidad a ESTE binario (14 dic 2026). Antes, sin permiso, el
+    /// árbol salía vacío y se leía «la app no tiene ventanas abiertas»: Levy creía que la app estaba cerrada.
+    static let mensajeSinAccesibilidad = "SIN_PERMISO (accesibilidad): macOS no le da Accesibilidad a ArbrainManos (la pieza de Arbrain que mueve las manos). Pasa sobre todo tras actualizar Arbrain: macOS ata el permiso a la versión anterior y el interruptor de Ajustes del Sistema se ve encendido sin valer. Arreglo: Ajustes del Sistema › Privacidad y seguridad › Accesibilidad › enciende «ArbrainManos» (si ya se ve encendida, quítala con «−» y vuelve a encender computer use en Arbrain)."
+
+    /// Edición cliente: la firma ad-hoc cambia la huella (cdhash) en cada versión, y macOS ata Accesibilidad y Grabación de
+    /// pantalla a esa huella. Tras actualizar, la entrada vieja sigue «permitida» en Ajustes del Sistema pero no vale para
+    /// este binario y macOS NO vuelve a preguntar. Se borra SOLO la entrada de este mismo bundle id (nunca la de otra app)
+    /// y SOLO cuando el permiso no vale ahora, para que el aviso de macOS salga otra vez. Un permiso vigente nunca se toca.
+    static func limpiarCaducado(_ servicio: String) -> Bool {
+        guard Edicion.cliente, let id = Bundle.main.bundleIdentifier, id.hasPrefix("ai.arbrain.manos") else { return false }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", servicio, id]
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run(); p.waitUntilExit(); return p.terminationStatus == 0 } catch { return false }
+    }
+
     /// Registra la app en las listas de Privacidad y abre el panel exacto que falta.
     static func pedir() -> [String: Any] {
         var e = estado()
         var abierto: [String] = []
+        var limpiados: [String] = []
         if e["accesibilidad"] as? Bool != true {
+            if limpiarCaducado("Accessibility") { limpiados.append("Accesibilidad") }
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
             abierto.append("Accesibilidad")
         }
         if e["grabacion_pantalla"] as? Bool != true {
+            if limpiarCaducado("ScreenCapture") { limpiados.append("Grabación de pantalla") }
             _ = CGRequestScreenCaptureAccess()
             if abierto.isEmpty { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }
             abierto.append("Grabación de pantalla")
         }
         e["paneles_abiertos"] = abierto
+        e["caducados_limpiados"] = limpiados
         return e
     }
 }

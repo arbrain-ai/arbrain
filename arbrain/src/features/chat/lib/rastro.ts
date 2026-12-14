@@ -9,7 +9,7 @@
  * `description` de Bash en inglés nunca llega a la etiqueta; cae a la familia derivada del comando o la ruta.
  */
 import type { ChatMessage, ToolCall, ToolOutput } from '../hooks/useChat'
-import { esHerramientaCabina } from '@/features/cabina/model'
+import { esHerramientaCabina, verboDe } from '@/features/cabina/model'
 import { esViva } from './tareas-turno'
 import { pedidoDeInput } from '@/features/manos/lib/encargos'
 import { tr, trn, trMarca, trMarcas } from '@/shared/i18n'
@@ -49,8 +49,13 @@ export interface GrupoRastro {
 /** Herramientas que no son pasos de Levy hacia Daniel (descubrir herramientas). Mismo criterio que ChatPanel. */
 export const HERRAMIENTAS_INTERNAS = new Set(['ToolSearch'])
 
-/** ¿Esta llamada entra al rastro? Las vistas de la Cabina se pintan aparte (son respuesta, no rastro). */
-export const entraAlRastro = (toolName: string) => !esHerramientaCabina(toolName) && !HERRAMIENTAS_INTERNAS.has(toolName)
+/**
+ * ¿Esta llamada entra al rastro? Las vistas de la Cabina se pintan aparte (son respuesta, no rastro), salvo la que FALLÓ
+ * (3 dic 2026, Daniel: «resuelve esto no debio pasar»): Levy ya recibe el error en la herramienta y suele reintentar; en
+ * el hilo era un aviso naranja. Es telemetría: va plegada en «Razonamiento», nunca a la vista del dueño.
+ */
+export const entraAlRastro = (toolName: string, output?: Pick<ToolOutput, 'isError'>) =>
+  (!esHerramientaCabina(toolName) || !!output?.isError) && !HERRAMIENTAS_INTERNAS.has(toolName)
 
 // ─── Idioma y conjugación ───────────────────────────────────────────────────
 
@@ -325,6 +330,15 @@ function intencionDe(tool: ToolCall, crudo: string | undefined): Intencion {
   }
   if (n === 'AskUserQuestion') return { clave: 'pregunta', pasado: tr('Te hizo una pregunta'), presente: tr('Preparando una pregunta'), unidad: trMarcas(['pregunta', 'preguntas']), propia: null, detalle: null }
 
+  // Una vista de la Cabina solo llega al rastro si falló (entraAlRastro): se nombra lo que intentó, con la ruta de detalle.
+  const cabina = verboDe(n)
+  if (cabina) {
+    const detalle = campo('ruta') ?? campo('vista') ?? campo('destino')
+    return cabina === 'mostrar'
+      ? { clave: 'cabina:mostrar', pasado: tr('Intentó mostrar una vista'), presente: tr('Preparando una vista'), unidad: trMarcas(['vista', 'vistas']), propia: null, detalle: detalle ? corto(detalle, 70) : null }
+      : { clave: 'cabina:abrir', pasado: tr('Intentó llevarte a una sección'), presente: tr('Preparando la navegación'), unidad: PASO, propia: null, detalle: detalle ? corto(detalle, 70) : null }
+  }
+
   const mcp = partesMcp(n)
   if (mcp) {
     const [servidor, herramienta] = mcp
@@ -383,9 +397,9 @@ function listaZonas(todas: string[]): string {
 export function agruparHerramientas(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 'toolOutputs'>): GrupoRastro[] {
   const grupos: { clave: string; intenciones: Intencion[]; llamadas: LlamadaRastro[] }[] = []
   for (const tool of msg.toolCalls ?? []) {
-    if (!entraAlRastro(tool.toolName)) continue
-    const input = msg.toolInputs?.[tool.toolId]
     const output = msg.toolOutputs?.[tool.toolId]
+    if (!entraAlRastro(tool.toolName, output)) continue
+    const input = msg.toolInputs?.[tool.toolId]
     const it = intencionDe(tool, input)
     const estado = estadoDe(tool, output)
     const llamada: LlamadaRastro = {
@@ -452,8 +466,8 @@ export function separarRazonamiento(msg: Pick<ChatMessage, 'content' | 'thinking
 // ─── Conteo, agentes y línea viva ───────────────────────────────────────────
 
 /** Pasos del turno = llamadas que se pueden auditar en el rastro (sin las vistas de la Cabina ni las internas). */
-export function contarPasos(msg: Pick<ChatMessage, 'toolCalls'>): number {
-  return (msg.toolCalls ?? []).filter(t => entraAlRastro(t.toolName)).length
+export function contarPasos(msg: Pick<ChatMessage, 'toolCalls'> & Partial<Pick<ChatMessage, 'toolOutputs'>>): number {
+  return (msg.toolCalls ?? []).filter(t => entraAlRastro(t.toolName, msg.toolOutputs?.[t.toolId])).length
 }
 
 /** «2 pasos» · «1 paso». */
@@ -488,7 +502,7 @@ export function lineaViva(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 't
 }
 
 /** ¿Hay algo que poner en «Cómo lo hice»? (razonamiento, plan, herramientas, tareas o resúmenes del SDK). */
-export function hayRastro(msg: Pick<ChatMessage, 'content' | 'thinking' | 'toolCalls' | 'todos' | 'tasks' | 'toolSummaries'>): boolean {
+export function hayRastro(msg: Pick<ChatMessage, 'content' | 'thinking' | 'toolCalls' | 'todos' | 'tasks' | 'toolSummaries'> & Partial<Pick<ChatMessage, 'toolOutputs'>>): boolean {
   return !!separarRazonamiento(msg).razonamiento
     || contarPasos(msg) > 0
     || !!msg.todos?.length || !!msg.tasks?.length || !!msg.toolSummaries?.length

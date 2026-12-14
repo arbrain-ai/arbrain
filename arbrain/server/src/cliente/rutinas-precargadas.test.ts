@@ -31,6 +31,8 @@ afterAll(() => {
 beforeEach(() => {
   db.getDb().prepare('DELETE FROM scheduled_tasks').run()
   db.getDb().exec('DROP TABLE IF EXISTS rutinas_sembradas')
+  db.getDb().exec('DROP TABLE IF EXISTS rutinas_ofrecidas')
+  db.getDb().exec('DROP TABLE IF EXISTS chat_runtime_turns')
 })
 afterEach(() => tel._reiniciarParaPruebas())
 
@@ -77,11 +79,11 @@ describe('catálogo', () => {
 })
 
 describe('siembra', () => {
-  it('al arrancar aparecen todas en pausa, con su próxima corrida, y ninguna queda vencida', () => {
+  it('al arrancar aparecen todas en pausa (salvo la memoria de la noche en una base nueva), con su próxima corrida, y ninguna queda vencida', () => {
     const s = p.sembrarPrecargadas()
     expect(s.sembradas.sort()).toEqual(p.CATALOGO.map(x => x.id).sort())
     for (const t of db.listTasks()) {
-      expect(t.status).toBe('paused')
+      expect(t.status).toBe(t.id === 'arbrain-memoria-noche' ? 'active' : 'paused')
       expect(t.next_run).toBeGreaterThan(Date.now() / 1000)
       expect(t.prompt).toBe(p.precargada(t.id)!.prompt)
     }
@@ -213,15 +215,136 @@ describe('avisos al terminar', () => {
   })
 })
 
+describe('«Tu memoria de la noche» nace activa (4 dic 2026)', () => {
+  const MEMORIA = 'arbrain-memoria-noche'
+  /** Una conversación vieja en la base: así se ve una instalación que ya existía. */
+  const conConversacion = () => {
+    db.getDb().exec('CREATE TABLE IF NOT EXISTS chat_runtime_turns (id TEXT PRIMARY KEY, created_at INTEGER)')
+    db.getDb().prepare('INSERT INTO chat_runtime_turns (id, created_at) VALUES (?, ?)').run('t1', 1)
+  }
+  /** Una bandeja falsa: anota lo que se pide y devuelve una tarjeta con id. */
+  const bandeja = () => {
+    const pedidas: Record<string, unknown>[] = []
+    return { pedidas, store: { pedir: (x: Record<string, unknown>) => { pedidas.push(x); return { id: `cf_${pedidas.length}`, ...x } } } as never }
+  }
+
+  it('en una base nueva nace activa, con su próxima corrida en el futuro; las demás, en pausa', () => {
+    expect(p.baseNueva()).toBe(true)
+    const s = p.sembrarPrecargadas()
+    expect(s.activas).toEqual([MEMORIA])
+    expect(db.getTask(MEMORIA)).toMatchObject({ status: 'active' })
+    expect(db.getTask(MEMORIA)!.next_run).toBeGreaterThan(Date.now() / 1000)
+    expect(db.listTasks().filter(t => t.status === 'active').map(t => t.id)).toEqual([MEMORIA])
+    // Una base nueva no recibe tarjeta: ya está activa.
+    const b = bandeja()
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([])
+    expect(b.pedidas).toHaveLength(0)
+  })
+
+  it('en una base que ya existía (con precargadas sembradas antes) no se prende sola: nace en pausa', () => {
+    // Una instalación de la v2 del catálogo: ya tenía sus precargadas, sin la memoria.
+    p.sembrarPrecargadas(p.CATALOGO.filter(x => x.id !== MEMORIA))
+    expect(db.getTask('arbrain-reporte-manana')?.status).toBe('paused')
+    const s = p.sembrarPrecargadas()
+    expect(s.sembradas).toEqual([MEMORIA])
+    expect(s.activas).toEqual([])
+    expect(db.getTask(MEMORIA)?.status).toBe('paused')
+  })
+
+  it('una base con conversaciones y sin nada sembrado (anterior al catálogo) tampoco la prende', () => {
+    conConversacion()
+    expect(p.baseNueva()).toBe(false)
+    p.sembrarPrecargadas()
+    expect(db.getTask(MEMORIA)?.status).toBe('paused')
+  })
+
+  it('en una base existente sube UNA tarjeta a la bandeja (Sí · No · Otro) y con Sí queda activa', () => {
+    conConversacion()
+    p.sembrarPrecargadas()
+    const b = bandeja()
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([MEMORIA])
+    expect(b.pedidas).toHaveLength(1)
+    expect(b.pedidas[0]).toMatchObject({ origen: 'cron', tipo: 'decision', enCola: true, recomienda: 'si', titulo: '¿Activo tu memoria de la noche?' })
+    // Una sola vez por base: arrancar otra vez no apila otra tarjeta.
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([])
+    expect(b.pedidas).toHaveLength(1)
+    // Sí: activa con su próxima corrida (no vencida aunque la tarjeta se conteste días después).
+    db.getDb().prepare('UPDATE scheduled_tasks SET next_run = 1 WHERE id = ?').run(MEMORIA)
+    expect(p.alDecidirActivar({ id: 'cf_1', tipo: 'decision', origen: 'cron', estado: 'permitida', respuesta: 'si' })).toBe(true)
+    expect(db.getTask(MEMORIA)?.status).toBe('active')
+    expect(db.getTask(MEMORIA)!.next_run).toBeGreaterThan(Date.now() / 1000)
+  })
+
+  it('con No u Otro sigue en pausa; una tarjeta que no es suya no la toca', () => {
+    conConversacion()
+    p.sembrarPrecargadas()
+    const b = bandeja()
+    p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })
+    expect(p.alDecidirActivar({ id: 'cf_otra', tipo: 'decision', origen: 'cron', estado: 'permitida', respuesta: 'si' })).toBe(false)
+    expect(p.alDecidirActivar({ id: 'cf_1', tipo: 'decision', origen: 'cron', estado: 'rechazada', respuesta: 'no' })).toBe(true)
+    expect(db.getTask(MEMORIA)?.status).toBe('paused')
+    expect(p.alDecidirActivar({ id: 'cf_1', tipo: 'decision', origen: 'cron', estado: 'rechazada', respuesta: 'otro' })).toBe(true)
+    expect(db.getTask(MEMORIA)?.status).toBe('paused')
+  })
+
+  it('si hoy no podría correr (sin llave, o suscripción sin llave con tope), espera para ofrecerla; sin bandeja, también', () => {
+    conConversacion()
+    p.sembrarPrecargadas()
+    const b = bandeja()
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => false })).toEqual([])
+    expect(p.ofrecerActivar({ store: null, puedenCorrer: () => true })).toEqual([])
+    expect(b.pedidas).toHaveLength(0)
+    // Cuando ya puede (conectó su llave y el daemon reinició), se ofrece.
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([MEMORIA])
+  })
+
+  it('si el dueño ya la activó o la borró, no hay tarjeta', () => {
+    conConversacion()
+    p.sembrarPrecargadas()
+    r.atenderRutinas('POST', `/schedule/${MEMORIA}/resume`, {}, { conPase: false, aviso: () => null })
+    const b = bandeja()
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([])
+    db.deleteTask(MEMORIA)
+    expect(p.ofrecerActivar({ store: b.store, puedenCorrer: () => true })).toEqual([])
+    expect(b.pedidas).toHaveLength(0)
+  })
+
+  it('va primera en la lista de la pestaña; las demás, en el orden del catálogo', () => {
+    p.sembrarPrecargadas()
+    const res = r.atenderRutinas('GET', '/schedule', {}, { conPase: false, aviso: () => null, suscripcion: () => false })!
+    const orden = Object.keys(res.cuerpo.precargadas as Record<string, unknown>)
+    expect(orden[0]).toBe(MEMORIA)
+    expect(orden.slice(1)).toEqual(p.CATALOGO.map(x => x.id).filter(i => i !== MEMORIA))
+  })
+
+  it('la tarjeta no lleva rutas ni nombres de archivo, y tiene su inglés', async () => {
+    const { readFileSync } = await import('node:fs')
+    const en = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8')) as Record<string, string>
+    for (const t of Object.values(p.TARJETA_ACTIVAR)) {
+      expect(t).not.toMatch(/\.claude|\.md\b|\//)
+      expect(en[t], t).toBeTruthy()
+    }
+  })
+})
+
 describe('cableado', () => {
   it('el scheduler del alumno siembra al arrancar y avisa al terminar en los dos caminos (bien y con error)', async () => {
     const { readFileSync } = await import('node:fs')
     const s = readFileSync(new URL('../scheduler.ts', import.meta.url), 'utf8')
     const cliente = s.slice(s.indexOf('export function initSchedulerCliente'), s.indexOf('let relojNow'))
     expect(cliente).toMatch(/sembrarPrecargadas\(\)/)
+    // Instalación existente: la tarjeta de un toque, después de sembrar y con la bandeja del daemon.
+    expect(cliente.indexOf('ofrecerActivar(')).toBeGreaterThan(cliente.indexOf('sembrarPrecargadas()'))
+    expect(cliente).toMatch(/ofrecerActivar\(\{ store: confirmacionesDelDaemon\(\)/)
+    // La memoria activa no avisa errores del ambiente cada madrugada; probarla a mano sí.
+    expect(s).toMatch(/!manual && esEdicionCliente\(\) && naceActiva\(task\.id\) && !rutinasPuedenCorrer\(\)/)
+    // La decisión de la bandeja vuelve a la siembra antes que a la conversación.
+    const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8')
+    expect(server).toMatch(/if \(!alDecidirLoop\(c\) && !alDecidirActivar\(c\)\) retomar\(c, scope\)/)
     expect(s.match(/avisarFinPrecargada\(/g)?.length).toBe(2)
     // La corrida lleva el bloque con fecha y archivo, y lo que vuelve sale sin rutas.
-    expect(s).toMatch(/promptDeCorrida\(task\.id, task\.prompt\)/)
+    // prepararCorrida = promptDeCorrida más lo que se pide afuera (títulos de «Tu memoria de la noche»).
+    expect(s).toMatch(/await prepararCorrida\(task\.id, task\.prompt\)/)
     expect(s).toMatch(/text = pulirResultado\(task\.id, text\)/)
   })
 })
@@ -267,6 +390,8 @@ describe('ruta del reporte: la fija el código', () => {
       'arbrain-prepara-reuniones': '.claude/reportes/reuniones/2026-11-01.md',
       'arbrain-seguimiento-clientes': '.claude/reportes/seguimiento/2026-11-01.md',
       'arbrain-ideas-contenido': '.claude/reportes/contenido/2026-11-01.md',
+      'arbrain-finanzas-mes': '.claude/reportes/finanzas/2026-11.md',
+      'arbrain-memoria-noche': '.claude/reportes/memoria/2026-11-01.md',
     }
     for (const x of p.CATALOGO) {
       const r = p.rutaReporte(x, domingo, tz)

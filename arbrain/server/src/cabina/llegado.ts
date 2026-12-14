@@ -50,9 +50,11 @@ export async function loQueLlego(atrasados: Pendiente[] = [], ahora = Date.now()
   try {
     const desde = new Date(ahora - 36 * 3600_000).toISOString()
     const [avisos, runs] = await Promise.all([
-      (PERFIL ? rest<Aviso[]>(`avisos?select=id,kind,source,title,created_at&read_at=is.null&user_id=eq.${PERFIL}&order=created_at.desc&limit=12`) : Promise.resolve([] as Aviso[])),
+      (PERFIL ? rest<Aviso[]>(`avisos?select=id,kind,source,title,created_at&read_at=is.null&resuelto_at=is.null&user_id=eq.${PERFIL}&order=created_at.desc&limit=12`) : Promise.resolve([] as Aviso[])),
       rest<{ run_id: string; prompt: string; created_at: string }[]>(`conversations?select=run_id,prompt,created_at&source=eq.cron&status=eq.done&prompt=in.(${REPORTES.join(',')})&created_at=gte.${desde}&order=created_at.desc&limit=8`),
     ])
+    // 14 dic 2026 (auditoría del regulador, A08-08): sin leer Y sin resolver, como la campana. Lo que se cerró como repetido o
+    // con su causa resuelta no vuelve a Levy (8 dic: «es como la quinta vez que mencionas lo de saas factory»).
     // Un reporte solo se menciona si su aviso sigue sin leer (source «rutina:<job>»). Antes bastaba
     // con que existiera en 36 h, y Levy lo repetía en cada conversación aunque Daniel ya lo hubiera visto
     // (2 oct: «evita enviar este mensaje constantemente»).

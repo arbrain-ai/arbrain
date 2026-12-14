@@ -14,15 +14,17 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Code2, Eye, FileText, GitCompare, Maximize2, MessageSquarePlus, Pencil, RotateCcw, X } from 'lucide-react'
+import { Check, Code2, Copy, Eye, FileCode2, GitCompare, Maximize2, MessageSquarePlus, PenLine, RotateCcw, ScrollText, X } from 'lucide-react'
 import { useTheme } from '@/shared/contexts/theme-context'
 import { MarkdownMessage } from '@/features/chat/components/MarkdownMessage'
 import { MermaidDiagram, useIsTouchDevice, useZoom } from '@/features/chat/components/MermaidDiagram'
 import { releer, useFuente } from '../datos'
+import { anteDisco, crearRebote, estadoGuardado, type EstadoGuardado } from '../documento/autoguardado'
 import { useZoomPestana } from '../panel/zoom-pestana'
 import type { MostrarInput } from '../model'
 import { DESTINOS, enUnaLinea, esDestino, partirFrontmatter, parrafos, postDelFeed, type DestinoDocumento, type Trozo } from '../documento/frontmatter'
 import { contarCambios, diffPalabras, plegar } from '../documento/diff'
+import { calloutsALectura, imagenesRelativas, textoLimpio } from '../documento/limpio'
 import type { TipoDocumento } from '../documento/ruta'
 import { ImagenRapida } from '@/shared/components/ImagenRapida'
 import { anchoVariante, urlVariante, type MetaImagen } from '@/lib/imagenes/variantes'
@@ -36,6 +38,10 @@ import { Galeria, type ImagenItem } from './visor/Galeria'
 import { Codigo } from './visor/Codigo'
 import { BotonDescargar } from './visor/BotonDescargar'
 import d from './documento.module.css'
+import { EditorNotion, type ManejadorEditor } from '../documento/notion/EditorNotion'
+import { BotonHistorial } from '../documento/notion/ui/Historial'
+import { Dividido, type LadoDerecho } from '../documento/notion/ui/f34/Dividido'
+import { abrirSeccion } from '../panel/Secciones'
 import { Bandeja, Redactor, useAgentesAbiertos, type Objetivo } from '../documento/ComentariosEntregable'
 import { lineaDeCita, useComentarios, type AgenteAbierto } from '../documento/comentarios'
 import cc from '../documento/comentarios.module.css'
@@ -48,6 +54,8 @@ import { localeIntl, tr, trn } from '@/shared/i18n'
 interface Doc {
   ruta: string; archivo: string; tipo: TipoDocumento; editable: boolean
   texto?: string; hash?: string; mtime?: string; url?: string
+  /** .md: carpeta real del archivo, para resolver sus imágenes relativas (Obsidian). */
+  carpeta?: string
   frontmatter?: Record<string, string>; portada?: string | null
   /** Ficha para servirla optimizada (5 oct 2026); null si es GIF/SVG o sharp no pudo: se pinta por `url`. */
   imagen?: MetaImagen | null; portadaImagen?: MetaImagen | null
@@ -64,7 +72,14 @@ interface Doc {
   /** «Descargar» (12 nov 2026): enlace firmado al original, como adjunto (lib/cabina/descarga-documento.ts). */
   descarga?: string
 }
-type Modo = 'previa' | 'texto' | 'cambios'
+/** 'editor' es el editor estilo Notion de los .md (documento/notion/, por defecto desde el 7 dic 2026); 'texto' es «Vista»
+ *  (renderizado, sin editar: .txt y .md de solo lectura); 'crudo' es «Markdown» (el archivo tal cual, editable con
+ *  autoguardado); 'limpio' es solo la voz del dueño en texto plano, para copiar al teleprompter (documento/limpio.ts). */
+type Modo = 'previa' | 'editor' | 'texto' | 'limpio' | 'crudo' | 'cambios'
+
+/** ⌘E / Ctrl+E (7 dic 2026): con varios documentos abiertos, alterna el último que tocaste. */
+let documentoActivo: symbol | null = null
+const ATAJO_MODO = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘E' : 'Ctrl+E'
 
 export const urlDocumento = (ruta: string, comparar?: string, versiones?: string[], codigo?: boolean) =>
   `/api/cabina/documento?ruta=${encodeURIComponent(ruta)}${comparar ? `&comparar=${encodeURIComponent(comparar)}` : ''}${(versiones ?? []).map(x => `&version=${encodeURIComponent(x)}`).join('')}${codigo ? '&codigo=1' : ''}`
@@ -77,13 +92,15 @@ export function VistaDocumento({ input, grande }: { input: MostrarInput; grande?
 }
 
 function VistaDocumentoLibre({ input, grande }: { input: MostrarInput; grande?: boolean }) {
-  const url = urlDocumento(input.ruta!, input.compararCon, input.versiones, !!input.explorador)
+  // Historial (7 dic 2026, fase 2): elegir un commit lo compara como `compararCon`, sin cambiar la pestaña.
+  const [comparar, setComparar] = useState<string | undefined>(undefined)
+  const compararCon = comparar ?? input.compararCon
+  const url = urlDocumento(input.ruta!, compararCon, input.versiones, !!input.explorador)
   const { data, error } = useFuente<Doc>(url, 3000)
   const fm = data?.frontmatter ?? {}
   const destino = esDestino(fm.destino) ? fm.destino : null
   const [modo, setModo] = useState<Modo | null>(null)
-  const [editando, setEditando] = useState<{ texto: string; base: string } | null>(null)
-  const actual: Modo = modo ?? (input.compararCon ? 'cambios' : destino ? 'previa' : 'texto')
+  const actual: Modo = modo ?? (compararCon ? 'cambios' : destino ? 'previa' : data?.tipo === 'md' && data.editable && data.hash ? 'editor' : 'texto')
 
   if (!data) return <div className={d.cargando} aria-busy="true">{error ? <p className={d.aviso}>{tr(error)}</p> : tr('Abriendo el documento…')}</div>
   // Desde el explorador de archivos (8 oct 2026), el código y el texto sin formato conocido se leen: solo lectura, con color.
@@ -102,8 +119,8 @@ function VistaDocumentoLibre({ input, grande }: { input: MostrarInput; grande?: 
   if (data.tipo === 'html') return <MarcoHtml key={data.hash} clave={`doc:${input.ruta}`} url={data.url!} titulo={input.titulo ?? data.archivo} grande={grande} descarga={data.descarga} archivo={data.archivo} />
   if (data.tipo === 'mermaid') return <ZoomDoc clave={`doc:${input.ruta}`}><div className={d.doc}><div className={d.barra}><BotonDescargar url={data.descarga} nombre={data.archivo} className={d.editar} conTexto tamano={13} /></div><div className={d.lienzo}><MermaidDiagram code={data.texto ?? ''} /></div></div></ZoomDoc>
 
-  const texto = data.texto ?? ''
-  return <ZoomDoc clave={`doc:${input.ruta}`}><CuerpoTexto data={data} input={input} url={url} destino={destino} actual={actual} setModo={setModo} editando={editando} setEditando={setEditando} /></ZoomDoc>
+  return <ZoomDoc clave={`doc:${input.ruta}`}><CuerpoTexto data={data} input={input} url={url} destino={destino} actual={actual} setModo={setModo} compararCon={compararCon}
+    verVersion={sha => { setComparar(sha); setModo('cambios') }} /></ZoomDoc>
 }
 
 /** Texto, markdown y mermaid: el zoom de la pestaña escala el contenedor (la letra y el diagrama). */
@@ -113,18 +130,24 @@ export function ZoomDoc({ clave, children }: { clave: string; children: React.Re
   return <div ref={caja} className={d.zoomable} style={zoom !== 1 ? { zoom } : undefined}>{children}</div>
 }
 
-function CuerpoTexto({ data, input, url, destino, actual, setModo, editando, setEditando }: {
+function CuerpoTexto({ data, input, url, destino, actual, setModo, compararCon, verVersion }: {
   data: Doc; input: MostrarInput; url: string; destino: DestinoDocumento | null; actual: Modo; setModo: (m: Modo) => void
-  editando: { texto: string; base: string } | null; setEditando: (e: { texto: string; base: string } | null) => void
+  compararCon?: string; verVersion: (sha: string) => void
 }) {
   const texto = data.texto ?? ''
   // Comentar el entregable (29 oct 2026): se toca un párrafo, se escribe, y el lote se manda junto al agente.
   const [comentando, setComentando] = useState(false)
   const [objetivo, setObjetivo] = useState<Objetivo | null>(null)
+  // En el Editor (fase 2) se comenta o se le pregunta a Levy sobre una SELECCIÓN; `pregunta` cambia la caja, no el canal.
+  const [pregunta, setPregunta] = useState(false)
+  const [pideSeleccion, setPideSeleccion] = useState(false)
+  const manejador = useRef<ManejadorEditor | null>(null)
+  const [ranura, setRanura] = useState<HTMLSpanElement | null>(null)
   const demo = useDemoComentarios()
   const mios = useComentarios().filter(x => x.ruta === input.ruta)
   // la lista de agentes solo se lee mientras se comenta o hay comentarios por mandar
-  const agentes = useAgentesAbiertos(demo ?? (comentando || mios.length ? undefined : SIN_AGENTES))
+  const agentes = useAgentesAbiertos(demo ?? (comentando || objetivo || mios.length ? undefined : SIN_AGENTES))
+  const citasMias = mios.flatMap(x => (x.cita ? [x.cita] : []))
   const cuerpo = useRef<HTMLDivElement>(null)
   const tocar = (e: React.MouseEvent) => {
     if (!comentando) return
@@ -143,32 +166,104 @@ function CuerpoTexto({ data, input, url, destino, actual, setModo, editando, set
     const blo = Array.from(raiz.querySelectorAll('p, li, h1, h2, h3, h4, blockquote, pre, td'))
     for (const m of mios) { const c = (m.cita ?? '').replace(/\s+/g, ' ').trim().slice(0, 60); const el = c && blo.find(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim().startsWith(c)); if (el) el.setAttribute('data-comentado', '') }
   })
-  const opciones: { modo: Modo; nombre: string; Icono: typeof Eye }[] = [
+  // Un solo conmutador (7 dic 2026, Daniel: «un botón para cambiar entre vistas del markdown simple, en preview no edito en
+  // el raw sí»): Vista lee, Markdown edita con autoguardado. «Así se verá» y «Cambios» se suman solo cuando aplican.
+  const crudo = actual === 'crudo' && data.editable && !!data.hash
+  const [guardado, setGuardado] = useState<EstadoGuardado>('guardado')
+  const md = data.tipo === 'md'
+  // Editor estilo Notion (7 dic 2026, el dueño: «más que dos vistas de markdown, usemos el estilo de Notion»): en un .md
+  // editable sustituye a «Vista»; Markdown queda como el crudo, para lo avanzado.
+  const notion = md && data.editable && !!data.hash
+  const enEditor = actual === 'editor' && notion
+  const [enfoque, setEnfoque] = useState(false)
+  // Pantalla dividida (fase 3): otro documento, un transcript o la radiografía de un referente al lado del Editor.
+  const [lado, setLado] = useState<LadoDerecho | null>(null)
+  const alterna = data.editable ? ` (${ATAJO_MODO})` : ''
+  const opciones: { modo: Modo; nombre: string; Icono: typeof Eye; ayuda?: string }[] = [
     ...(destino ? [{ modo: 'previa' as const, nombre: tr('Así se verá'), Icono: Eye }] : []),
-    { modo: 'texto', nombre: tr('Texto'), Icono: FileText },
-    ...(input.compararCon ? [{ modo: 'cambios' as const, nombre: tr('Cambios'), Icono: GitCompare }] : []),
+    notion ? { modo: 'editor', nombre: tr('Editor'), Icono: PenLine, ayuda: tr('Escribir sobre el texto con formato, se guarda solo') + alterna }
+      : { modo: 'texto', nombre: tr('Vista'), Icono: Eye, ayuda: tr('Leer con su estructura') + alterna },
+    // «Limpio» (7 dic 2026): solo la prosa de Daniel, sin la estructura ni las notas de Levy, para el teleprompter.
+    ...(md ? [{ modo: 'limpio' as const, nombre: tr('Limpio'), Icono: ScrollText, ayuda: tr('Solo tu texto, sin estructura ni notas de Levy: para copiar al teleprompter') }] : []),
+    ...(data.editable ? [{ modo: 'crudo' as const, nombre: data.tipo === 'txt' ? tr('Texto') : 'Markdown', Icono: FileCode2, ayuda: tr('Editar el archivo, se guarda solo') + alterna }] : []),
+    ...(compararCon ? [{ modo: 'cambios' as const, nombre: tr('Cambios'), Icono: GitCompare }] : []),
   ]
-  return <div className={d.doc}>
-    <div className={d.barra}>
-      {opciones.length > 1 && !editando && <div className={d.conmutador} role="tablist" aria-label={tr('Cómo verlo')}>
-        {opciones.map(o => <button key={o.modo} role="tab" aria-selected={actual === o.modo} onClick={() => setModo(o.modo)}><o.Icono size={13} aria-hidden />{o.nombre}</button>)}
+  const lectura = actual === 'texto' || actual === 'cambios'
+  const elegir = (m: Modo) => { setModo(m); setComentando(false); setObjetivo(null); setPideSeleccion(false); setEnfoque(false) }
+  const comentarEnEditor = (o: { cita: string; pregunta: boolean }) => {
+    const linea = lineaDeCita(texto, o.cita)
+    setPideSeleccion(false); setPregunta(o.pregunta)
+    setObjetivo({ ruta: input.ruta!, cita: o.cita, ...(linea ? { linea } : {}) })
+  }
+  const limpio = useMemo(() => md && actual === 'limpio' ? textoLimpio(texto) : '', [md, actual, texto])
+  // ⌘E / Ctrl+E alterna Editor (o Vista) ⇄ Markdown en el documento que tocaste por última vez (⌘⌥E es del editor, no se toca).
+  const raiz = useRef<HTMLDivElement>(null)
+  const yo = useRef(Symbol('documento'))
+  const elegirRef = useRef(elegir); elegirRef.current = elegir
+  const actualRef = useRef(actual); actualRef.current = actual
+  const notionRef = useRef(notion); notionRef.current = notion
+  const esActivo = useMemo(() => () => documentoActivo === yo.current, [])
+  useEffect(() => {
+    if (!data.editable) return
+    const mio = yo.current
+    documentoActivo ??= mio
+    const tocar = () => { documentoActivo = mio }
+    const el = raiz.current
+    el?.addEventListener('pointerdown', tocar, true); el?.addEventListener('focusin', tocar)
+    const tecla = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyE' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.repeat || documentoActivo !== mio) return
+      if (!raiz.current?.getClientRects().length || raiz.current.closest('[inert]')) return
+      e.preventDefault()
+      elegirRef.current(actualRef.current === 'crudo' ? (notionRef.current ? 'editor' : 'texto') : 'crudo')
+    }
+    window.addEventListener('keydown', tecla)
+    return () => {
+      window.removeEventListener('keydown', tecla); el?.removeEventListener('pointerdown', tocar, true); el?.removeEventListener('focusin', tocar)
+      if (documentoActivo === mio) documentoActivo = null
+    }
+  }, [data.editable])
+  return <div ref={raiz} className={d.doc} data-enfoque={enEditor && enfoque ? '' : undefined}>
+    {/* La barra queda fija al bajar (7 dic 2026, el dueño: «mucho del header debería mantenerse aun con el scroll»). */}
+    <div className={`${d.barra} ${d.barraFija}`}>
+      <span className={d.tituloDoc} title={data.ruta}>{input.titulo ?? data.archivo}</span>
+      {opciones.length > 1 && <div className={d.conmutador} role="tablist" aria-label={tr('Cómo verlo')}>
+        {opciones.map(o => <button key={o.modo} role="tab" aria-selected={actual === o.modo} title={o.ayuda} onClick={() => elegir(o.modo)}><o.Icono size={13} aria-hidden />{o.nombre}</button>)}
       </div>}
-      {destino && actual === 'previa' && !editando && <span className={d.destino}>{tr('{destino} · borrador, no publicado', { destino: tr(DESTINOS[destino].nombre) })}</span>}
-      {/* «Comentar» a la izquierda de «Editar»: la esquina la ocupa el botón flotante de «Escuchar» */}
-      {/* Edición cliente (30 oct 2026): los comentarios no van a agentes en terminales (no los tiene); la bandeja los deja
-          como borrador en su chat con Levy (ComentariosEntregable › Bandeja). */}
-      {!editando && actual !== 'previa' && <button className={d.editar} aria-pressed={comentando} data-comentar onClick={() => { setComentando(!comentando); setObjetivo(null) }}
-        title={tr('Toca un párrafo para comentarlo; los comentarios se mandan juntos al agente')}><MessageSquarePlus size={13} aria-hidden />{comentando ? tr('Listo') : tr('Comentar')}</button>}
-      {data.editable && !editando && <button className={d.editar} style={actual !== 'previa' ? { marginLeft: 0 } : undefined} onClick={() => setEditando({ texto, base: data.hash! })}><Pencil size={13} aria-hidden />{tr('Editar')}</button>}
-      {!editando && <BotonDescargar url={data.descarga} nombre={data.archivo} className={d.editar} conTexto tamano={13} style={actual !== 'previa' || data.editable ? { marginLeft: 0 } : undefined} />}
+      {destino && actual === 'previa' && <span className={d.destino}>{tr('{destino} · borrador, no publicado', { destino: tr(DESTINOS[destino].nombre) })}</span>}
+      <div className={d.acciones}>
+        {actual === 'limpio' && <BotonCopiar texto={limpio} />}
+        {(crudo || enEditor) && <span className={d.guardado} data-estado={guardado} role="status" aria-live="polite">{guardado === 'guardando' ? tr('Guardando…') : guardado === 'conflicto' ? tr('Sin guardar') : guardado === 'error' ? tr('No se guardó') : tr('Guardado')}</span>}
+        {/* «Comentar» a la izquierda de «Descargar»: la esquina la ocupa el botón flotante de «Escuchar» */}
+        {/* Edición cliente (30 oct 2026): los comentarios no van a agentes en terminales (no los tiene); la bandeja los deja
+            como borrador en su chat con Levy (ComentariosEntregable › Bandeja). */}
+        {lectura && <button className={d.editar} aria-pressed={comentando} data-comentar onClick={() => { setComentando(!comentando); setObjetivo(null) }}
+          title={tr('Toca un párrafo para comentarlo; los comentarios se mandan juntos al agente')}><MessageSquarePlus size={13} aria-hidden />{comentando ? tr('Listo') : tr('Comentar')}</button>}
+        {/* En el Editor (fase 2), comentar va anclado a lo seleccionado; sin selección, se pide. */}
+        {enEditor && <span ref={setRanura} className={d.ranura} />}
+        {enEditor && <button className={d.editar} data-comentar onMouseDown={e => e.preventDefault()} aria-pressed={pideSeleccion}
+          onClick={() => { if (!manejador.current?.comentarSeleccion()) { setObjetivo(null); setPideSeleccion(!pideSeleccion) } }}
+          title={tr('Selecciona texto y coméntalo; los comentarios se mandan juntos')}><MessageSquarePlus size={13} aria-hidden />{tr('Comentar')}</button>}
+        {(md || data.tipo === 'txt') && data.hash && <BotonHistorial ruta={input.ruta!} className={d.editar} alElegir={verVersion} />}
+        <BotonDescargar url={data.descarga} nombre={data.archivo} className={d.editar} conTexto tamano={13} />
+      </div>
     </div>
-    {comentando && !objetivo && <p className={d.meta}><span>{tr('Toca el párrafo que quieres comentar.')}</span></p>}
-    {editando ? <Editor ruta={input.ruta!} url={url} inicial={editando} enDisco={data.hash!} onSalir={() => setEditando(null)} />
+    {comentando && !objetivo && <p className={`${d.meta} ${d.enHoja}`}><span>{tr('Toca el párrafo que quieres comentar.')}</span></p>}
+    {enEditor && pideSeleccion && !objetivo && <p className={`${d.meta} ${d.enHoja}`} data-pide-seleccion><span>{tr('Selecciona el texto que quieres comentar.')}</span></p>}
+    {enEditor ? <Dividido lado={enfoque ? null : lado} setLado={setLado} texto={texto}>
+        <EditorNotion key={data.ruta} ruta={input.ruta!} url={url} carpeta={data.carpeta ?? data.ruta.slice(0, data.ruta.lastIndexOf('/'))} doc={{ texto, hash: data.hash! }}
+          onEstado={setGuardado} enfoque={enfoque} setEnfoque={setEnfoque} activo={esActivo} claseHoja={d.hoja}
+          alComentar={comentarEnEditor} comentados={citasMias} ranura={ranura} manejador={manejador}
+          abrir={r => { abrirSeccion({ vista: 'documento', ruta: r }) }} dividido={{ activo: !!lado, alternar: () => setLado(lado ? null : { tipo: 'documento', ruta: null }) }} />
+      </Dividido>
+      : crudo ? <div className={d.hoja} data-crudo><Editor key={data.ruta} ruta={input.ruta!} url={url} doc={{ texto, hash: data.hash! }} onEstado={setGuardado} /></div>
       : actual === 'previa' && destino ? <Previa destino={destino} doc={data} />
-      : actual === 'cambios' ? <Cambios doc={data} />
-      : <div ref={cuerpo} className={comentando ? cc.comentable : undefined} onClick={tocar}>{data.tipo === 'txt' ? <Txt texto={texto} /> : <Markdown texto={texto} />}</div>}
-    {objetivo && <Redactor objetivo={objetivo} agentes={agentes} onCerrar={() => setObjetivo(null)} />}
-    {!editando && <Bandeja agentes={agentes} solo={x => x.ruta === input.ruta} demo={!!demo} />}
+      : actual === 'cambios' ? <div className={d.hoja}><Cambios doc={data} /></div>
+      : actual === 'limpio' && md ? <div className={d.hoja} data-limpio>{limpio ? <Txt texto={limpio} /> : <p className={d.meta}><span>{tr('Aún no hay texto tuyo: todo lo de este documento es estructura o notas de Levy.')}</span></p>}</div>
+      : <div ref={cuerpo} className={`${d.hoja} ${comentando ? cc.comentable : ''}`} onClick={tocar}>{data.tipo === 'txt' ? <Txt texto={texto} /> : <Markdown texto={texto} ruta={data.carpeta ? `${data.carpeta}/${data.archivo}` : data.ruta} />}</div>}
+    {objetivo && (enEditor
+      ? <div className={d.redactorFijo}><Redactor objetivo={objetivo} agentes={agentes} pregunta={pregunta} onCerrar={() => { setObjetivo(null); setPregunta(false) }} /></div>
+      : <Redactor objetivo={objetivo} agentes={agentes} onCerrar={() => setObjetivo(null)} />)}
+    {!crudo && <Bandeja agentes={agentes} solo={x => x.ruta === input.ruta} demo={!!demo} />}
   </div>
 }
 
@@ -405,8 +500,26 @@ function VisorImagen({ url, meta, nombre, onCerrar }: { url: string; meta: MetaI
   </div>, document.body)
 }
 
-function Markdown({ texto }: { texto: string }) {
-  const { datos, cuerpo } = partirFrontmatter(texto)
+/** «Copiar» del modo Limpio: el texto plano tal cual se ve, listo para pegar en el teleprompter. */
+function BotonCopiar({ texto }: { texto: string }) {
+  const [listo, setListo] = useState(false)
+  useEffect(() => { if (!listo) return; const t = window.setTimeout(() => setListo(false), 1800); return () => clearTimeout(t) }, [listo])
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto) }
+    catch {
+      const area = Object.assign(document.createElement('textarea'), { value: texto })
+      area.style.position = 'fixed'; area.style.opacity = '0'
+      document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove()
+    }
+    setListo(true)
+  }
+  return <button className={d.editar} data-copiar-limpio disabled={!texto} onClick={() => { void copiar() }} title={tr('Copiar el texto limpio para el teleprompter')}>
+    {listo ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}{listo ? tr('Copiado') : tr('Copiar')}</button>
+}
+
+function Markdown({ texto, ruta }: { texto: string; ruta: string }) {
+  const { datos, cuerpo: crudo } = partirFrontmatter(texto)
+  const cuerpo = useMemo(() => calloutsALectura(imagenesRelativas(crudo, ruta)), [crudo, ruta])
   const claves = Object.keys(datos)
   return <div className={d.md} data-lector-dom>
     {claves.length > 0 && <p className={d.meta} data-no-leer>{claves.map(k => <span key={k}><b>{k}</b> {datos[k]}</span>)}</p>}
@@ -414,36 +527,71 @@ function Markdown({ texto }: { texto: string }) {
   </div>
 }
 
-/** Editor simple (no IDE). Guarda solo si el disco sigue como cuando empezaste a editar. */
-function Editor({ ruta, url, inicial, enDisco, onSalir }: { ruta: string; url: string; inicial: { texto: string; base: string }; enDisco: string; onSalir: () => void }) {
-  const [texto, setTexto] = useState(inicial.texto)
-  const [estado, setEstado] = useState<'listo' | 'guardando' | 'conflicto' | { error: string }>('listo')
-  const cambioFuera = enDisco !== inicial.base
-  const guardar = async () => {
-    setEstado('guardando')
+/** Markdown crudo con autoguardado (7 dic 2026, Daniel: «prefiero autoguardado en lugar de un botón… en preview no edito, en
+ *  el raw sí»). Escribe 800 ms sin tocar y se guarda solo; ⌘S o volver a «Vista» guardan ya. La guarda de concurrencia sigue:
+ *  el PUT lleva la versión sobre la que escribes y, si el disco cambió (Levy, otra ventana), no se pisa: se avisa.
+ *  La relectura de cada 3 s nunca pisa lo que escribes; si cambió fuera y no tienes nada pendiente, se toma lo del disco. */
+function Editor({ ruta, url, doc, onEstado }: { ruta: string; url: string; doc: { texto: string; hash: string }; onEstado: (e: EstadoGuardado) => void }) {
+  const [texto, setTexto] = useState(doc.texto)
+  const [programado, setProgramado] = useState(false)
+  const [enVuelo, setEnVuelo] = useState(false)
+  const [conflicto, setConflicto] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // base: versión del disco sobre la que escribes · guardado: su texto · propios: versiones que escribiste tú
+  const base = useRef(doc.hash), guardado = useRef(doc.texto), propios = useRef(new Set([doc.hash]))
+  const ultimo = useRef(texto); ultimo.current = texto
+  const vuelo = useRef(false), bloqueado = useRef(false)
+
+  const guardar = async (alSalir = false) => {
+    const enviado = ultimo.current
+    if (bloqueado.current || enviado === guardado.current) return
+    if (vuelo.current) { rebote.current.programar(); setProgramado(true); return }   // al volver la respuesta, otra vuelta
+    vuelo.current = true; setEnVuelo(true); setError(null)
     try {
-      const r = await fetch('/api/cabina/documento', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ruta, texto, base: inicial.base }) })
-      const body = await r.json().catch(() => ({}))
-      if (r.status === 409) { setEstado('conflicto'); return }
-      if (!r.ok) { setEstado({ error: body.error ? tr(body.error) : tr('No se pudo guardar ({estado}).', { estado: r.status }) }); return }
-      await releer(url); onSalir()
-    } catch (e) { setEstado({ error: e instanceof Error ? e.message : tr('No se pudo guardar.') }) }
+      const r = await fetch('/api/cabina/documento', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, keepalive: alSalir && enviado.length < 60_000,   // keepalive tiene tope de 64 KB
+        body: JSON.stringify({ ruta, texto: enviado, base: base.current }) })
+      const body = await r.json().catch(() => ({})) as { hash?: string; error?: string }
+      if (r.status === 409) { bloqueado.current = true; setConflicto(true); return }
+      if (!r.ok || !body.hash) { setError(body.error ? tr(body.error) : tr('No se pudo guardar ({estado}).', { estado: r.status })); return }
+      base.current = body.hash; propios.current.add(body.hash); guardado.current = enviado
+      void releer(url)   // «Vista» enseña lo recién guardado sin esperar la relectura de 3 s
+    } catch (e) { setError(e instanceof Error ? e.message : tr('No se pudo guardar.')) }
+    finally { vuelo.current = false; setEnVuelo(false) }
+    if (!alSalir && ultimo.current !== guardado.current && !bloqueado.current) { rebote.current.programar(); setProgramado(true) }
   }
+  const rebote = useRef(crearRebote(() => { setProgramado(false); void guardarRef.current() }))
+  const guardarRef = useRef(guardar); guardarRef.current = guardar
+
+  // Lo que trae la relectura: lo propio se ignora; lo ajeno se adopta si no hay nada tuyo pendiente, o se avisa.
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); void guardar() } }
+    if (bloqueado.current) return
+    const que = anteDisco({ enDisco: doc.hash, base: base.current, propios: propios.current, pendiente: ultimo.current !== guardado.current, enVuelo: vuelo.current })
+    if (que === 'adoptar') { base.current = doc.hash; propios.current.add(doc.hash); guardado.current = doc.texto; setTexto(doc.texto) }
+    else if (que === 'conflicto') { bloqueado.current = true; rebote.current.cancelar(); setProgramado(false); setConflicto(true) }
+  }, [doc.hash, doc.texto, enVuelo])
+
+  const estado = estadoGuardado({ pendiente: programado, enVuelo, conflicto, error: !!error })
+  useEffect(() => { onEstado(estado) }, [estado, onEstado])
+  // Salir de «Markdown» (o cerrar la pestaña) guarda lo pendiente ya, sin esperar el rebote.
+  // Con un guardado en vuelo, `guardar` reprograma y esa vuelta sale al volver la respuesta, ya sobre la versión nueva.
+  useEffect(() => () => { rebote.current.cancelar(); if (ultimo.current !== guardado.current) void guardarRef.current(true) }, [])
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); rebote.current.cancelar(); setProgramado(false); void guardarRef.current() } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  })
-  const conflicto = estado === 'conflicto' || cambioFuera
+  }, [])
+
+  // Tomar la versión del disco: la que ya trajo la relectura, y se vuelve a leer por si hay una más nueva (la adopta el efecto).
+  const recargar = () => {
+    bloqueado.current = false; setConflicto(false); setError(null)
+    base.current = doc.hash; propios.current.add(doc.hash); guardado.current = doc.texto; setTexto(doc.texto)
+    void releer(url)
+  }
   return <div className={d.editor}>
-    {conflicto && <p className={d.aviso}>{tr('Cambió mientras editabas (lo tocó Levy u otra ventana). Guardar no pisa su versión.')}
-      <button className={d.enlace} onClick={() => { void releer(url).then(onSalir) }}><RotateCcw size={12} aria-hidden />{tr('Recargar (pierdes lo que escribiste aquí)')}</button></p>}
-    {typeof estado === 'object' && <p className={d.aviso}>{estado.error}</p>}
-    <textarea value={texto} onChange={e => setTexto(e.target.value)} spellCheck lang="es" autoFocus aria-label={tr('Texto del documento')} />
-    <div className={d.pieEditor}>
-      <button className={d.guardar} onClick={() => void guardar()} disabled={estado === 'guardando' || texto === inicial.texto}><Check size={13} aria-hidden />{estado === 'guardando' ? tr('Guardando…') : tr('Guardar')}</button>
-      <button className={d.cancelar} onClick={onSalir}>{tr('Cancelar')}</button>
-      <small>{tr('⌘S guarda')}</small>
-    </div>
+    {conflicto && <p className={d.aviso}>{tr('Cambió en disco mientras escribías (lo tocó Levy u otra ventana). No se guardó para no pisar su versión.')}
+      <button className={d.enlace} onClick={recargar}><RotateCcw size={12} aria-hidden />{tr('Usar la del disco (pierdes lo que escribiste aquí)')}</button></p>}
+    {error && <p className={d.aviso}>{error}</p>}
+    <textarea value={texto} onChange={e => { setTexto(e.target.value); if (!bloqueado.current) { rebote.current.programar(); setProgramado(true) } }}
+      spellCheck lang="es" autoFocus aria-label={tr('Texto del documento')} />
   </div>
 }
 

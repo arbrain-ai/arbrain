@@ -1,5 +1,5 @@
 import {
-  LayoutGrid, Bot, Youtube, Brain, CalendarDays, Wallet, Repeat, Shapes, BrainCircuit, Network, Activity, GraduationCap, UsersRound, Dog, House, Puzzle,
+  LayoutGrid, Bot, Youtube, Brain, CalendarDays, Wallet, Repeat, Shapes, BrainCircuit, Network, Activity, GraduationCap, UsersRound, Dog, House, Puzzle, Earth,
   type LucideIcon,
 } from 'lucide-react'
 import { ArbrainMark } from '@/shared/components/icons/ArbrainMark'
@@ -48,6 +48,9 @@ const SECCIONES: readonly Seccion[] = [
   { href: '/casa', label: trMarca('Casa'), icon: House },
   // Extensiones (21 nov 2026): la tienda del catálogo curado y el panel de cada extensión instalada. Sin atajo.
   { href: '/extensiones', label: trMarca('Extensiones'), icon: Puzzle },
+  // Mundo (2 dic 2026): el planeta real (relieve de tierra y mar, ríos, fronteras) y sus fronteras en el tiempo; Levy lo mueve. Sin atajo.
+  // Sin marcar para el catálogo: su inglés vive en server/src/i18n/en.json (lo agrega quien toque el servidor).
+  { href: '/mundo', label: 'Mundo', icon: Earth },
 ]
 
 const BOARD: Seccion = { href: '/board', label: trMarca('Tablero'), icon: LayoutGrid }

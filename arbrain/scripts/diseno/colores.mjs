@@ -47,6 +47,7 @@ export const ESCENAS = [
  * módulo y el detector no las cuenta.
  */
 export const PALETAS_DATO = [
+  'src/features/cabina/documento/notion/paleta.module.css', // resaltado como Notion: el color viaja en el .md (<mark data-color>)
   'src/features/finances/lib/financeColors.ts',   // color por cuenta y categoría (gráficas de Finanzas)
   'src/features/planning/categorias.ts',          // categorías del día, atadas al colorId de Google Calendar
   'src/features/planning/drip.ts',                // cuadrantes DRIP

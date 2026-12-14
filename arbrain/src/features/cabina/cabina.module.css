@@ -65,8 +65,7 @@
 .colapsadaTexto > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-size: 12px; }
 .colapsada em { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-size: 12px; font-weight: 550; color: var(--l-tinta-morado, var(--brand)); flex-shrink: 0; }
 
-.preparando, .error, .llevar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.error { color: var(--l-tinta-ambar, var(--gold-dark)); }
+.preparando, .llevar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .llevar { padding: 8px 8px 8px 12px; border: 1px solid var(--l-borde-morado, rgba(var(--brand-rgb), 0.25)); border-radius: 12px; background: rgba(var(--l-velo-morado-rgb, var(--brand-rgb)), 0.05); color: var(--foreground); }
 .llevar > svg { color: var(--l-tinta-morado, var(--brand)); flex-shrink: 0; }
 .llevar > span { display: flex; flex-direction: column; min-width: 0; flex: 1; }

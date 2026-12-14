@@ -363,3 +363,33 @@
 .palabrasCuerpo .trabajos .plegarTrabajos { display: none; }
 .palabrasCuerpo .trabajos .trabajosCuerpo { display: flex; }
 .palabrasCuerpo .trabajosCuenta { display: block; margin: 0; }
+
+/* ── Sin guardar y la nube (24 nov 2026): arriba del Taller › Historia, solo para mirar ──
+   Neutro por defecto (gris = lo que trabaja). Ámbar solo cuando pide atención (separado de la nube, algo de más de un día o
+   demasiados archivos): es lo que el 22–23 nov nadie vio. Forma además de color: cada estado de la nube trae su icono. */
+.sg { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--radio); border: 1px solid var(--borde); background: var(--placa); }
+.sg[data-atencion] { border-color: rgba(var(--ambar-rgb), 0.55); box-shadow: inset 3px 0 0 rgba(var(--ambar-rgb), 0.75); }
+.sgCab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.sgTexto { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 260px; }
+.sgTitulo { margin: 0; font-family: var(--serif-ui, ui-serif, Georgia, serif); font-size: 21px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; color: var(--t1); font-variant-numeric: tabular-nums; }
+.nube { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--t2); background: color-mix(in srgb, var(--t1) 6%, transparent); font-variant-numeric: tabular-nums; }
+.nube[data-nube='al-dia'] { color: var(--verde); background: rgba(var(--verde-rgb), 0.12); }
+.sg[data-atencion] .nube:not([data-nube='al-dia']) { color: var(--ambar); background: rgba(var(--ambar-rgb), 0.14); }
+.sgNube { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+.sgAreas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--linea); }
+.sgArea { border-bottom: 1px solid var(--linea); }
+.sgArea:last-child { border-bottom: 0; }
+.sgAreaBoton { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 4px; border: 0; background: transparent; color: var(--t1); font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.sgAreaBoton:hover { background: color-mix(in srgb, var(--t1) 3%, transparent); }
+.sgAreaBoton:focus-visible { outline: 2px solid var(--l-foco, rgba(var(--morado-rgb), 0.6)); outline-offset: 1px; }
+.sgAreaBoton > svg { flex-shrink: 0; color: var(--t3); transition: transform var(--mov-pliegue, 380ms) var(--curva); }
+.sgAreaNombre { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sgAreaNombre b { font-size: 13.5px; font-weight: 650; }
+.sgAreaNombre small { font-size: 11.5px; color: var(--t3); }
+.sgAreaCuenta { font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sgArea .codigoLista { padding-bottom: 6px; }
+.sgArea > div .enlace { margin: 0 0 8px 10px; }
+.sgArchivo .codigoBoton > span[data-tipo='texto'] { font-family: inherit; font-size: 12.5px; color: var(--t1); }
+.sgArchivo .codigoBoton small[data-estado='nuevo'] { color: var(--verde); }
+.sgDiff { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 8px 30px; min-width: 0; }
+@container (max-width: 440px) { .sgTitulo { font-size: 18px; } .sgDiff { margin-left: 8px; } .sgAreaNombre small { display: none; } }

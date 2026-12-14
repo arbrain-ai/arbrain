@@ -77,6 +77,11 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--bi-corredor) 26%, transparent), color-mix(in srgb, var(--bi-corredor) 16%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bi-corredor) 30%, transparent); }
 .embudo li[data-peor] .embudoBarra { background: linear-gradient(180deg, color-mix(in srgb, var(--bi-placer) 34%, transparent), color-mix(in srgb, var(--bi-placer) 18%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bi-placer) 60%, transparent), 0 0 18px -6px var(--bi-placer); }
+.embudoNota { margin-left: calc(8.6em + 8px); margin-right: calc(3.6em + 8px); font-size: 10px; line-height: 1.3; color: var(--muted); text-align: center; }
+.embudo li[data-sin-medir] .embudoValor { font-weight: 600; color: var(--muted); font-size: 11px; }
+.embudo li[data-sin-medir] .embudoEtiqueta { color: var(--muted); }
+.embudo li[data-aparte] { margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--muted) 40%, transparent); }
+.embudo li[data-aparte] .embudoBarra { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 55%, transparent); }
 .escala { margin-top: 6px; font-size: 10.5px; color: var(--muted); align-items: center !important; }
 .dibuja .embudoBarra { animation: abreCentro 0.8s cubic-bezier(0.22, 1, 0.36, 1) calc(0.1s + var(--i) * 0.1s) both; }
 .dibuja .paso { animation: llega 0.4s ease calc(0.5s + var(--i) * 0.1s) both; }

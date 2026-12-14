@@ -15,7 +15,7 @@ import { instalacionOriginal } from './dueno.js'
 import { esEdicionCliente } from './edicion.js'
 import { tr, trMarca } from './i18n/tr.js'
 
-export interface CuentasAlternas { claude?: string; codex?: string; claude_extra?: string[] }
+export interface CuentasAlternas { claude?: string; codex?: string; codex_principal?: string; claude_extra?: string[] }
 
 const NEUTRAS = { claude: '.claude-alterna', codex: '.codex-alterna' } as const
 /** Solo un nombre de carpeta oculta en HOME: nada de rutas, `..` ni separadores. */
@@ -44,6 +44,15 @@ export function dirCodexAlterna(env: NodeJS.ProcessEnv = process.env, home = hom
   if (esEdicionCliente(env)) return null
   const c = declaradas().codex
   return join(home, carpetaValida(c) ? c : NEUTRAS.codex)
+}
+
+/** CODEX_HOME propio de la cuenta principal de OpenAI (`account: 'codex'`), aparte del `~/.codex` que comparte la app
+ *  de escritorio de ChatGPT (12 dic 2026: la app quedó con la sesión de yt y el espacio g00 heredaba esa cuenta, así que
+ *  el selector mostraba dos «ChatGPT yt»). Null (cliente o sin el dato) = el espacio sigue en `~/.codex`. */
+export function dirCodexPrincipal(env: NodeJS.ProcessEnv = process.env, home = homedir()): string | null {
+  if (esEdicionCliente(env)) return null
+  const c = declaradas().codex_principal
+  return carpetaValida(c) ? join(home, c) : null
 }
 
 /** Carpetas de Claude (relativas a HOME) donde buscar transcripciones: `.claude` y, fuera de cliente, las alternas. */

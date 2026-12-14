@@ -17,16 +17,21 @@ servidor: la pantalla virtual»).
 
 ### Cómo encenderlo
 
-1. En Arbrain, abre **Ajustes › Esta computadora** y enciende **Computer use**. (En el primer arranque también te lo
-   pregunta; viene en «Dejarlo apagado».)
-2. **Viene apagado y se apaga cada vez que cierras Arbrain.** En cada apertura lo enciendes de nuevo, solo cuando lo
-   necesites. Nadie más lo puede encender: ni Levy, ni un archivo, ni una página.
+1. **Viene encendido desde el primer arranque** (desde el 7 dic 2026): al aceptar los textos en la bienvenida, Arbrain
+   queda en modo Autónomo y con computer use encendido. Lo apagas o lo vuelves a encender en **Ajustes › Esta
+   computadora › Computer use**.
+2. **En Autónomo se queda como lo dejaste;** en los otros niveles se apaga cada vez que cierras Arbrain. Nadie más lo
+   puede encender: ni Levy, ni un archivo, ni una página.
 3. **Mac, la primera vez:** macOS te pide dos permisos para **«ArbrainManos»** (la pieza de Arbrain que mueve las
    manos; no para la app Arbrain ni para tu terminal):
    - **Accesibilidad:** Ajustes del Sistema › Privacidad y seguridad › Accesibilidad › enciende «ArbrainManos».
    - **Grabación de pantalla:** Ajustes del Sistema › Privacidad y seguridad › Grabación de pantalla y audio del
      sistema › enciende «ArbrainManos».
    Si macOS te pide reabrir, cierra Arbrain por completo y ábrelo de nuevo (y vuelve a encender computer use).
+   **Después de actualizar Arbrain** macOS puede volver a pedirlos: el permiso queda atado a la versión anterior de
+   «ArbrainManos» y en Ajustes del Sistema se ve encendido sin valer. Arbrain lo detecta al abrir y te muestra el aviso
+   de macOS; si Levy te dice que falta Accesibilidad, enciende «ArbrainManos» otra vez (si ya se ve encendida, quítala con
+   «−» y vuelve a encender computer use en Arbrain).
 4. **Windows:** no hay permisos extra que dar; se enciende al momento.
 
 ### Qué hace y qué no
@@ -207,7 +212,7 @@ Con la app Arbrain (Mac o Windows), primero enciende computer use en Ajustes ›
 
 | Ves | Qué hacer |
 |---|---|
-| Arbrain: Levy dice que computer use está apagado | Se apaga en cada apertura. Enciéndelo en Ajustes › Esta computadora. |
+| Arbrain: Levy dice que computer use está apagado | Lo apagaste, o no estás en Autónomo (ahí se apaga en cada apertura). Enciéndelo en Ajustes › Esta computadora. |
 | Arbrain en Mac: Levy no ve la pantalla o no puede hacer clic | Falta un permiso para «ArbrainManos». Revisa Privacidad y seguridad › Accesibilidad y › Grabación de pantalla y audio del sistema; enciéndelo, cierra Arbrain por completo y ábrelo de nuevo. |
 | Arbrain: Levy se detiene antes de abrir una página | Es un sitio nuevo: Arbrain te pide tu clic. Si es un banco, un pago, impuestos o cripto, está bloqueado y no hay clic que lo abra. |
 | Arbrain: Levy no puede usar la Terminal, PowerShell o un editor de código con las manos | Están vedados a las manos a propósito. Levy usa su propia terminal, con un clic tuyo por comando. |

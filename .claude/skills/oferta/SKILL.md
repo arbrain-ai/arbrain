@@ -111,6 +111,8 @@ Avatar, precio y escasez deciden **a quién** y **en qué términos**: sin el av
 - No decide su precio ni su garantía: recomienda con la cuenta a la vista y él elige.
 - Fichas de sus clientes → `clientes`. Plan del mes, la semana y el día → `bajar-a-tierra`. Deck de su oferta →
   `presentaciones`.
+- El guion de su llamada de venta (las estaciones, las preguntas y el precio al final) → `llamada-de-venta`: con la
+  oferta lista, es el siguiente paso natural.
 
 ## Fuentes
 

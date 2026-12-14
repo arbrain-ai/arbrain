@@ -319,7 +319,8 @@ Comprueba con `bash ~/Arbrain/arbrain/scripts/instalar/nube.sh estado`: `chat=cl
 Dale estos pasos según su dispositivo (en todos, Tailscale encendido con **la misma cuenta**):
 
 - **iPhone:** instala **Tailscale** (App Store) y entra. Abre la dirección `https://….ts.net` en **Safari**, escribe
-  el código, y Compartir › **«Agregar a pantalla de inicio»** («Tu Arbrain»). La sesión dura 30 días.
+  el código, y Compartir › **«Agregar a pantalla de inicio»** («Tu Arbrain»). La sesión no vence mientras lo use; al abrirlo
+  desde el ícono, **«Activar avisos»** con un toque.
 - **Android:** instala **Tailscale** (Google Play) y entra. Abre la dirección en **Chrome**, escribe el código y
   menú ⋮ › **«Instalar app»**.
 - **Otra computadora:** instala Tailscale (https://tailscale.com/download), entra, abre la dirección en su navegador y

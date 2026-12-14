@@ -7,6 +7,11 @@
  *   tsx src/autonomia/cli.ts encender-freno    lo vuelve a encender antes de tiempo
  *   tsx src/autonomia/cli.ts decidir --titulo «…» --recomienda si|no --recomendacion «…» [--detalle «texto exacto»] [--categoria enviar|pagar|borrar|publicar|otra] [--expira 13:00|2026-11-04T13:00] [--persona Fulano] [--organo marketing|venta|comprador|entrega|finanzas|sistemas]
  *   tsx src/autonomia/cli.ts decision <cf_id>  cómo quedó una decisión
+ *   tsx src/autonomia/cli.ts resumen [--json]  el resumen de decisiones (abiertas con sí o no y «Sí sin ejecutar»); vacío = nada
+ *   tsx src/autonomia/cli.ts responder <cf_id> si|no --cita «palabras textuales del dueño en el chat» [--nota «…»]
+ *     registra su respuesta dada en la conversación (14 dic 2026: las decisiones se contestan en el chat, no picando tarjetas)
+ *   tsx src/autonomia/cli.ts cerrar <cf_id> --hecho «evidencia» | --obsoleta «motivo»
+ *     reconcilia una tarjeta que se ejecutó por otra vía o que ya no aplica; nunca ejecuta nada
  *   tsx src/autonomia/cli.ts anotar --clase configurar --que «…» [--deshacer «…»]   una línea en «Lo que hice solo»
  *   tsx src/autonomia/cli.ts soporte --url <hilo de la plataforma de la cohorte> --persona Fulano --texto «…» [--pregunta «…»] [--recomendacion «…»]
  *     responder una duda técnica o de uso de un alumno en la plataforma de la cohorte: sale sola si la clase «soporte» está en «hacer»;
@@ -28,6 +33,26 @@ if (orden === 'decidir' || orden === 'decision') {
   const r = await ejecutarDecision(orden === 'decision' ? { accion: 'ver', id: arg } : { ...o, accion: 'pedir' }, null)
   console.log(r.text)
   process.exit(r.error ? 1 : 0)
+} else if (orden === 'resumen' || orden === 'responder' || orden === 'cerrar') {
+  const llamar = await llamarDaemon()
+  if (!llamar) { console.error('No hay token del servidor para hablar con la bandeja.'); process.exit(1) }
+  const o = opciones(process.argv.slice(orden === 'resumen' ? 3 : orden === 'responder' ? 5 : 4))
+  if (orden === 'resumen') {
+    const { status, j } = await llamar('/decisiones/resumen')
+    if (status !== 200) { console.error(String(j.error ?? `HTTP ${status}`)); process.exit(1) }
+    // Vacío = nada que decidir: la rutina del mediodía no habla.
+    console.log(o.json ? JSON.stringify(j) : String(j.texto ?? ''))
+    process.exit(0)
+  }
+  const respuesta = process.argv[4]
+  if (orden === 'responder' && (!arg || (respuesta !== 'si' && respuesta !== 'no') || !o.cita || o.cita === 'true')) { console.error('responder <cf_id> si|no --cita «palabras textuales del dueño» [--nota «…»]'); process.exit(2) }
+  const como = o.hecho && o.hecho !== 'true' ? 'hecha' : o.obsoleta && o.obsoleta !== 'true' ? 'obsoleta' : null
+  if (orden === 'cerrar' && (!arg || !como)) { console.error('cerrar <cf_id> --hecho «evidencia» | --obsoleta «motivo»'); process.exit(2) }
+  const { status, j } = orden === 'responder'
+    ? await llamar('/decisiones/responder', { id: arg, respuesta, cita: o.cita, ...(o.nota ? { nota: o.nota } : {}) })
+    : await llamar('/decisiones/cerrar', { id: arg, como, evidencia: como === 'hecha' ? o.hecho : o.obsoleta })
+  if (status !== 200) { console.error(String(j.error ?? `HTTP ${status}`)); process.exit(1) }
+  console.log(`${arg}: ${j.estado}${j.respuesta ? ` (${j.respuesta})` : ''}${j.cierre ? ` · ${j.cierre}` : ''}${j.comentario ? ` · ${j.comentario}` : ''}`)
 } else if (orden === 'soporte') {
   const o = opciones(process.argv.slice(3))
   const llamar = await llamarDaemon()

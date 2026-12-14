@@ -21,6 +21,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { leer as leerAjustes, type Ajustes } from './panel-ajustes.js'
 import { sincronizarCompartido, type PedidoCompartido, type RespuestaCompartido } from './panel-compartido.js'
+import { esOrdenJuego, resumenOrden, type OrdenBus } from './mapa.js'
 
 export const DIR_PANEL = () => process.env.ARBRAIN_PANEL_DIR || path.join(DIR_ARBRAIN(), 'panel')
 
@@ -29,6 +30,8 @@ export const VIDA_CLIENTE_MS = 30_000
 const SEG_CLIENTE = Math.round(VIDA_CLIENTE_MS / 1000)
 /** Cuánto vive un comando sin atender (la app que abra después de eso ya no lo aplica). */
 export const VIDA_COMANDO_MS = 10 * 60_000
+/** Una orden del mapa vive menos (2 dic 2026): un vuelo que llega diez minutos tarde, a media otra explicación, confunde más que no llegar. */
+export const VIDA_MAPA_MS = 2 * 60_000
 
 export interface Pestana {
   id: string; vista: string; titulo: string
@@ -40,8 +43,10 @@ export interface Pestana {
 export interface VistaPanel { /** Editor de video (19 nov 2026, comando `editor`): el proyecto del motor (prj_…) y en qué pantalla. */ proyecto?: string; pantalla?: 'secundaria' | 'misma'; vista: string; alcance?: string; fecha?: string; paginaId?: string; titulo?: string; enfoque?: string; seccion?: string; agenteId?: number; zona?: string; ruta?: string; compararCon?: string; fijar?: boolean; pestana?: string }
 export interface Acuse { etiqueta: string; en: string; ok: boolean; detalle: string; cerradas: string[]; abiertas: string[]; pestanas: Pestana[]; /** En qué ventana quedó lo que abrió: «Ventana 1 (la de la izquierda)». */ donde?: string }
 export interface Comando {
-  id: string; accion: 'fijar' | 'soltar' | 'guardar' | 'conversacion' | 'editor'
+  id: string; accion: 'fijar' | 'soltar' | 'guardar' | 'conversacion' | 'editor' | 'mapa'
   input: VistaPanel; conversacion?: string
+  /** `mapa` (2 dic 2026, herramienta `mapa`): la orden para el mapa del mundo (OrdenMapa) o, desde el 3 dic, para el juego (OrdenJuego). */
+  orden?: OrdenBus
   /** `conversacion` (31 oct 2026): la conversación nueva que Levy abrió (conversaciones.ts); la app la pinta en Fijadas y, si `abrir`, la abre. */
   sesion?: { id: string; titulo: string; abrir: boolean }
   /** El dispositivo al que va (8 oct 2026): el de la conversación que lo pidió. Un pedido nunca va a «cualquier cliente conectado». */
@@ -174,6 +179,22 @@ export function emitirEditor(proyecto: string | undefined, titulo: string, conve
   return { comando, objetivos: versionVieja ? [] : objetivosDe(destino), destino, versionVieja }
 }
 
+/**
+ * Mover el mapa del mundo (2 dic 2026, herramienta `mapa`, CONTRATO §3 de la obra modelo-del-mundo): pide a la app de esta
+ * conversación que aplique `orden` al mapa montado (o que abra la vista `mundo` en su panel y espere a que cargue). Solo lo
+ * recibe una web que declara `sabe: ['mapa']`; una anterior no lo recibe y `versionVieja` lo dice. Vive VIDA_MAPA_MS.
+ */
+export function emitirMapa(orden: OrdenBus, conversacion?: string, ahora = Date.now(), dir = DIR_PANEL()): { comando: Comando; objetivos: Cliente[]; destino: ReturnType<typeof destinoDe>; versionVieja: boolean } {
+  const destino = destinoDe(conversacion, ahora, dir)
+  // La piel (2 dic 2026, noche) solo la entiende una web que declara `mapa-piel`, y el juego (3 dic) una que declara
+  // `mapa-juego`; a una anterior no se le mandan.
+  const capacidad = orden.que === 'piel' ? 'mapa-piel' : esOrdenJuego(orden) ? 'mapa-juego' : null
+  const versionVieja = !!destino.cliente && (!sabeAtender(destino.cliente, 'mapa') || (!!capacidad && !destino.cliente.sabe?.includes(capacidad)))
+  const comando: Comando = { id: `c-${ahora.toString(36)}${randomBytes(3).toString('hex')}`, accion: 'mapa', input: { vista: 'mundo', titulo: `Mundo · ${resumenOrden(orden)}`.slice(0, 120) }, orden, ...(conversacion ? { conversacion } : {}), para: destino.cliente && !versionVieja ? dispositivoDe(destino.cliente) : 'nadie', creado: new Date(ahora).toISOString(), expira: new Date(ahora + VIDA_MAPA_MS).toISOString(), acuses: {} }
+  escribirJson(archivoCmd(comando.id, dir), comando)
+  return { comando, objetivos: versionVieja ? [] : objetivosDe(destino), destino, versionVieja }
+}
+
 /** Espera a que cada objetivo acuse (o se agote el tiempo). Devuelve los acuses recibidos. */
 export async function esperarAcuses(id: string, objetivos: Cliente[], { esperaMs = 8000, cadaMs = 150, dir = DIR_PANEL() }: { esperaMs?: number; cadaMs?: number; dir?: string } = {}): Promise<Record<string, Acuse>> {
   const limite = Date.now() + esperaMs
@@ -207,10 +228,12 @@ export interface Sincronizacion {
 }
 
 /** Comandos que solo recibe una web que los declara en `sabe` (una anterior haría con ellos lo de `fijar`). */
-const COMANDOS_NUEVOS = new Set<Comando['accion']>(['conversacion', 'editor'])
+const COMANDOS_NUEVOS = new Set<Comando['accion']>(['conversacion', 'editor', 'mapa'])
 const sabeAtender = (c: Cliente | undefined, accion: Comando['accion']) => !COMANDOS_NUEVOS.has(accion) || !!c?.sabe?.includes(accion)
 
 const texto = (v: unknown, max: number) => typeof v === 'string' ? v.slice(0, max) : ''
+/** Tope del `detalle` de un acuse: el del mapa (2 dic 2026) trae el resultado y lo que hay en pantalla, más largo que el de una pestaña. */
+const MAX_DETALLE = 1200
 function limpiarPestanas(v: unknown): Pestana[] {
   if (!Array.isArray(v)) return []
   return v.slice(0, 80).filter(p => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.vista === 'string').map(p => ({
@@ -257,7 +280,7 @@ export function sincronizar(s: Sincronizacion, ahora = Date.now(), dir = DIR_PAN
   for (const a of Array.isArray(s.acuses) ? s.acuses : []) {
     const cmd = leerJson<Comando>(archivoCmd(texto(a.comando, 80), dir))
     if (!cmd || cmd.acuses[id]) continue
-    cmd.acuses[id] = { etiqueta, en: new Date(ahora).toISOString(), ok: !!a.ok, detalle: texto(a.detalle, 400), cerradas: (Array.isArray(a.cerradas) ? a.cerradas : []).map(x => texto(x, 160)).slice(0, 40), abiertas: (Array.isArray(a.abiertas) ? a.abiertas : []).map(x => texto(x, 160)).slice(0, 40), pestanas: limpiarPestanas(a.pestanas), ...(a.donde ? { donde: texto(a.donde, 120) } : {}) }
+    cmd.acuses[id] = { etiqueta, en: new Date(ahora).toISOString(), ok: !!a.ok, detalle: texto(a.detalle, MAX_DETALLE), cerradas: (Array.isArray(a.cerradas) ? a.cerradas : []).map(x => texto(x, 160)).slice(0, 40), abiertas: (Array.isArray(a.abiertas) ? a.abiertas : []).map(x => texto(x, 160)).slice(0, 40), pestanas: limpiarPestanas(a.pestanas), ...(a.donde ? { donde: texto(a.donde, 120) } : {}) }
     escribirJson(archivoCmd(cmd.id, dir), cmd)
   }
   const comandos: Comando[] = []
@@ -324,4 +347,24 @@ export function informe(comando: Comando, objetivos: Cliente[], acuses: Record<s
   })
   const sinRespuesta = objetivos.filter(c => !acuses[c.id])
   return { confirmado: !fallos.length, text: `${partes.join(' ')}${sinRespuesta.length ? ` Sin respuesta de: ${sinRespuesta.map(c => c.etiqueta).join(', ')}.` : ''}` }
+}
+
+/**
+ * La respuesta honesta de `mapa` (2 dic 2026): SOLO lo que la app confirmó (su `detalle` trae el resultado y lo que hay en
+ * pantalla) o por qué no hay confirmación. Que la app lo intente y no pueda («no encontré X») también es confirmación: de que
+ * NO pasó. Ninguna rama dice que el mapa se movió sin el acuse de la app.
+ */
+export function informeMapa(comando: Comando, objetivos: Cliente[], acuses: Record<string, Acuse>, destino: ReturnType<typeof destinoDe>, versionVieja = false): { text: string; confirmado: boolean } {
+  const pedido = comando.orden ? resumenOrden(comando.orden) : 'mover el mapa'
+  const min = Math.round(VIDA_MAPA_MS / 60_000)
+  const noDigas = `No le digas a ${DUENO} que el mapa cambió.`
+  if (versionVieja && destino.cliente) return { confirmado: false, text: `NO confirmado: la app de esta conversación (${nombreCliente(destino.cliente)}) es de una versión que todavía no sabe ${comando.orden?.que === 'piel' ? 'cambiar la piel del mapa' : esOrdenJuego(comando.orden) ? 'reproducir partidas en el mapa' : 'mover el mapa'} (se actualiza sola en reposo), así que no le mandé «${pedido}». ${noDigas} Puede abrir la sección Mundo a mano.` }
+  if (!destino.cliente) return { confirmado: false, text: `NO confirmado: ninguna app de Arbrain tiene abierta ni escribió en esta conversación, así que «${pedido}» no tiene a dónde ir (no lo mando a otra app conectada). ${noDigas}` }
+  if (!objetivos.length) return { confirmado: false, text: `NO confirmado: la app de esta conversación (${nombreCliente(destino.cliente)}) no ha latido en los últimos ${SEG_CLIENTE} s. «${pedido}» espera ${min} min en su cola y luego caduca. ${noDigas}` }
+  const a = objetivos.map(c => acuses[c.id]).find(Boolean)
+  if (!a) return { confirmado: false, text: `NO confirmado: ${objetivos.map(nombreCliente).join(', ')} estaba conectada pero no respondió a tiempo; «${pedido}» sigue ${min} min en su cola. Antes de afirmar qué ve, mapa {accion:"leer"}.` }
+  const abrio = a.abiertas.length ? ` (abrió ${lista(a.abiertas)}${a.donde ? ` en ${a.donde}` : ''})` : ''
+  return a.ok
+    ? { confirmado: true, text: `${a.etiqueta} confirmó${abrio}: ${a.detalle || 'hecho'}` }
+    : { confirmado: false, text: `${a.etiqueta} NO lo hizo${abrio}: ${(a.detalle || 'sin detalle').replace(/[.\s]+$/, '')}. ${noDigas}` }
 }

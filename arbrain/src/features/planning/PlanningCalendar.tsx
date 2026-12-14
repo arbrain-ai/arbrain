@@ -317,6 +317,10 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // El Día entero sin scroll (16 nov 2026): todo el Día de escritorio, en el panel junto al chat o en la sección. Un teléfono de
   // verdad (angosto Y táctil) sigue con la página que se desplaza; una ventana angosta de la computadora no es teléfono.
   const diaEntero = mode === 'day' && !dosColumnas && !(telefono && tactil)
+  // La Semana entera sin scroll (30 nov 2026, el dueño: «no se adapta bien al alto de la pantalla… no quiero que haya scroll»): en horas,
+  // a cualquier ancho y zoom (antes solo desde 1400 px), en la sección y en la columna junto al chat. La hora se escala al alto que
+  // queda. El teléfono de verdad (angosto Y táctil) sigue con la página que se desplaza, como el Día.
+  const semanaEntera = mode === 'week' && ajustes.vistaSemana === 'horas' && !(telefono && tactil)
   useEffect(() => {
     if (rejillaOculta) return
     const t = setTimeout(() => calendar.current?.getApi().updateSize(), 30)
@@ -499,7 +503,7 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // El domingo: abierto por defecto los domingos (una vez por domingo, en la sección); a un toque desde el pie de cada escala.
   const [domingo, setDomingo] = useState<string | null>(null)
   useEffect(() => {
-    if (donde !== 'seccion' || new Date().getDay() !== 0) return
+    if (donde !== 'seccion' || !ajustesRef.current.mostrarReportes || new Date().getDay() !== 0) return
     const k = `arbrain:planning:domingo-abierto:${dayKey(new Date())}`
     try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1') } catch { return }
     setDomingo(lunesDe(dayKey(new Date())))
@@ -886,9 +890,10 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // Edición cliente (21 oct 2026): sin «Reporte diario/mensual» ni «Plan del mes» (son crons y documentos de la instalación original).
   // Calendario de otra persona (29 oct 2026): solo sus calendarios; los reportes, el plan y el Todoist son del dueño.
   const ajeno = Boolean(snapshot?.perfil)
-  const accesos = EDICION_CLIENTE || ajeno ? [] : accesosDe(mode).filter(a => a.id !== 'plan' || onAbrirDocumento)
+  // Detrás de «Mostrar reportes» en el engrane (30 nov 2026), apagado por defecto: sin él, ninguna escala lleva pie.
+  const accesos = EDICION_CLIENTE || ajeno || !ajustes.mostrarReportes ? [] : accesosDe(mode).filter(a => a.id !== 'plan' || onAbrirDocumento)
   // El Día de lunes a sábado va sin pie; el domingo, solo la revisión (16 nov 2026).
-  const conRevision = esViva(mode) && !ajeno && revisionEnPie(mode, anchor)
+  const conRevision = ajustes.mostrarReportes && esViva(mode) && !ajeno && revisionEnPie(mode, anchor)
   const navegar = (url: string) => onNavegar ? onNavegar(url) : window.location.assign(url)
   const alcance = alcanceDeModo(mode)
   const zonaPlan = timeZone
@@ -958,7 +963,7 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // Lo que el engrane muestra como «días a la vista»: lo elegido o, si no, lo que se ve (sin fines de semana, 5 columnas son 7 días).
   const diasActual = ventanaSemana.n
 
-  return <PulsoHoy.Provider value={pulsoHoy}><GobiernoCtx.Provider value={gobierno}><div ref={raiz} className={styles.root} style={{ '--plan-pegado': `${altoBarra}px` } as CSSProperties} data-planning-calendar data-donde={donde} data-dos-columnas={dosColumnasVista ? mode : undefined} data-dia-entero={diaEntero ? '' : undefined} data-mes-entero={mesEntero ? '' : undefined} data-mes-piedras={mode === 'month' && !compacto ? '' : undefined} data-unificada={alcance ? '' : undefined} data-ventana={mode === 'week' ? `${ventanaSemana.inicio ?? '-'}:${ventanaSemana.n}` : undefined} tabIndex={donde === 'panel' ? -1 : undefined}>
+  return <PulsoHoy.Provider value={pulsoHoy}><GobiernoCtx.Provider value={gobierno}><div ref={raiz} className={styles.root} style={{ '--plan-pegado': `${altoBarra}px` } as CSSProperties} data-planning-calendar data-donde={donde} data-dos-columnas={dosColumnasVista ? mode : undefined} data-dia-entero={diaEntero ? '' : undefined} data-semana-entera={semanaEntera ? '' : undefined} data-mes-entero={mesEntero ? '' : undefined} data-mes-piedras={mode === 'month' && !compacto ? '' : undefined} data-unificada={alcance ? '' : undefined} data-ventana={mode === 'week' ? `${ventanaSemana.inicio ?? '-'}:${ventanaSemana.n}` : undefined} tabIndex={donde === 'panel' ? -1 : undefined}>
     <h1 className={styles.srOnly}>{tr('Calendario')}</h1>
     {/* UNA fila (5 oct 2026, «los botones deben ser súper sutiles, que ocupen el menor espacio»): Hoy · ‹ › · fecha ▾ · D 4 S M · +.
         La fecha abre lo demás: ir a fecha, Año · Agenda · Rutinas, calendarios, panel de tareas, atajos y actualizar. */}
@@ -1007,7 +1012,7 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
       : mode === 'month' ? <MesClaro fecha={fechaMes} eventos={eventosMes} programa={programa} onDia={dia => transicion(() => aplicarVista(dia, 'day'))} goals={comunes.goals} snapshot={comunes.snapshot} cargando={loading} angosto={compacto} cuadricula={rejilla} enfoque={ajustes.enfoque} plegado={plegado} dosColumnas={dosColumnasVista} guardarObjetivo={goalsLeidos.save}
         onConversar={onConversar} onSemana={lunes => transicion(() => aplicarVista(lunes, 'week'))} />
       : <SemanaClara fecha={anchor} ventana={ventanaSemana} onVentana={onVentana} {...comunes} guardarObjetivo={goalsLeidos.save} tareas={visibleTasks} zona={zonaPlan}
-        vista={ajustes.vistaSemana} enfoque={ajustes.enfoque} plegado={plegado} dosColumnas={dosColumnas} diasVista={ajustes.dias} finDeSemana={ajustes.finDeSemana} tramo={tramoSemana} compacta={ajustes.densidad === 'compacta'} etiquetaZona={ajustes.zona ? zonaCorta() : null} semanaPerfecta={ajustes.semanaPerfecta} corteRutina={ajustes.rutinaFutura ? null : ahoraMinuto}
+        vista={ajustes.vistaSemana} enfoque={ajustes.enfoque} plegado={plegado} dosColumnas={dosColumnas} entera={semanaEntera} diasVista={ajustes.dias} finDeSemana={ajustes.finDeSemana} tramo={tramoSemana} compacta={ajustes.densidad === 'compacta'} etiquetaZona={ajustes.zona ? zonaCorta() : null} semanaPerfecta={ajustes.semanaPerfecta} corteRutina={ajustes.rutinaFutura ? null : ahoraMinuto}
         onMover={snapshot && !pending ? (item, inicio, fin) => void moverEnRejilla(item, inicio, fin) : undefined}
         onEstirar={snapshot && !pending ? (item, fin) => { const ini = item.kind === 'event' ? parseISO(item.start) : item.due ? parseISO(item.due) : null; if (ini) void moverEnRejilla(item, ini, fin) } : undefined}
         onCrear={snapshot && !pending ? crearEnRejilla : undefined}

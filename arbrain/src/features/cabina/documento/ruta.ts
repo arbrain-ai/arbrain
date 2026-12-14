@@ -39,21 +39,62 @@ function normal(abs: string) {
   return unidad + a.slice(unidad.length).split('/').filter(p => p && p !== '.').join('/')
 }
 
-export interface Raices { repo: string; home: string }
+export interface Raices {
+  repo: string; home: string
+  /** Discos externos montados del dueño (`/Volumes/<disco>`) como DESTINO de un enlace, solo lectura (3 dic 2026). Solo la
+   *  instalación original lo prende (documento-disco.ts, `raices()`); la edición cliente no sale de su cerebro. */
+  volumenes?: boolean
+}
 /** Carpetas del dueño donde viven sus grabaciones, entregas y papeles (8 oct 2026: «ábreme esto» no debe exigir mover el archivo). */
 export const CARPETAS_DEL_DUENO = ['Movies', 'Desktop', 'Downloads', 'Documents', 'Pictures', 'Music']
 export const permitidas = (r: Raices) => [r.repo, `${r.home}/Developer`, '/tmp', '/private/tmp', ...CARPETAS_DEL_DUENO.map(c => `${r.home}/${c}`)]
 /** Contenida en `base`: en Windows con barras normales y sin distinguir mayúsculas (lib/ruta-portable.ts). */
 const dentro = dentroDe
 
-/** ¿Una ruta absoluta (ya resuelta) está en las raíces permitidas y lejos de credenciales? null = sí. */
-export function rutaPermitida(abs: string, r: Raices): string | null {
-  if (!permitidas(r).some(b => dentro(abs, b))) return tr('Solo se muestran archivos del repo, de ~/Developer, de /tmp o de las carpetas del dueño (Movies, Desktop, Downloads, Documents, Pictures, Music).')
+/** Carpetas de credenciales en cualquier tramo y nombre de llave en el archivo: lo mismo para todas las raíces. */
+function vetoCredenciales(abs: string): string | null {
   const partes = conBarras(abs).split('/')
   if (partes.some(p => CARPETA_VETADA.test(p))) return tr('Esa carpeta guarda credenciales: no se muestra.')
   if (NOMBRE_VETADO.test(partes[partes.length - 1] ?? '')) return tr('Ese archivo parece una llave o credencial: no se muestra.')
   return null
 }
+
+/** ¿Una ruta absoluta (ya resuelta) está en las raíces permitidas y lejos de credenciales? null = sí. */
+export function rutaPermitida(abs: string, r: Raices): string | null {
+  if (!permitidas(r).some(b => dentro(abs, b))) return tr('Solo se muestran archivos del repo, de ~/Developer, de /tmp o de las carpetas del dueño (Movies, Desktop, Downloads, Documents, Pictures, Music).')
+  return vetoCredenciales(abs)
+}
+
+/**
+ * Discos externos del dueño (3 dic 2026). El 13 nov un proceso movió prácticas al KINGSTON y dejó en ~/Developer enlaces
+ * hacia `/Volumes/KINGSTON/…`; la vista los rechazaba y Levy tuvo que copiar los videos a local. Un enlace cuyo DESTINO
+ * real cae en un volumen montado del dueño se lee (nunca se escribe: `soloLectura`). Fuera: los volúmenes del sistema
+ * (Recovery, Preboot, VM, Update, Data…), Time Machine y copias de seguridad, que espejan el home entero con lo que la
+ * vista no enseña. `Macintosh HD` es un enlace a `/`: su ruta real nunca vive bajo /Volumes. Solo macOS/POSIX.
+ */
+const VOLUMEN_DEL_SISTEMA = /^(\..*|com\.apple\..*|Macintosh HD.*|Recovery|Preboot|VM|Update|Data|xarts|iSCPreboot|Hardware|.*time ?machine.*)$/i
+const COPIA_DE_SEGURIDAD = /^(Backups\.backupdb|.*\.(backup|backupbundle|sparsebundle))$/i
+/** `/Volumes/<disco>` si la ruta vive en un disco externo admisible; null si no. Puro: el montaje lo prueba quien lee. */
+export function volumenExterno(abs: string): string | null {
+  const m = /^\/Volumes\/([^/]+)(?:\/|$)/.exec(abs)
+  if (!m || VOLUMEN_DEL_SISTEMA.test(m[1])) return null
+  return `/Volumes/${m[1]}`
+}
+
+/**
+ * ¿El DESTINO real de una ruta (ya pasada por realpath) se puede leer? Lo mismo que `rutaPermitida` y, con
+ * `r.volumenes`, también un disco externo del dueño: sin credenciales en ningún tramo ni copias de seguridad.
+ * La ruta PEDIDA sigue pasando por `resolverRuta` (raíces de siempre): el disco solo se alcanza por un enlace.
+ */
+export function destinoPermitido(real: string, r: Raices): string | null {
+  const error = rutaPermitida(real, r)
+  if (!error || !r.volumenes || !volumenExterno(real)) return error
+  if (conBarras(real).split('/').some(p => COPIA_DE_SEGURIDAD.test(p))) return tr('Es una copia de seguridad: no se muestra.')
+  return vetoCredenciales(real)
+}
+
+/** Lo que vive en un disco externo se muestra pero no se escribe desde el panel. */
+export const soloLectura = (real: string) => volumenExterno(real) !== null
 
 /** Relativa al repo, `~/…` o absoluta → absoluta permitida, o un error legible. */
 export function resolverRuta(pedida: string, r: Raices): { abs: string } | { error: string } {

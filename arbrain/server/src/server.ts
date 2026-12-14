@@ -57,6 +57,8 @@ import { PROJECT_ROOT, STORE_DIR, CLAUDECLAW_ROLE, CHAT_IDLE_LIMIT_MS, CHAT_ABSO
 import { runAgent, runAgentStream, computeRewindCheckpoint, getModelState, getContextInfo, answerUserQuestion, configDirForAccount, EffortLevel, type SessionOverrides, type Query } from './agent.js'
 // Tercer espacio del chat (4 sep 2026): Levy sobre OpenAI vía Codex CLI con el
 // login de ChatGPT de la instalación. Ver codex-agent.ts.
+import { esCuentaAntigravity, runAntigravityStream } from './chat-runtime/antigravity-turno.js'
+import { modeloAntigravity, nivelesAntigravity, resolveAntigravitySelection } from './chat-runtime/antigravity-seleccion.js'
 import { runCodexStream, codexModelBelongs, codexModelName, isCodexAccount, isCodexModel, codexCurrentModel, codexRuntime, resolveCodexSelection, answerCodexQuestion, forkCodexThread, CODEX_MODEL_DISPLAY_NAMES } from './codex-agent.js'
 import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import { readSessionMessages } from './chat-runtime/claude-transcript.js'
@@ -81,6 +83,7 @@ import { opsLogger, type OpsEvent } from './ops-logger.js'
 import { computerUseDisponible, computerUseEncendido, estadoParaManos, marcarFuenteLocal, registrarDatosPropios, registrarModoManos, registrarVoz } from './manos/politica.js'
 import { datosPropios, modoPermisos } from './cliente/modo-permisos.js'
 import { avisarSistema } from './cliente/aviso-sistema.js'
+import { avisarTurno, eventoDeCierre, eventosDeEspera, recordarTitulo, reportarVentana, type EstadoVentana } from './chat-runtime/aviso-turno.js'
 import { appObjetivo, permisosAppDelDaemon, turnosManos } from './cliente/permisos-app.js'
 import { matarHuerfanos } from './manos/ciclo.js'
 import { esEdicionCliente } from './edicion.js'
@@ -88,13 +91,17 @@ import { estadoLlaves, faltaLlaveClaude, faltaLlaveTrasConectar, MENSAJE_FALTA_L
 import { hostLocalValido, rutaCanonica, rutaSoloDaniel, MENSAJE_NO_DISPONIBLE } from './cliente/rutas.js'
 import { confirmacionesDelDaemon, iniciarConfirmaciones, pedidoManos, vistaParaPase } from './cliente/confirmaciones.js'
 import { avisarTelefono, retomarEnConversacion } from './cliente/cola.js'
-import { anotarCaducada, asegurarSecretoDecidir, avisarTarjetaAlTelefono, rutasBandeja, secretoDecidirValido } from './autonomia/bandeja.js'
+import { anotarCaducada, asegurarSecretoDecidir, avisarTarjetaAlTelefono, debeSonarTarjeta, rutasBandeja, secretoDecidirValido } from './autonomia/bandeja.js'
 import { alDecidirLoop, registrarCorredorLoops } from './cliente/loops.js'
+import { alDecidirActivar } from './cliente/rutinas-precargadas.js'
 import type { Confirmacion, ConversacionConfirmacion } from './cliente/confirmaciones.js'
 
-/** Una tarjeta de un loop de negocio vuelve al loop (cliente/loops.ts); las demás, a su conversación como siempre. */
+/**
+ * Una tarjeta de un loop de negocio vuelve al loop (cliente/loops.ts); la de activar una rutina «De Arbrain» la activa
+ * (cliente/rutinas-precargadas.ts); las demás, a su conversación como siempre.
+ */
 const conLoops = (retomar: (c: Confirmacion, scope: ConversacionConfirmacion | null) => void) =>
-  (c: Confirmacion, scope: ConversacionConfirmacion | null): void => { if (!alDecidirLoop(c)) retomar(c, scope) }
+  (c: Confirmacion, scope: ConversacionConfirmacion | null): void => { if (!alDecidirLoop(c) && !alDecidirActivar(c)) retomar(c, scope) }
 import { marcarFuentePolitica } from './autonomia/politica.js'
 import { marcarContaminada } from './guardia-agentes.js'
 import { listarReglas, resolverTarjeta, revocarRegla } from './cliente/tarjeta.js'
@@ -115,6 +122,7 @@ import { motivoFsRechazo } from './fs-acceso.js'
 import { extractFileMarkers, uploadToStorage, type StagedAttachment } from './file-attach.js'
 import { esCuentaApi, esCuentaChat, motorApiEncendido, registroPublico } from './modelos/registro.js'
 import { catalogoPublico, consultarOpenRouter, guardarHabilitado, leerHabilitados } from './modelos/catalogo.js'
+import { fuentesDelSelector, leerProveedores } from './proveedores/registro.js'
 import { guardarPreferencia, leerPreferencia, preferenciaVacia } from './modelos/preferencia.js'
 import { dirClaudeAlterna } from './cuentas-alternas.js'
 import { idiomaActual, tr } from './i18n/tr.js'
@@ -166,6 +174,9 @@ function getDurableChat(): ChatSupervisor {
       const data = payload as Record<string, unknown>
       const origin = data.turnId && data.ownerId && data.account && data.chatSessionId ? journal.get({ turnId:String(data.turnId),owner:String(data.ownerId),account:String(data.account),conversationId:String(data.chatSessionId) })?.input as ChatJobInput | undefined : undefined
       if (origin?.deliveryTarget === 'consejo') return true // Includes worker rejections; Consejo owns this result, no push/callback.
+      // Aviso del sistema al cerrar el turno (24 nov 2026, chat-runtime/aviso-turno.ts): solo con la ventana sin foco.
+      try { const d = avisarTurno(eventoDeCierre(data, origin)); if (d?.avisar) logger.info({ turnId: data.turnId, cuerpo: d.cuerpo.slice(0, 40) }, 'turno: aviso del sistema') }
+      catch (error) { logger.warn({ err: error }, 'turno: aviso del sistema fallido') }
       const staged = Array.isArray(data.stagedAttachments) ? data.stagedAttachments as StagedAttachment[] : []
       const uploaded = []
       for (const file of staged) {
@@ -210,6 +221,9 @@ function getDurableChat(): ChatSupervisor {
   const pulso = setInterval(() => {
     try { if (dispararVencidos(despertadores!, journal, logger) > 0) void supervisor.pump() }
     catch (error) { logger.error({ err: error }, 'despertadores: pulso') }
+    // Levy te pregunta a mitad de turno (AskUserQuestion): aviso del sistema si la ventana no tiene foco (aviso-turno.ts).
+    try { for (const t of journal.waitingTurns()) for (const e of eventosDeEspera(t)) { const d = avisarTurno(e); if (d?.avisar) logger.info({ turnId: t.turnId }, 'turno: aviso del sistema (pregunta)') } }
+    catch (error) { logger.warn({ err: error }, 'turno: aviso de pregunta fallido') }
   }, Number(process.env.ARBRAIN_DESPERTADOR_TICK_MS ?? 2_000))
   pulso.unref()
   // Cola por memoria (5 nov 2026, cliente/cola-memoria.ts): lo que espera aire sale solo y en orden. Un subagente
@@ -251,6 +265,7 @@ function getDurableChat(): ChatSupervisor {
         previo: (owner, account, conversationId) => journal.latest(owner, account, conversationId)?.input as ChatJobInput | undefined,
         seleccion: async (account, overrides) => isCodexAccount(account)
           ? { codexSelection: await resolveCodexSelection(account, overrides as unknown as SessionOverrides) }
+          : esCuentaAntigravity(account) ? { claudeSelection: await resolveAntigravitySelection(overrides as unknown as SessionOverrides) }
           : { claudeSelection: await resolveClaudeSelection(PROJECT_ROOT, account, overrides as unknown as SessionOverrides) },
         aceptar: (id, input) => { journal.accept(id, input); void supervisor.pump() },
       }, logger)
@@ -425,6 +440,7 @@ async function buildGoalCommand(message: string, ownerId: unknown, chatSessionId
 
 /** Niveles de esfuerzo que anuncia el modelo de la conversación (Codex: runtime; Claude: catálogo de la cuenta). */
 async function effortLevelsFor(account: string, ov: { model?: string | null }): Promise<string[]> {
+  if (esCuentaAntigravity(account)) return nivelesAntigravity(ov.model)
   if (isCodexAccount(account)) return (await codexRuntime().validateSelection(account, { model: codexCurrentModel(account, ov.model ?? null) })).supportedEfforts
   const catalog = await claudeCatalog.read(account)
   const model = findClaudeModel(catalog.models, ov.model ?? catalog.configuredModel)
@@ -1033,7 +1049,11 @@ async function rutasCliente(req: IncomingMessage, res: ServerResponse, ruta: str
     if (req.method === 'POST') {
       if (typeof cuerpo.encendido !== 'boolean') { sendJSON(res, 400, { error: tr('encendido (boolean) requerido.') }); return true }
       if (cuerpo.encendido && !secretoApp()) { sendJSON(res, 403, { error: tr('Solo la persona, desde la app, puede encender computer use.') }); return true }
-      sendJSON(res, 200, { encendido: fijarInterruptor(cuerpo.encendido, 'app').encendido })
+      const encendido = fijarInterruptor(cuerpo.encendido, 'app').encendido
+      sendJSON(res, 200, { encendido })
+      // macOS (14 dic 2026): al encender, ArbrainManos pide los permisos que le falten (o que una versión anterior dejó
+      // caducados); el aviso de macOS sale ahora y no a mitad de un encargo.
+      if (encendido) void import('./manos/adaptadores/casa.js').then(m => m.revisarPermisosAlEncender()).then(e => { if (e !== 'ok') logger.info({ permisos: e }, 'manos: permisos de macOS revisados al encender') }).catch(() => {})
       return true
     }
   }
@@ -1284,6 +1304,22 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (rutaSoloDaniel(req.method, reqPath, parsed)) { sendJSON(res, 404, { error: tr(MENSAJE_NO_DISPONIBLE) }); return }
     if (await rutasCliente(req, res, reqPath, parsed)) return
   }
+  // Llave segura (24 nov 2026, cabina/llave-segura.ts; las dos ediciones): la tarjeta de `pedir_llave` manda el valor y el
+  // daemon lo escribe en el .env del proyecto (0600). Solo la app con su secreto; el valor no se registra en ningún lado.
+  if (reqPath.startsWith('/llave-segura/')) {
+    const { atenderLlaveSegura, LlavesPedidas } = await import('./cabina/llave-segura.js')
+    const esApp = !conPase && (esEdicionCliente() ? secretoConfirmarValido(req.headers['x-arbrain-confirmar']) : secretoDecidirValido(req.headers['x-arbrain-decidir']))
+    const r = atenderLlaveSegura(req.method ?? 'GET', reqPath, parsed, {
+      store: () => new LlavesPedidas(getDb()), proyecto: PROJECT_ROOT, esApp,
+      avisar: (scope, texto) => { try { despertadores?.avisar(scope, texto, 'confirmacion') } catch (e) { logger.warn({ err: e instanceof Error ? e.message : String(e) }, 'llave segura: aviso sin entregar') } },
+    })
+    if (r) { sendJSON(res, r.status, r.cuerpo); return }
+  }
+  // Salud del servidor por causa raíz y «volver a entrar a Claude» (salud/rutas.ts, 23 nov 2026; las dos ediciones).
+  if (reqPath.startsWith('/salud/')) {
+    const { rutasSalud } = await import('./salud/rutas.js')
+    if (await rutasSalud(req, res, reqPath, { storeDir: STORE_DIR, conPase, enviar: sendJSON })) return
+  }
   // Autonomía v2: la bandeja de decisiones única (las dos ediciones) y las confirmaciones de manos en la original.
   if (await rutasBandeja(req.method ?? 'GET', reqPath, parsed, {
     store: confirmacionesDelDaemon, conPase, db: getDb,
@@ -1348,6 +1384,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       if (parsed.que === 'negocio') { const { libroDelNegocio } = await import('./cabina/negocio.js'); sendJSON(res, 200, await libroDelNegocio({ conTexto: parsed.conTexto === true })); return }
       if (parsed.que === 'salida' && typeof parsed.tarea === 'string') { const { salidaDe } = await import('./cabina/internos.js'); const { tachar } = await import('./cabina/cuerpo.js'); try { sendJSON(res, 200, await salidaDe(parsed.tarea, typeof parsed.lineas === 'number' ? Math.min(Math.max(parsed.lineas, 5), 200) : 80, tachar)) } catch (e) { sendJSON(res, 404, { error: e instanceof Error ? e.message : tr('Sin salida.') }) } return }
       if (parsed.que === 'panel') { const { sincronizar } = await import('./cabina/panel-bus.js'); try { sendJSON(res, 200, sincronizar(parsed as unknown as import('./cabina/panel-bus.js').Sincronizacion)) } catch (e) { sendJSON(res, 400, { error: e instanceof Error ? e.message : tr('Sincronización inválida.') }) } return }
+      // Estado de la ventana de la app (24 nov 2026): el aviso del sistema de fin de turno solo sale sin foco (aviso-turno.ts).
+      if (parsed.que === 'ventana') { if (typeof parsed.cliente !== 'string' || !['activa', 'sin-foco', 'oculta'].includes(String(parsed.estado))) { sendJSON(res, 400, { error: tr('Estado de ventana inválido.') }); return } reportarVentana(parsed.cliente, parsed.estado as EstadoVentana); sendJSON(res, 200, { ok: true }); return }
       // Ajustes › Mejoras: un interruptor por mejora opcional (cliente/mejoras.ts).
       if (parsed.que === 'mejoras') { const { accionMejoras } = await import('./cliente/mejoras.js'); const r = accionMejoras(parsed); sendJSON(res, 'error' in r ? r.status : 200, 'error' in r ? { error: r.error } : r); return }
       if (parsed.que === 'panel-ajustes') { const { accionPanelAjustes } = await import('./cabina/panel-ajustes.js'); const r = accionPanelAjustes(parsed); sendJSON(res, 'error' in r ? r.status : 200, 'error' in r ? { error: r.error } : r); return }
@@ -1443,6 +1481,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return
   }
 
+  // GET /proveedores — selector de modelos al estilo T3 Code (11 dic 2026): cada proveedor (arnés + cuenta) con su
+  // estado real (plan y correo leídos del CLI/App Server) y sus modelos vivos. Una fuente caída no tumba a las demás.
+  if (req.method === 'GET' && reqPath === '/proveedores') {
+    const fuentes = fuentesDelSelector({
+      claude: claudeCatalog,
+      codex: codexRuntime(),
+      porUso: { openrouter: () => consultarOpenRouter(), habilitados: () => leerHabilitados(getDb()) },
+    })
+    sendJSON(res, 200, await leerProveedores(fuentes))
+    return
+  }
+
   // GET/POST /modelos/catalogo — catálogo del selector del chat (Configuración → Modelos, 2 oct 2026): qué modelos
   // existen, si están verificados (Claude: catálogo vivo del SDK; el resto: OpenRouter), su precio por millón y
   // cuáles están encendidos. POST { id, habilitado } guarda un interruptor; no se enciende lo no disponible.
@@ -1484,7 +1534,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       if (!esCuentaChat(motor)) throw new Error(tr('Ese motor no existe.'))
       if (esCuentaApi(motor) && !motorApiEncendido()) throw new Error(tr('El motor por API está apagado (ARBRAIN_MOTOR_API).'))
       let niveles: string[]
-      if (isCodexAccount(motor)) {
+      if (esCuentaAntigravity(motor)) {
+        niveles = (await modeloAntigravity(modelo)).esfuerzos
+      } else if (isCodexAccount(motor)) {
         const modelos = await codexRuntime().models(motor)
         const elegido = modelos.find(m => m.value === (modelo ?? codexCurrentModel(motor, null)))
         if (!elegido) throw new Error('Ese modelo no está disponible en este motor.')
@@ -1511,7 +1563,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (esCuentaClaude(account) && await faltaLlaveTrasConectar()) { sendJSON(res, 409, { error: tr(MENSAJE_FALTA_LLAVE), code: CODIGO_FALTA_LLAVE }); return }
     try {
       const intent = await captureChatIntent({ owner, account, conversationId }, readQueryControls,
-        overrides => isCodexAccount(account) ? resolveCodexSelection(account, overrides as SessionOverrides) : resolveClaudeSelection(PROJECT_ROOT, account, overrides as SessionOverrides))
+        overrides => isCodexAccount(account) ? resolveCodexSelection(account, overrides as SessionOverrides) : esCuentaAntigravity(account) ? resolveAntigravitySelection(overrides as SessionOverrides) : resolveClaudeSelection(PROJECT_ROOT, account, overrides as SessionOverrides))
       sendJSON(res, 200, { intent })
     } catch (error) { sendJSON(res, 409, { error: error instanceof Error ? error.message : tr('No se pudo confirmar la selección.') }) }
     return
@@ -1527,6 +1579,16 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // el override se ignoraba por no pasar isCodexModel(). El front manda
     // ?account= con el espacio de la conversación abierta.
     const modelsAccount = reqUrl.searchParams.get('account')
+    if (esCuentaAntigravity(modelsAccount)) {
+      try {
+        const { antigravity } = await import('./proveedores/antigravity.js')
+        const vivos = await antigravity.modelos()
+        const ov = readQueryControls().model
+        const models = vivos.map(m => ({ value: m.id, displayName: m.nombre, description: m.descripcion ?? '', supportedEfforts: m.esfuerzos, contextWindow: m.ventana ?? null, contextSource: 'unavailable' }))
+        sendJSON(res, 200, { models, current: ov ? (await modeloAntigravity(ov)).id : vivos[0]?.id ?? null, source: 'runtime' })
+      } catch (error) { sendJSON(res, 503, { error: error instanceof Error ? error.message : 'No se pudo consultar Antigravity.' }) }
+      return
+    }
     if (isCodexAccount(modelsAccount)) {
       const ov = readQueryControls().model
       const configured = codexCurrentModel(modelsAccount, null)
@@ -1563,6 +1625,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     const override = readQueryControls().model
     // Espacios Codex: la verdad la manda el CLI de OpenAI, no el SDK de Claude.
     const modelAccount = reqUrl.searchParams.get('account')
+    if (esCuentaAntigravity(modelAccount)) {
+      try {
+        const activo = await modeloAntigravity(override), base = await modeloAntigravity(null)
+        sendJSON(res, 200, { model: activo.id, override: override ? activo.id : null, displayName: activo.nombre, default: base.id, defaultDisplayName: base.nombre, source: 'runtime' })
+      } catch (error) { sendJSON(res, 503, { error: error instanceof Error ? error.message : 'No se pudo consultar Antigravity.' }) }
+      return
+    }
     if (isCodexAccount(modelAccount)) {
       const active = codexCurrentModel(modelAccount, override)
       const configured = codexCurrentModel(modelAccount, null)
@@ -1607,17 +1676,29 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     const account = typeof parsed.account === 'string' && parsed.account ? parsed.account : 'default'
     const raw = typeof parsed.effort === 'string' ? parsed.effort.trim().toLowerCase() : ''
     const ultracode = typeof parsed.ultracode === 'boolean' ? parsed.ultracode : null
-    if (!session || (!raw && ultracode === null)) { sendJSON(res, 400, { error: tr('Falta la conversación o el esfuerzo a aplicar.') }); return }
+    // Velocidad del selector (11 dic 2026): el mismo interruptor que `/fast on|off`, validado contra el modelo.
+    const fast = typeof parsed.fast === 'boolean' ? parsed.fast : null
+    if (!session || (!raw && ultracode === null && fast === null)) { sendJSON(res, 400, { error: tr('Falta la conversación o el esfuerzo a aplicar.') }); return }
     try {
       const controls = typeof parsed.ownerId === 'string' && parsed.ownerId.trim()
         ? nativeAwareControlAccess(getDb(), { owner: parsed.ownerId, account, conversationId: session }, { key: session, verifiedConversation: parsed.verifiedConversation === true }, parsed.verifiedNativeOwner === true,
           { default: proyectosClaudeDefault(), ...proyectosAlternos() })
         : { read: () => getChatOverrides(session), patch: (patch: Parameters<typeof setChatOverrides>[1]) => setChatOverrides(session, patch) }
-      const updated = ultracode !== null
+      const updated = fast !== null
+        ? await changeChatControls(controls.read, async current => {
+          if (fast) {
+            const proposed = { ...current, fast: true } as SessionOverrides
+            if (isCodexAccount(account)) await resolveCodexSelection(account, proposed)
+            else if (esCuentaAntigravity(account)) await resolveAntigravitySelection(proposed)
+            else await resolveClaudeSelection(PROJECT_ROOT, account, proposed)
+          }
+          return { fast }
+        }, controls.patch)
+        : ultracode !== null
         ? await changeChatControls(controls.read, current => ultracodeControlPatch(current, ultracode, proposed => resolveClaudeSelection(PROJECT_ROOT, account, proposed as SessionOverrides)), controls.patch)
         : await changeChatControls(controls.read, async current => effortControlPatch(current, raw, ['default', 'auto', 'reset'].includes(raw) ? [] : await effortLevelsFor(account, current)), controls.patch)
       const levels = await effortLevelsFor(account, updated).catch(() => null)
-      sendJSON(res, 200, { current: effectiveEffort(updated.effort, levels), ultracode: updated.ultracode })
+      sendJSON(res, 200, { current: effectiveEffort(updated.effort, levels), ultracode: updated.ultracode, fast: updated.fast })
     } catch (error) {
       logger.error({ err: error }, 'POST /efforts error')
       sendJSON(res, 409, { error: error instanceof Error ? error.message : tr('No se pudo cambiar el esfuerzo.') })
@@ -1647,6 +1728,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (req.method === 'GET' && reqPath === '/efforts') {
     const ov = readQueryControls()
     const account = reqUrl.searchParams.get('account')
+    if (esCuentaAntigravity(account)) {
+      try {
+        const m = await modeloAntigravity(ov.model)
+        sendJSON(res, 200, { efforts: m.esfuerzos.map(value => ({ value, displayName: value })), current: m.esfuerzos.includes(ov.effort ?? '') ? ov.effort : m.esfuerzoDefault, defaultEffort: m.esfuerzoDefault, defaultAvailable: true, defaultSource: 'app', model: m.id, fast: false, ultracode: false, supportsUltracode: false, source: 'runtime' })
+      } catch (error) { sendJSON(res, 503, { error: error instanceof Error ? error.message : 'No se pudo consultar Antigravity.' }) }
+      return
+    }
     if (isCodexAccount(account)) {
       const modelId = codexCurrentModel(account, ov.model)
       const model = (await codexRuntime().models(account!)).find(m => m.value === modelId)
@@ -2085,6 +2173,24 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const modelSpace = typeof parsed['account'] === 'string' ? (parsed['account'] as string) : undefined
       const spaceIsCodex = isCodexAccount(modelSpace)
       const isReset = /^(default|reset)$/i.test(modelName)
+      // Antigravity (11 dic 2026): el modelo se valida contra los que anuncia la cuenta de Google (`agy models`).
+      if (esCuentaAntigravity(modelSpace)) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': ALLOWED_ORIGIN, 'Access-Control-Allow-Headers': 'Content-Type, Authorization' })
+        try {
+          const elegido = await modeloAntigravity(isReset ? null : modelName)
+          await changeChatControls(controls.read, async current => {
+            await resolveAntigravitySelection({ ...current, model: isReset ? null : elegido.id } as SessionOverrides)
+            return { model: isReset ? null : elegido.id }
+          }, controls.patch)
+          const text = tr('Modelo cambiado a **{modelo}** para esta conversación. La selección fue validada con el runtime de esta cuenta.', { modelo: elegido.nombre })
+          res.write(`data: ${JSON.stringify({ type: 'model_changed', model: isReset ? null : elegido.id, resolved: elegido.id, display: elegido.nombre })}\n\n`)
+          res.write(`data: ${JSON.stringify({ type: 'text_delta', text })}\n\n`)
+          res.write(`data: ${JSON.stringify({ type: 'result', text })}\n\n`)
+        } catch (err) {
+          res.write(`data: ${JSON.stringify({ type: 'error', message: err instanceof Error ? err.message : String(err) })}\n\n`)
+        } finally { res.write('data: [DONE]\n\n'); res.end() }
+        return
+      }
       if (!isReset && (spaceIsCodex ? !codexModelBelongs(modelSpace, modelName) : isCodexModel(modelName))) {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream',
@@ -2297,6 +2403,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
 
     if (typeof parsed.ownerId === 'string' && parsed.ownerId.trim() && chatSessionId) {
+      // El título viaja aparte del sobre del turno (no cambia su huella): solo lo usa el aviso del sistema.
+      recordarTitulo(chatSessionId, parsed.conversationTitle)
       const account = parsed.account ?? 'default'
       if (!esCuentaChat(String(account))) { sendJSON(res, 400, { error: 'Unknown chat account' }); return }
       const turnId = typeof parsed.turnId === 'string' && parsed.turnId.trim() ? parsed.turnId.trim() : randomUUID()
@@ -2332,8 +2440,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         const accepted = await acceptResolvedChat(input,
           () => durable.journal.get(identity)?.input as ChatJobInput | undefined,
           async () => intent
-            ? resolveChatIntent(intent, input.effort, overrides => isCodexAccount(String(account)) ? resolveCodexSelection(String(account), overrides as SessionOverrides) : resolveClaudeSelection(PROJECT_ROOT, String(account), overrides as SessionOverrides))
-            : isCodexAccount(String(account)) ? resolveCodexSelection(String(account), input.overrides, input.effort) : resolveClaudeSelection(PROJECT_ROOT, String(account), input.overrides, input.effort),
+            ? resolveChatIntent(intent, input.effort, overrides => isCodexAccount(String(account)) ? resolveCodexSelection(String(account), overrides as SessionOverrides) : esCuentaAntigravity(String(account)) ? resolveAntigravitySelection(overrides as SessionOverrides) : resolveClaudeSelection(PROJECT_ROOT, String(account), overrides as SessionOverrides))
+            : isCodexAccount(String(account)) ? resolveCodexSelection(String(account), input.overrides, input.effort) : esCuentaAntigravity(String(account)) ? resolveAntigravitySelection(input.overrides, input.effort) : resolveClaudeSelection(PROJECT_ROOT, String(account), input.overrides, input.effort),
           frozen => {
             // «Inyectar si hay turno vivo» (7 oct 2026): el cliente lo pide cuando Daniel escribe con Levy trabajando.
             const r = parsed.inyectar === true ? chatInjections?.tryInject(identity, frozen) : null
@@ -2371,8 +2479,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // 'yt' (6 sep 2026) → mismo Codex CLI, cuenta ChatGPT alterna (su CODEX_HOME propio).
     const rawAccount = typeof parsed['account'] === 'string' ? (parsed['account'] as string) : undefined
     // Edición cliente: 'bro' y 'yt' no existen (cuentas-alternas.ts); el turno corre en la cuenta del alumno.
-    const account = rawAccount === 'bro' && dirClaudeAlterna() ? 'bro' : isCodexAccount(rawAccount) ? rawAccount : undefined
+    // 'antigravity' (11 dic 2026) → CLI de Google por ACP con la cuenta de Google de Antigravity (chat-runtime/antigravity-turno.ts).
+    const account = rawAccount === 'bro' && dirClaudeAlterna() ? 'bro' : isCodexAccount(rawAccount) || esCuentaAntigravity(rawAccount) ? rawAccount : undefined
     const isCodex = isCodexAccount(account)
+    const isAntigravity = esCuentaAntigravity(account)
     const source = parsed['source'] === 'mobile' ? 'mobile' : 'desktop'
     // turnId: identidad del turno para el protocolo ACK (cliente nuevo). null =
     // cliente legacy (PWA con shell viejo cacheado) → flujo webhook legacy.
@@ -2522,7 +2632,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       let rewindUuid: string | undefined
       // Codex no tiene rewind por UUID (sus threads no son transcripts del SDK de
       // Claude): una edición continúa el hilo normal, la UI ya rebobinó Supabase.
-      if (editOriginalText && sessionId && !isCodex) {
+      if (editOriginalText && sessionId && !isCodex && !isAntigravity) {
         const cp = await computeRewindCheckpoint(sessionId, editOriginalText, editOccurrenceFromEnd, account)
         if (cp.found) {
           if (cp.checkpointUuid) rewindUuid = cp.checkpointUuid
@@ -2586,7 +2696,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
       // Motor del turno: Claude (Agent SDK, cuentas default/bro) o Codex (CLI de
       // OpenAI, cuenta codex). Mismo contrato de eventos SSE hacia el chat.
-      const turnStream = isCodex
+      const turnStream = isAntigravity
+        ? runAntigravityStream(fullMessage, { cwd: PROJECT_ROOT, sesion: resumeSessionId, modelo: sessionOverrides.model ?? null, esfuerzo: effort ?? sessionOverrides.effort ?? null, signal: ac.signal })
+        : isCodex
         ? runCodexStream(fullMessage, resumeSessionId, ac.signal, effort, 'web', imagePaths, sessionOverrides, account)
         : runAgentStream(fullMessage, resumeSessionId, ac.signal, effort, (q) => {
           stream.query = q
@@ -2594,7 +2706,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const { observarEvento } = await import('./cabina/internos.js')
       for await (const event of turnStream) {
         // Native interruption has a terminal event with partial output. Drain it.
-        if (ac.signal.aborted && !isCodex) break
+        if (ac.signal.aborted && !isCodex && !isAntigravity) break
         lastEventAt = Date.now() // el turno está vivo — el watchdog no lo toca
         if (event.type.startsWith('task_') || event.type === 'tool_result') observarEvento({ conversationId: sessionKey, turnId: turnId ?? '' }, event as unknown as Record<string, unknown>)
 
@@ -3180,7 +3292,11 @@ export function startMCServer(): void {
     marcarFuenteLocal()
     // Ciclo de las manos (1 nov 2026): una copia de las manos de esta app que quedó viva de la vida anterior del daemon
     // (puede seguir escuchando el teclado o capturando) se termina antes de que nazca la primera sesión.
+    // Y si computer use ya venía encendido (Autónomo), se revisan los permisos de macOS: tras actualizar Arbrain, el de
+    // la versión anterior ya no vale (revisarPermisosAlEncender, 14 dic 2026).
     if (computerUseDisponible()) void matarHuerfanos().then(p => { if (p.length) logger.info({ pids: p }, 'manos: huérfanos terminados al arrancar') }).catch(() => {})
+      .then(() => computerUseEncendido() ? import('./manos/adaptadores/casa.js').then(m => m.revisarPermisosAlEncender()) : 'ok')
+      .then(e => { if (e !== 'ok') logger.info({ permisos: e }, 'manos: permisos de macOS revisados al arrancar') }).catch(() => {})
     // 0.2.15: y del modo de permisos que rige a las manos (Autónomo = solo la red mínima; la cita sale del chat).
     registrarModoManos(() => modoPermisos())
     // A13: y del teléfono y el correo que la persona guardó como suyos (mandarse algo a sí misma no frena).
@@ -3250,7 +3366,11 @@ export function startMCServer(): void {
     iniciarConfirmaciones(getDb(), (tipo, c) => {
       opsLogger.log(tipo === 'resuelta' ? 'confirmacion_resuelta' : 'confirmacion_pendiente', 'system', { id: c.id, tipo: c.tipo, categoria: c.categoria, estado: c.estado, respuesta: c.respuesta })
       // Una tarjeta nueva (pendiente o nacida en la cola) suena una vez en el teléfono.
-      if (tipo === 'pendiente') void avisarTarjetaAlTelefono(c).then(r => logger.info({ confirmacion: c.id, resultado: r }, 'bandeja: aviso al teléfono'))
+      // 14 dic 2026 (auditoría del regulador): solo lo irreversible que vence hoy suena; lo demás va al resumen de decisiones.
+      if (tipo === 'pendiente') {
+        if (debeSonarTarjeta(c)) void avisarTarjetaAlTelefono(c).then(r => logger.info({ confirmacion: c.id, resultado: r }, 'bandeja: aviso al teléfono'))
+        else logger.info({ confirmacion: c.id }, 'bandeja: tarjeta al resumen de decisiones, sin push')
+      }
     }).alCaducar((c, motivo) => { anotarCaducada(c, motivo); logger.info({ confirmacion: c.id, motivo }, 'bandeja: caducó sin toque') }).alRetomar(retomarEnConversacion({
       avisar: (scope, texto) => {
         if (!despertadores) throw new Error('despertadores sin iniciar')

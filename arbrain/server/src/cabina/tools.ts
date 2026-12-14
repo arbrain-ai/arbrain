@@ -23,11 +23,13 @@ import { esEdicionCliente } from '../edicion.js'
 import { CABINA_SUBAGENTES } from '../cliente/politica-agentes.js'
 import { subagentesClienteEncendidos } from '../cliente/subagentes-sdk.js'
 import { buscar as buscarEnArchivero, describir, guardar as guardarEnArchivero, leer as leerArchivero, limpiarVista, pedirAbrir, sacar as sacarDelArchivero } from './archivero.js'
-import { anotarBitacora, clientesVivos, describirPanel, emitir, esperarAcuses, esperarAjustes, informe } from './panel-bus.js'
+import { anotarBitacora, clientesVivos, describirPanel, emitir, emitirMapa, esperarAcuses, esperarAjustes, informe, informeMapa } from './panel-bus.js'
+import { ACCIONES_JUEGO, ACCIONES_MAPA, MAPA_DESCRIPTION, esAccionJuego, parseJuego, parseMapa, resumenOrden, type OrdenBus } from './mapa.js'
+import { listarPartidasDisco, resolverPartida, textoPartidas } from './mapa-partidas.js'
 import { vetoDirecto, vetoEntrada } from './modo-directo.js'
 import { aplicar as aplicarAjustes, describir as describirAjustesTodas, DONDES, idDeSeccion, leer as leerAjustes, NOMBRES as NOMBRES_SECCION, NOMBRES_DONDE, SECCIONES } from './panel-ajustes.js'
 
-export const VISTAS = ['calendario', 'objetivos', 'centro', 'lienzo', 'reporte', 'negocio', 'estrategia', 'bi', 'trabajos', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'documento', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia'] as const
+export const VISTAS = ['calendario', 'objetivos', 'centro', 'lienzo', 'reporte', 'negocio', 'estrategia', 'bi', 'trabajos', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'documento', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia', 'mundo', 'marcador'] as const
 export const QUIENES = PERSONAS
 export const SECCIONES_NEGOCIO = ['avatar', 'oferta', 'embudo', 'sistema', 'canal-levy'] as const
 export const DESTINOS = ['calendario', 'objetivos', 'hoy', 'centro', 'contenido', 'lienzo', 'rutinas', 'finanzas', 'sfcal', 'sfmap'] as const
@@ -41,11 +43,12 @@ export type Alcance = typeof ALCANCES[number]
  * Edición cliente (carril U, 11 oct 2026): lo único que existe en la app del alumno. Misma lista que la web
  * (arbrain/src/lib/edicion.ts › VISTAS_CLIENTE y SECCIONES_PANEL_CLIENTE); el resto son vistas del negocio de la
  * instalación original y no se ofrecen ni se aceptan. Tu negocio y Business Intelligence (8 nov 2026) sí viajan, como
- * motor vacío que lee el cerebro y las fuentes del dueño.
+ * motor vacío que lee el cerebro y las fuentes del dueño. Finanzas (26 nov 2026) viaja como la del alumno: sus meses cerrados y
+ * sus estados de cuenta, nunca la de la instalación original.
  */
-export const VISTAS_CLIENTE = ['calendario', 'lienzo', 'memoria', 'documento', 'explorador', 'negocio', 'estrategia', 'bi'] as const satisfies readonly Vista[]
+export const VISTAS_CLIENTE = ['calendario', 'lienzo', 'memoria', 'documento', 'explorador', 'negocio', 'estrategia', 'bi', 'finanzas'] as const satisfies readonly Vista[]
 export const DESTINOS_CLIENTE = ['lienzo'] as const satisfies readonly Destino[]
-export const SECCIONES_PANEL_CLIENTE = ['calendario', 'lienzo', 'negocio', 'estrategia', 'bi', 'explorador', 'extensiones', 'taller'] as const satisfies readonly (typeof SECCIONES)[number][]
+export const SECCIONES_PANEL_CLIENTE = ['calendario', 'lienzo', 'negocio', 'estrategia', 'bi', 'finanzas', 'explorador', 'extensiones', 'taller'] as const satisfies readonly (typeof SECCIONES)[number][]
 /** Vistas de `mostrar` según la edición. */
 export const vistasEdicion = (cliente = esEdicionCliente()): readonly Vista[] => cliente ? VISTAS_CLIENTE : VISTAS
 /** Destinos de `abrir` según la edición. */
@@ -57,17 +60,17 @@ export interface AbrirInput { destino: Destino; alcance?: Alcance; fecha?: strin
 // Dieta de contexto (27 oct 2026): estas descripciones viajan en CADA turno. Dicen qué hace la herramienta y cuándo usarla;
 // el detalle (qué pinta cada vista, campos finos, reglas largas) vive en ./ayuda.ts y lo devuelve `ayuda {tema}`.
 // Sin fechas fijas: se vencen solas. Sensor: dieta.test.ts (tope TOPE_CABINA).
-export const MOSTRAR_DESCRIPTION = `Muestra a ${DUENO}, dentro del chat, una vista viva con sus datos reales (la app lee la fuente; tú no ves sus cifras: no las afirmes sin consultarlas). Aparece ARRIBA de tu texto: di «arriba» y deja tu pregunta al final. Úsala si ver el dato ahorra explicación, una o dos por turno; no escribe nada. lienzo pide paginaId (zona encuadra); documento pide ruta (.md .txt .html .pdf .docx .xlsx .csv, imagen, audio, video, carpeta; no código). fijar, soltar, guardar y telefono solo si lo pide; si responden «NO confirmado», no afirmes que quedó. Para enseñar, conversa en el chat en texto plano. Qué pinta cada vista y sus campos: ayuda {tema:"<vista>"}.`
-export const ATENDER_DESCRIPTION = `Marca como leídos avisos de la campana que ${DUENO} ya vio o ya conversaron (ids de «LO QUE LLEGÓ» o la vista reporte). todos:true solo si él lo pide. No borra nada.`
-export const DELEGAR_DESCRIPTION = `Lanza un subagente en el Studio, proceso propio sin pantalla ni permisos que aprobar (bypass; sobrevive a reinicios): claude, codex, opencode, gemini o qwen. El encargo va acotado y con su Definición de Terminado (qué es hecho y cómo se verifica hoy). Al salir te despierta aquí; su pregunta es tuya (retomar) y si sube a ${DUENO}, en 1:3:1. Código del repo: delegar le crea su worktree (aislamiento; default dentro de ${REPO_TXT}). Confirma antes si escribe fuera de /tmp o toca algo de ${DUENO}. Con tope de paralelo o tokens alcanzado, cierra uno o pregunta. Detalle: ayuda {tema:"delegar"}.`
-export const RETOMAR_DESCRIPTION = `Mensaje de seguimiento a un subagente tuyo (agenteId): si terminó, abre otro turno en su sesión; si trabaja, claude lo toma al acabar el paso y los demás al salir. modelo/esfuerzo cambian desde ese turno. Sus preguntas son tuyas; si necesitas a ${DUENO}, 1:3:1. Para cortar, detener.`
-export const DETENER_DESCRIPTION = `Corta el paso en curso de un subagente tuyo sin cerrarlo ni perder su sesión; retomar lo reanuda. Descarta y te devuelve los mensajes en cola. Para terminar del todo usa cerrar.`
-export const INTERACTIVO_DESCRIPTION = `Abre la sesión de un subagente tuyo (si no está trabajando) en una terminal del motor para que ${DUENO} entre a mano desde el Taller. Solo si lo pide. Devuelve la terminal.`
+export const MOSTRAR_DESCRIPTION = `Muestra a ${DUENO}, en el chat, una vista viva con sus datos reales (no ves sus cifras: no las afirmes sin consultarlas). Sale ARRIBA de tu texto: di «arriba» y deja tu pregunta al final. Úsala si ver el dato ahorra explicación, una o dos por turno; no escribe nada. lienzo pide paginaId (zona encuadra); documento, ruta (archivo o carpeta, no código). fijar, soltar, guardar y telefono solo si lo pide; con «NO confirmado» no afirmes que quedó. Para enseñar, conversa en texto plano. Vistas y campos: ayuda {tema:"<vista>"}.`
+export const ATENDER_DESCRIPTION = `Marca como leídos avisos de la campana que ${DUENO} ya vio o conversaron (ids de «LO QUE LLEGÓ» o de la vista reporte). todos:true solo si lo pide. No borra nada.`
+export const DELEGAR_DESCRIPTION = `Lanza un subagente en el Studio: proceso propio sin pantalla ni permisos que aprobar (bypass; sobrevive a reinicios). Encargo acotado con su Definición de Terminado (qué es hecho y cómo se verifica hoy). Al salir te despierta aquí; su pregunta es tuya (retomar) y si sube a ${DUENO}, en 1:3:1. Código del repo: trabaja en su worktree. Confirma antes si escribe fuera de /tmp o toca algo de ${DUENO}. Detalle: ayuda {tema:"delegar"}.`
+export const RETOMAR_DESCRIPTION = `Seguimiento a un subagente tuyo (agenteId): si terminó, abre otro turno en su sesión; si trabaja, lo toma al acabar su paso. modelo/esfuerzo cambian desde ese turno. Sus preguntas son tuyas; si necesitas a ${DUENO}, 1:3:1. Para cortar, detener.`
+export const DETENER_DESCRIPTION = `Corta el paso en curso de un subagente tuyo sin cerrarlo ni perder su sesión (descarta su cola y te la devuelve); retomar lo reanuda. Para terminar, cerrar.`
+export const INTERACTIVO_DESCRIPTION = `Abre la sesión de un subagente tuyo (si no trabaja) en una terminal del Taller para que ${DUENO} entre a mano. Solo si lo pide.`
 export const CERRAR_DESCRIPTION = `Cierra un subagente tuyo cuando terminó o ${DUENO} lo pide: libera su lugar y registra sus tokens. Su conversación queda en disco. Nunca cierra terminales de ${DUENO}.`
-export const ABRIR_DESCRIPTION = `Lleva a ${DUENO} a la sección completa de Arbrain cuando la vista se queda corta o lo pide («llévame al calendario»). Navega al terminar tu respuesta (puede cancelar); máximo una vez por turno. lienzo acepta paginaId y zona; sfcal y sfmap caen en Calendario y Lienzo.`
-export const textoConversacion = (quien: string) => `Conversaciones del chat de ${quien}, solo si lo pide. accion crear (default): abre una NUEVA fijada con titulo y le manda mensaje; otro turno tuyo la trabaja sin ver esta (el mensaje lleva el contexto; abrir:true la abre). listar: id, título, estado (gris quieta, amarillo trabajando, morado lista sin ver), fijada. renombrar {id,titulo} · fijar|desfijar {id} · enviar {id,mensaje}: le escribes como Levy desde esta, nunca como ${quien}, y arranca su turno. Detalle: ayuda {tema:"conversaciones"}.`
+export const ABRIR_DESCRIPTION = `Lleva a ${DUENO} a la sección completa de Arbrain cuando la vista se queda corta o lo pide («llévame al calendario»). Navega al terminar tu respuesta (puede cancelar); una vez por turno.`
+export const textoConversacion = (quien: string) => `Conversaciones del chat de ${quien}, solo si lo pide. crear (default): una NUEVA fijada con titulo y mensaje; otro turno tuyo la trabaja sin ver esta (el mensaje lleva el contexto; abrir:true la abre). listar · renombrar · fijar|desfijar · enviar {id,mensaje}: escribes como Levy, nunca como ${quien}, y arranca su turno. Detalle: ayuda {tema:"conversaciones"}.`
 export const CONVERSACION_DESCRIPTION = textoConversacion(DUENO)
-export const AYUDA_DESCRIPTION = `Detalle a demanda de la Cabina: qué pinta cada vista, campos y reglas largas de cada herramienta. tema = vista o herramienta ("cohorte", "documento", "delegar"); sin tema, el índice. Úsala cuando dudes.`
+export const AYUDA_DESCRIPTION = `Detalle a demanda: qué pinta cada vista y las reglas largas de cada herramienta. tema = vista o herramienta («cohorte», «delegar»); sin tema, el índice. Úsala cuando dudes.`
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const PAGE = /^[A-Za-z0-9_-]{1,100}$/
@@ -186,7 +189,7 @@ export function parseAbrir(raw: unknown): AbrirInput {
   return input
 }
 
-const LABEL: Record<string, string> = { diario: 'reporte diario', documento: 'documento', reporte: 'reporte',  negocio: 'negocio', estrategia: 'estrategia', bi: 'business intelligence', trabajos: 'trabajos', calendario: 'calendario', objetivos: 'objetivos', hoy: 'hoy', centro: 'finanzas · lo que entra', contenido: 'contenido', lienzo: 'lienzo', rutinas: 'rutinas', finanzas: 'finanzas', servidores: 'servidores', memoria: 'memoria y contexto', equipo: 'equipo', salud: 'salud', masterclass: 'masterclass', explorador: 'archivos', cohorte: 'cohorte', casa: 'casa', perro: 'perro', sfcal: 'calendario', sfmap: 'lienzo' }
+const LABEL: Record<string, string> = { diario: 'reporte diario', documento: 'documento', reporte: 'reporte',  negocio: 'negocio', estrategia: 'estrategia', bi: 'business intelligence', trabajos: 'trabajos', calendario: 'calendario', objetivos: 'objetivos', hoy: 'hoy', centro: 'finanzas · lo que entra', contenido: 'contenido', lienzo: 'lienzo', rutinas: 'rutinas', finanzas: 'finanzas', servidores: 'servidores', memoria: 'memoria y contexto', equipo: 'equipo', salud: 'salud', masterclass: 'masterclass', explorador: 'archivos', cohorte: 'cohorte', casa: 'casa', perro: 'perro', mundo: 'mundo', sfcal: 'calendario', sfmap: 'lienzo' }
 const ALC: Record<Alcance, string> = { dia: 'día', semana: 'semana', mes: 'mes' }
 
 /** Ejecuta un verbo de la cabina. Solo valida y confirma: la vista la monta el cliente. */
@@ -228,15 +231,28 @@ const AGENTE = { type: 'integer' } as const
 /** Los niveles de la casa; el catálogo vivo de cada modelo decide al lanzar cuáles acepta (catalogo-delegar.ts). */
 const ESFUERZO = { type: 'string', enum: [...ESFUERZOS] } as const
 const alcanceSchema = { type: 'string', enum: [...ALCANCES] }
-const fechaSchema = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 const paginaSchema = S
 
-export const ARCHIVERO_DESCRIPTION = `Lo guardado en el archivero de ${DUENO} («+ › Guardadas»). accion listar | abrir {id o nombre} (la app la abre como pestaña) | sacar {id o nombre} (no borra el archivo). Para guardar usa mostrar guardar:true, solo si lo pide.`
+export const ARCHIVERO_DESCRIPTION = `Lo guardado en el archivero de ${DUENO} («+ › Guardadas»): listar | abrir {id o nombre} (como pestaña) | sacar {id o nombre} (no borra el archivo). Para guardar: mostrar guardar:true, solo si lo pide.`
 
-export const PANEL_DESCRIPTION = `Las pestañas que ${DUENO} tiene abiertas AHORA en su panel, según su app. accion listar: id, vista, ruta, quién la abrió, ventana y qué cliente recibe lo que abres; úsala antes de afirmar qué ve (sin cliente conectado da error). accion secciones: lee o cambia el menú «+» (la config de Ajustes › Panel) con ocultar, mostrar, orden, restablecer o donde; espera el acuse y «NO confirmado» = escrita sin aplicar. Cambiarlo solo si lo pide. Detalle: ayuda {tema:"panel"}.`
+export const PANEL_DESCRIPTION = `Pestañas que ${DUENO} tiene abiertas AHORA, según su app. listar: cuáles y dónde viven; úsala antes de afirmar qué ve (sin app conectada da error). secciones: lee o cambia el menú «+» (Ajustes › Panel), solo si lo pide; «NO confirmado» = escrita sin aplicar. Detalle: ayuda {tema:"panel"}.`
+
+/**
+ * Caja de siguiente paso (23 nov 2026, paridad con el `wrap_up` de la app de Claude que Daniel vio en vivo): el turno
+ * cierra con la decisión lista para un toque. La app la pinta bajo la respuesta (ChatPanel, CajaSiguiente) leyendo el
+ * input de esta herramienta; tocar una opción envía su `mensaje`. Sin estado en el servidor: el input es la caja.
+ */
+export const SIGUIENTE_DESCRIPTION = `Último paso del turno si queda una decisión de ${DUENO}: caja bajo tu respuesta con pregunta y 2–3 botones; recomendada:true en la tuya; mensaje = lo que se envía al tocar. Detalle: ayuda {tema:"siguiente"}.`
+
+/**
+ * Llave segura (24 nov 2026, referente `request_secret` de T3 Code): la llave nunca pasa por el chat. La tarjeta manda el
+ * valor directo al daemon, que lo escribe en el .env del proyecto (0600); a Levy le vuelve solo el nombre. Ver llave-segura.ts.
+ */
+export const textoPedirLlave = (quien: string) => `Pide a ${quien} una llave o secreto (API key, token) en una tarjeta segura, nunca pegada en el chat: va directo al .env del proyecto y te vuelve solo su nombre. Detalle: ayuda {tema:"pedir_llave"}.`
+export const PEDIR_LLAVE_DESCRIPTION = textoPedirLlave(DUENO)
 
 /** Texto corto de `despertador` para el dueño `quien` (igual en las dos ediciones); el largo, en ayuda. */
-export const textoDespertador = (quien: string) => `Despertadores durables de esta conversación («despiértame en 5 min», «revisa cada hora»): al vencer te llega aquí tu texto aunque el servidor se reinicie; ${quien} ve los pendientes. En vez de CronCreate o loop. accion crear (texto para ti + enMinutos, aLas «HH:MM» en la hora local del dueño, o cadaMinutos ≥ 5 con veces) | listar | cancelar {id}. Detalle: ayuda {tema:"despertador"}.`
+export const textoDespertador = (quien: string) => `Despertadores durables de esta conversación («despiértame en 5 min», «revisa cada hora»): al vencer te llega aquí tu texto aunque el servidor se reinicie; ${quien} ve los pendientes. En vez de CronCreate o loop. crear (texto para ti + enMinutos, aLas «HH:MM» o cadaMinutos ≥ 5) | listar | cancelar {id}. Detalle: ayuda {tema:"despertador"}.`
 export const DESPERTADOR_DESCRIPTION = textoDespertador(DUENO)
 
 const obj = <P extends Record<string, unknown>, R extends readonly string[] = readonly []>(properties: P, required?: R, cerrado = false) =>
@@ -244,7 +260,7 @@ const obj = <P extends Record<string, unknown>, R extends readonly string[] = re
 
 export const CABINA_TOOLS = [
   { name: 'mostrar', description: MOSTRAR_DESCRIPTION, inputSchema: obj({
-    vista: { type: 'string', enum: [...VISTAS] }, alcance: alcanceSchema, fecha: fechaSchema, paginaId: paginaSchema,
+    vista: { type: 'string', enum: [...VISTAS] }, alcance: alcanceSchema, fecha: S, paginaId: paginaSchema,
     titulo: S, enfoque: S, seccion: { type: 'string', enum: [...SECCIONES_NEGOCIO] }, quien: { type: 'string', enum: [...QUIENES] },
     agenteId: AGENTE, modo: { type: 'string', enum: ['tu-casa'] }, repetir: B, fijar: B, zona: S, ruta: S, compararCon: S,
     versiones: LISTA, tiempo: N, soltar: B, pestana: S, guardar: B, telefono: B,
@@ -265,15 +281,24 @@ export const CABINA_TOOLS = [
   }, ['accion'] as const) },
   { name: 'atender', description: ATENDER_DESCRIPTION, inputSchema: obj({ ids: LISTA, todos: B }) },
   { name: 'delegar', description: DELEGAR_DESCRIPTION, inputSchema: obj({
-    nombre: S, harness: { type: 'string', enum: ['claude', 'codex', 'opencode', 'gemini', 'qwen', 'abliterated'] }, encargo: { type: 'string', maxLength: 2000 }, cwd: S, modelo: S, esfuerzo: ESFUERZO, aislamiento: { type: 'string', enum: ['worktree', 'carpeta'] },
+    nombre: S, harness: { type: 'string', enum: ['claude', 'codex', 'opencode', 'gemini', 'qwen', 'abliterated', 'antigravity'] }, encargo: { type: 'string', maxLength: 2000 }, cwd: S, modelo: S, esfuerzo: ESFUERZO, aislamiento: { type: 'string', enum: ['worktree', 'carpeta'] },
     perfil: { type: 'string', enum: [...PERFILES] }, plan: { anyOf: [{ type: 'boolean' }, { type: 'string' }] },
-  }, [] as const, true) },
+  }, undefined, true) },
   { name: 'retomar', description: RETOMAR_DESCRIPTION, inputSchema: obj({ agenteId: AGENTE, texto: { type: 'string', maxLength: 4000 }, modelo: S, esfuerzo: ESFUERZO }, ['agenteId', 'texto'] as const) },
   { name: 'detener', description: DETENER_DESCRIPTION, inputSchema: obj({ agenteId: AGENTE }, ['agenteId'] as const) },
   { name: 'interactivo', description: INTERACTIVO_DESCRIPTION, inputSchema: obj({ agenteId: AGENTE }, ['agenteId'] as const) },
   { name: 'cerrar', description: CERRAR_DESCRIPTION, inputSchema: obj({ agenteId: AGENTE }, ['agenteId'] as const) },
-  { name: 'conversacion', description: CONVERSACION_DESCRIPTION, inputSchema: obj({ accion: { type: 'string', enum: ['crear', 'listar', 'renombrar', 'fijar', 'desfijar', 'enviar'] }, id: S, titulo: S, mensaje: { type: 'string', maxLength: 6000 }, abrir: B }, [] as const, true) },
+  { name: 'conversacion', description: CONVERSACION_DESCRIPTION, inputSchema: obj({ accion: { type: 'string', enum: ['crear', 'listar', 'renombrar', 'fijar', 'desfijar', 'enviar'] }, id: S, titulo: S, mensaje: { type: 'string', maxLength: 6000 }, abrir: B }, undefined, true) },
   { name: 'ayuda', description: AYUDA_DESCRIPTION, inputSchema: obj({ tema: S }) },
+  { name: 'pedir_llave', description: PEDIR_LLAVE_DESCRIPTION, inputSchema: obj({ nombre: S, etiqueta: S, para: S, archivo: S }, ['nombre', 'etiqueta', 'para'] as const) },
+  // modo (2d|3d) y piel (noche|satelite|papel) van como texto: la dieta de contexto no da para sus enum; parseMapa la valida y ayuda {tema:"mapa"} la explica.
+  // Dieta (3 dic 2026, partidas): lugares, prender y apagar van como texto con comas (también aceptan lista); nota, limpiar y paso
+  // se aceptan sin anunciarse (están en ayuda {tema:"mapa"}).
+  { name: 'mapa', description: MAPA_DESCRIPTION, inputSchema: obj({
+    accion: { type: 'string', enum: [...ACCIONES_MAPA, ...ACCIONES_JUEGO] }, lugar: S, lon: N, lat: N, zoom: N, anio: N,
+    lugares: S, prender: S, apagar: S, modo: S, piel: S, partida: S, turno: N,
+  }, ['accion'] as const) },
+  { name: 'siguiente', description: SIGUIENTE_DESCRIPTION, inputSchema: obj({ resumen: S, pregunta: S, opciones: { type: 'array', items: obj({ etiqueta: S, mensaje: S, recomendada: B }, ['etiqueta'] as const) } }, ['pregunta', 'opciones'] as const) },
 ] as const
 
 /** Verbos con efecto (async): atender, delegar, retomar, cerrar. mostrar/abrir se validan en callCabina. */
@@ -292,9 +317,17 @@ export async function ejecutarCabina(tool: string, raw: unknown): Promise<{ text
   if (tool === 'ayuda') { const tema = raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).tema === 'string' ? (raw as Record<string, string>).tema : undefined; return { text: esEdicionCliente() ? ayudaDeCliente(dueno(), tema) : ayudaOriginal(tema) } }
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   try {
+    if (tool === 'siguiente') {
+      const opciones = Array.isArray(o.opciones) ? o.opciones.filter(x => x && typeof x === 'object' && typeof (x as Record<string, unknown>).etiqueta === 'string' && String((x as Record<string, unknown>).etiqueta).trim()) : []
+      if (typeof o.pregunta !== 'string' || !o.pregunta.trim() || opciones.length === 0) throw new Error('siguiente necesita pregunta y al menos una opción con etiqueta.')
+      const recomendadas = opciones.filter(x => (x as Record<string, unknown>).recomendada === true).length
+      return { text: `Caja mostrada bajo tu respuesta: ${opciones.length} opción(es)${recomendadas ? ', una recomendada' : ''}. No repitas los botones en tu texto; cierra con la pregunta en una línea.` }
+    }
+    if (tool === 'pedir_llave') return await pedirLlave(o)
     if (tool === 'despertador') return await despertador(o)
     if (tool === 'conversacion') return await conversacion(o)
     if (tool === 'archivero') return archivero(o)
+    if (tool === 'mapa') return await mapa(raw)
     if (tool === 'panel') return await panel(o)
     if (tool === 'atender') {
       const { atender } = await import('./llegado.js')
@@ -375,6 +408,54 @@ async function mostrarConEfecto(raw: unknown): Promise<{ text: string; error?: b
   return { text: `${base.text} Panel: ${r.text}` }
 }
 
+/** Cuánto espera `mapa` el acuse: la app puede tener que abrir la pestaña Mundo y esperar a que cargue (hasta 12 + 5 s) y luego
+ *  el vuelo (tope 8 s), más un latido (3 s). `ARBRAIN_MAPA_ESPERA_MS` lo cambia en pruebas. */
+export const ESPERA_MAPA_MS = 30_000
+
+/**
+ * `mapa` (2 dic 2026, obra modelo-del-mundo, CONTRATO §3): valida la orden, la deja en el bus como comando `mapa` para la app
+ * de ESTA conversación y responde con lo que la app confirmó (informeMapa), nunca con un éxito optimista. No se veta en modo
+ * directo: el mapa enseña geografía pública, sin clientes, dinero ni secretos (modo-directo.ts no lo nombra a propósito).
+ */
+async function mapa(raw: unknown): Promise<{ text: string; error?: boolean }> {
+  if (esAccionJuego(raw)) return juego(raw)
+  return mandarAlMapa(parseMapa(raw))
+}
+
+/** Deja la orden (del mapa o del juego) en el bus para la app de ESTA conversación y responde con lo que la app confirmó. */
+async function mandarAlMapa(orden: OrdenBus): Promise<{ text: string; error?: boolean }> {
+  const conversacion = (() => { try { return scopeDeCabina().conversationId } catch { return undefined } })()
+  const { comando, objetivos, destino, versionVieja } = emitirMapa(orden, conversacion)
+  const acuses = await esperarAcuses(comando.id, objetivos, { esperaMs: Number(process.env.ARBRAIN_MAPA_ESPERA_MS) || ESPERA_MAPA_MS })
+  const r = informeMapa(comando, objetivos, acuses, destino, versionVieja)
+  // «NO confirmado» no es error de herramienta (el chat lo pintaría naranja): Levy lo lee en el texto y queda en la bitácora del bus.
+  if (!r.confirmado) anotarBitacora({ evento: 'mapa-sin-confirmar', comando: comando.id, orden: resumenOrden(orden), conectados: objetivos.length, versionVieja, detalle: r.text })
+  return { text: r.text }
+}
+
+/**
+ * El juego del modelo del mundo con `mapa` (3 dic 2026, pendiente 4 de la etapa 2): listar_partidas lo contesta el servidor
+ * desde el disco (mapa-partidas.ts; no hace falta la app); marcador abre la vista `marcador` como mostrar {fijar}; reproducir
+ * resuelve la partida contra la lista («ultima», número o id) y manda el id exacto; las demás van tal cual como OrdenJuego.
+ */
+async function juego(raw: unknown): Promise<{ text: string; error?: boolean }> {
+  const pedido = parseJuego(raw)
+  if (pedido.tipo === 'listar') return { text: textoPartidas(listarPartidasDisco()) }
+  if (pedido.tipo === 'marcador') return mostrarConEfecto({ vista: 'marcador', fijar: true })
+  const { orden } = pedido
+  if (orden.que === 'partida') {
+    const lista = listarPartidasDisco()
+    // Sin índice en este disco (otra máquina) la app resuelve con el suyo; con índice, se manda el id exacto o se corrige aquí.
+    if (lista.length) {
+      const p = resolverPartida(pedido.consulta ?? orden.id, lista)
+      if (!p) throw new Error(`No encontré la partida «${pedido.consulta}». Usa su id, su número o «ultima»; mapa {accion:"listar_partidas"} las lista.`)
+      if (orden.turno && p.turnos && orden.turno > p.turnos) throw new Error(`La partida ${p.numero} (${p.id}) tiene ${p.turnos} turnos; turno va de 1 a ${p.turnos}.`)
+      return mandarAlMapa({ ...orden, id: p.id })
+    }
+  }
+  return mandarAlMapa(orden)
+}
+
 /** Las pestañas que Daniel tiene abiertas AHORA, según lo que reporta su app; o la configuración del menú «+» (accion secciones). */
 async function panel(o: Record<string, unknown>): Promise<{ text: string; error?: boolean }> {
   if (o.accion === 'secciones') return seccionesDelPanel(o)
@@ -447,6 +528,24 @@ function scopeDeCabina(): { owner: string; account: string; conversationId: stri
     if ([s.owner, s.account, s.conversationId].every(v => typeof v === 'string' && v)) return s as { owner: string; account: string; conversationId: string }
   } catch { /* sin conversación */ }
   throw new Error('Los despertadores solo existen dentro de una conversación del chat de Arbrain.')
+}
+
+/**
+ * `pedir_llave`: deja el pedido (sin valor) en la base del daemon y espera a que la tarjeta lo guarde o lo cancele. El
+ * valor lo escribe el daemon en el .env; aquí nunca llega. Se acaba la espera: el pedido sigue abierto y el daemon avisa.
+ */
+async function pedirLlave(o: Record<string, unknown>): Promise<{ text: string; error?: boolean }> {
+  const { LlavesPedidas, parsePedido, esperarPedido, textoParaLevy, ESPERA_MS_DEFAULT } = await import('./llave-segura.js')
+  const entrada = parsePedido(o)
+  let scope: ReturnType<typeof scopeDeCabina>
+  try { scope = scopeDeCabina() } catch { throw new Error('pedir_llave solo existe dentro de una conversación del chat de Arbrain.') }
+  const [{ default: Database }, { join }, { STORE_DIR }] = await Promise.all([import('better-sqlite3'), import('node:path'), import('../config.js')])
+  const db = new Database(join(STORE_DIR, 'claudeclaw.db'))
+  try {
+    const store = new LlavesPedidas(db)
+    const p = store.pedir(scope, entrada)
+    return textoParaLevy(await esperarPedido(store, p.id, Number(process.env.ARBRAIN_LLAVE_ESPERA_MS) || ESPERA_MS_DEFAULT), dueno())
+  } finally { db.close() }
 }
 
 async function despertador(o: Record<string, unknown>): Promise<{ text: string; error?: boolean }> {
@@ -551,7 +650,7 @@ async function ordenDeConversacion(entrada: import('./conversaciones.js').Entrad
 /** Codex recibe los mismos verbos como dynamicTools con prefijo explícito. Sin `despertador` ni `conversacion` por ahora:
  * su servidor no recibe la conversación (pendiente; los despertadores nacieron para el chat de Claude). */
 export function cabinaDynamicTools() {
-  return cabinaToolsVisibles().filter(t => t.name !== 'despertador' && t.name !== 'conversacion').map(t => ({ name: `cabina_${t.name}`, description: t.description, inputSchema: t.inputSchema }))
+  return cabinaToolsVisibles().filter(t => t.name !== 'despertador' && t.name !== 'conversacion' && t.name !== 'siguiente' && t.name !== 'pedir_llave').map(t => ({ name: `cabina_${t.name}`, description: t.description, inputSchema: t.inputSchema }))
 }
 
 /**
@@ -563,10 +662,14 @@ export function cabinaDynamicTools() {
 export function cabinaToolsVisibles(): Array<(typeof CABINA_TOOLS)[number]> {
   return esEdicionCliente() ? cabinaToolsCliente() : [...CABINA_TOOLS]
 }
-/** Herramientas que solo existen en la instalación original: `atender` marca avisos de su campana (carril T). */
-export const CABINA_SOLO_ORIGINAL = new Set(['atender'])
+/**
+ * Herramientas que solo existen en la instalación original: `atender` marca avisos de su campana (carril T); `mapa` mueve el
+ * mapa del mundo (2 dic 2026), una vista que la app del alumno no tiene (lib/edicion.ts › VISTAS_CLIENTE).
+ */
+export const CABINA_SOLO_ORIGINAL = new Set(['atender', 'mapa'])
 /** Por qué una herramienta de CABINA_SOLO_ORIGINAL no corre en cliente. */
-export const motivoSoloOriginal = (_tool: string) => SIN_CAMPANA_CLIENTE
+export const motivoSoloOriginal = (tool: string) => tool === 'mapa' ? SIN_MAPA_CLIENTE : SIN_CAMPANA_CLIENTE
+export const SIN_MAPA_CLIENTE = 'El mapa del mundo no está disponible en esta edición.'
 
 /**
  * Textos de la Cabina en la edición cliente (carril U, 11 oct 2026): describen SOLO lo que existe en la app del alumno
@@ -582,7 +685,7 @@ export function textosCabinaCliente(quien = dueno()) {
   const panel = `Las pestañas que ${quien} tiene abiertas AHORA en su panel, según su app (no lo que creas haber fijado). accion listar: id, vista, ruta, quién la abrió y en qué ventana vive; úsala antes de afirmar qué ve. Sin cliente conectado da error: nada fijado está confirmado. accion secciones: lee o cambia el menú «+» (la misma config de Ajustes › Panel) con ocultar, mostrar, orden, restablecer o donde, y espera el acuse; «NO confirmado» = escrita pero sin aplicar aún. Secciones: calendario, lienzo, explorador (Archivos) y taller. Cambiarlo solo si lo pide.`
   const archivero = `Lo guardado en el archivero de ${quien} («+ › Guardadas»). accion listar | abrir {id o nombre} (la app la abre como pestaña) | sacar {id o nombre} (no borra el archivo). Para guardar usa mostrar guardar:true, solo si lo pide.`
   const ayuda = `Detalle a demanda de la Cabina: qué pinta cada vista de mostrar y las reglas largas de cada herramienta. tema = una vista o herramienta (p. ej. "documento", "panel"); sin tema, el índice. Consúltala cuando dudes de una vista o un campo. Para delegar trabajo a un subagente (herramienta Agent, bajo la misma guardia): tema "subagentes".`
-  return { quien, Quien, mostrar, abrir, panel, archivero, ayuda, despertador: textoDespertador(quien), conversacion: textoConversacion(quien) }
+  return { quien, Quien, mostrar, abrir, panel, archivero, ayuda, despertador: textoDespertador(quien), conversacion: textoConversacion(quien), pedirLlave: textoPedirLlave(quien) }
 }
 
 type CabinaTool = (typeof CABINA_TOOLS)[number]
@@ -606,6 +709,7 @@ export function cabinaToolsCliente(quien = dueno()): CabinaTool[] {
       case 'archivero': return variante(t, tx.archivero)
       case 'despertador': return variante(t, tx.despertador)
       case 'conversacion': return variante(t, tx.conversacion)
+      case 'pedir_llave': return variante(t, tx.pedirLlave)
       case 'ayuda': return variante(t, tx.ayuda)
       default: return t
     }

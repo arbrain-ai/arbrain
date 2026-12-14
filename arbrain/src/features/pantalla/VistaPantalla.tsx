@@ -11,7 +11,8 @@
  * oculta (el teléfono no gasta datos ni batería) y cada 5 s mientras la pantalla está apagada.
  */
 import { useEffect, useRef, useState } from 'react'
-import { MonitorPlay, Pause, Play } from 'lucide-react'
+import { MonitorPlay, Pause, Play, X } from 'lucide-react'
+import { useSalidaVisor } from '@/shared/hooks/useSalidaVisor'
 import { tr } from '@/shared/i18n'
 import { textoSinPantalla } from './sin-pantalla'
 
@@ -142,16 +143,32 @@ export function VistaPantalla() {
         )}
       </div>
 
-      {grande && src && (
-        <button type="button" onClick={() => setGrande(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-1" aria-label={tr('Cerrar la vista grande')}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={tr('La pantalla virtual de tu servidor, en grande')} className="max-h-full max-w-full object-contain" draggable={false} />
-        </button>
-      )}
+      {grande && src && <PantallaGrande src={src} onClose={() => setGrande(false)} />}
 
       <p className="text-xs leading-snug text-muted">
         {tr('Toca la imagen para verla en grande. Lo que ves aquí solo viaja por tu red privada (Tailscale) y con tu sesión. Levy no puede enviar, pagar, borrar ni publicar sin tu pedido en el chat')}{cuadros > 0 ? '' : '.'}{cuadros > 0 ? tr('. Cuadros recibidos: {n}.', { n: cuadros }) : ''}
       </p>
     </main>
+  )
+}
+
+/**
+ * La pantalla en grande (30 nov 2026): tocar cierra como antes, y además una X visible arriba con safe-area y el atrás
+ * del sistema (lib/salida-visor.ts), para que en el teléfono nunca quede atrapada.
+ */
+function PantallaGrande({ src, onClose }: { src: string; onClose: () => void }) {
+  const cerrar = useSalidaVisor(onClose)
+  return (
+    <button type="button" onClick={cerrar} className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-1" aria-label={tr('Cerrar la vista grande')}>
+      <span
+        aria-hidden
+        className="absolute z-10 flex size-11 items-center justify-center rounded-full bg-card border border-border-subtle text-foreground/80"
+        style={{ top: 'max(1rem, env(safe-area-inset-top))', right: 'max(1rem, env(safe-area-inset-right))' }}
+      >
+        <X size={18} />
+      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={tr('La pantalla virtual de tu servidor, en grande')} className="max-h-full max-w-full object-contain" draggable={false} />
+    </button>
   )
 }

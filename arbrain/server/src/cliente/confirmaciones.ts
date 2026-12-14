@@ -28,7 +28,12 @@ export type CategoriaConfirmacion = 'enviar' | 'pagar' | 'borrar' | 'publicar' |
  * daemon se lo dice al agente en su conversación (`alRetomar`). Vencer NUNCA es «sí»: una pendiente sin respuesta pasa
  * a la cola, no se ejecuta.
  */
-export type EstadoConfirmacion = 'pendiente' | 'en_cola' | 'permitida' | 'rechazada' | 'vencida' | 'usada' | 'corriendo' | 'corrida'
+/**
+ * 14 dic 2026 (auditoría del regulador): `sin_ejecutar` = la persona dijo SÍ y el agente que preguntó ya no está; un sí
+ * nunca caduca, queda en el resumen de decisiones hasta que Levy lo ejecute o lo cierre. `hecha` y `obsoleta` = cerrada
+ * por Levy con su evidencia o su motivo (`cli.ts cerrar`): lo que se ejecutó por otra vía deja de verse como vencido.
+ */
+export type EstadoConfirmacion = 'pendiente' | 'en_cola' | 'permitida' | 'rechazada' | 'vencida' | 'usada' | 'corriendo' | 'corrida' | 'sin_ejecutar' | 'hecha' | 'obsoleta'
 /**
  * Botón Play (27 oct 2026): `permiso` = la tarjeta de siempre (Una vez · Siempre este patrón · No); `manos` = «Córrelo
  * tú»: el agente no puede correrlo (sudo, iniciar sesión) y la persona lo corre ella misma en una terminal visible.
@@ -99,6 +104,9 @@ export interface Confirmacion {
   imagen?: string
   /** El órgano del negocio que toca (mapa v16, 14 nov 2026): la tarjeta aparece sobre ese órgano del mapa (`ORGANOS_TARJETA`). */
   organo?: OrganoTarjeta
+  /** Cerrada por Levy (14 dic 2026): la evidencia de que se hizo, o el motivo por el que ya no aplica, y cuándo. */
+  cierre?: string
+  cerrada?: number
 }
 
 /**
@@ -213,9 +221,11 @@ interface Fila {
   persona?: string | null
   imagen?: string | null
   organo?: string | null
+  cierre?: string | null
+  cerrada?: number | null
 }
 const COLUMNAS_PLAY = [['tipo', 'TEXT'], ['frase', 'TEXT'], ['patron', 'TEXT'], ['comentario', 'TEXT'], ['alcance', 'TEXT'], ['terminal', 'INTEGER'], ['salida', 'TEXT'], ['codigo', 'INTEGER'], ['sesion', 'TEXT'], ['conversacion', 'TEXT'], ['cola', 'INTEGER'],
-  ['titulo', 'TEXT'], ['recomendacion', 'TEXT'], ['recomienda', 'TEXT'], ['respuesta', 'TEXT'], ['usos', 'INTEGER'], ['persona', 'TEXT'], ['imagen', 'TEXT'], ['organo', 'TEXT']] as const
+  ['titulo', 'TEXT'], ['recomendacion', 'TEXT'], ['recomienda', 'TEXT'], ['respuesta', 'TEXT'], ['usos', 'INTEGER'], ['persona', 'TEXT'], ['imagen', 'TEXT'], ['organo', 'TEXT'], ['cierre', 'TEXT'], ['cerrada', 'INTEGER']] as const
 
 const leerConversacion = (s: string | null): ConversacionConfirmacion | null => {
   try {
@@ -254,6 +264,7 @@ const publica = (f: Fila): Confirmacion => ({
   ...(f.persona ? { persona: f.persona } : {}),
   ...(f.imagen ? { imagen: f.imagen } : {}),
   ...(organoValido(f.organo) ? { organo: organoValido(f.organo)! } : {}),
+  ...(f.cierre ? { cierre: f.cierre } : {}), ...(f.cerrada ? { cerrada: f.cerrada } : {}),
 })
 
 /** Una vista previa válida: ruta absoluta a una imagen, sin `..` ni controles (la web vuelve a juzgarla al servirla). */
@@ -296,6 +307,8 @@ export class Confirmaciones {
     // Contrato v3: columnas nuevas en bases que ya existían.
     const cols = new Set((db.prepare(`PRAGMA table_info(confirmaciones)`).all() as { name: string }[]).map(c => c.name))
     for (const [c, tipo] of [['literal', 'TEXT'], ['avisos', 'TEXT'], ['creada_por', 'TEXT'], ...COLUMNAS_PLAY] as const) if (!cols.has(c)) db.exec(`ALTER TABLE confirmaciones ADD COLUMN ${c} ${tipo}`)
+    // Un sí nunca caduca (14 dic 2026): los «sí» que el plazo viejo dejó como vencidos vuelven a ser «Sí sin ejecutar».
+    db.prepare(`UPDATE confirmaciones SET estado = 'sin_ejecutar' WHERE estado = 'vencida' AND tipo = 'decision' AND respuesta = 'si'`).run()
   }
 
   /**
@@ -318,6 +331,9 @@ export class Confirmaciones {
       this.avisar('resuelta', c)
       try { this.alCaducarFn(c, limite <= f.expira ? motivo : f.tipo === 'decision' ? 'hora' : 'tope') } catch { /* anotar nunca tumba la bandeja */ }
     }
+    // Un sí nunca caduca (14 dic 2026): la decisión aprobada que nadie usó en su plazo queda «Sí sin ejecutar» hasta
+    // que Levy la ejecute o la cierre (`cerrar`), y sale en el resumen de decisiones. Las acciones de manos sí vencen.
+    this.db.prepare(`UPDATE confirmaciones SET estado='sin_ejecutar' WHERE estado = 'permitida' AND tipo = 'decision' AND expira <= ?`).run(ahora)
     this.db.prepare(`UPDATE confirmaciones SET estado='vencida', resuelta=COALESCE(resuelta, ?) WHERE estado IN ('pendiente','en_cola','permitida','corriendo') AND expira <= ?`).run(ahora, ahora)
   }
 
@@ -423,9 +439,10 @@ export class Confirmaciones {
       persona: typeof p.persona === 'string' && p.persona.trim() ? p.persona.replace(/\s+/g, ' ').trim().slice(0, 60) : null,
       imagen: imagenValida(p.imagen),
       organo: organoValido(p.organo),
+      cierre: null, cerrada: null,
     }
-    this.db.prepare(`INSERT INTO confirmaciones (id, estado, categoria, origen, resumen, detalle, herramienta, literal, avisos, creada_por, huella, creada, expira, resuelta, tipo, frase, patron, comentario, alcance, terminal, salida, codigo, sesion, conversacion, cola, titulo, recomendacion, recomienda, respuesta, usos, persona, imagen, organo)
-      VALUES (@id, @estado, @categoria, @origen, @resumen, @detalle, @herramienta, @literal, @avisos, @creada_por, @huella, @creada, @expira, @resuelta, @tipo, @frase, @patron, @comentario, @alcance, @terminal, @salida, @codigo, @sesion, @conversacion, @cola, @titulo, @recomendacion, @recomienda, @respuesta, @usos, @persona, @imagen, @organo)`).run(f)
+    this.db.prepare(`INSERT INTO confirmaciones (id, estado, categoria, origen, resumen, detalle, herramienta, literal, avisos, creada_por, huella, creada, expira, resuelta, tipo, frase, patron, comentario, alcance, terminal, salida, codigo, sesion, conversacion, cola, titulo, recomendacion, recomienda, respuesta, usos, persona, imagen, organo, cierre, cerrada)
+      VALUES (@id, @estado, @categoria, @origen, @resumen, @detalle, @herramienta, @literal, @avisos, @creada_por, @huella, @creada, @expira, @resuelta, @tipo, @frase, @patron, @comentario, @alcance, @terminal, @salida, @codigo, @sesion, @conversacion, @cola, @titulo, @recomendacion, @recomienda, @respuesta, @usos, @persona, @imagen, @organo, @cierre, @cerrada)`).run(f)
     const c = publica(f)
     this.avisar('pendiente', c)
     return c
@@ -472,12 +489,64 @@ export class Confirmaciones {
    */
   usarDecision(id: string, categoria: CategoriaConfirmacion): Confirmacion | null {
     this.vencer()
+    // Un «Sí sin ejecutar» (14 dic 2026) ya no autoriza manos solo: su plazo pasó (y una decisión atada a una hora no se
+    // estira). Para ejecutarlo, Levy lleva la cita de la persona a las manos o lo vuelve a subir; si se hizo, `cerrar`.
     const f = this.db.prepare(`SELECT * FROM confirmaciones WHERE id = ? AND tipo = 'decision' AND estado = 'permitida'`).get(id) as Fila | undefined
     if (!f || (f.usos ?? 0) >= USOS_DECISION) return null
     // Una decisión de «enviar» no autoriza borrar ni pagar: la categoría tiene que ser la misma (otra = solo lo reversible).
     if (f.categoria !== categoria) return null
     if (this.db.prepare(`UPDATE confirmaciones SET usos = COALESCE(usos, 0) + 1 WHERE id = ? AND estado = 'permitida' AND COALESCE(usos, 0) < ?`).run(id, USOS_DECISION).changes !== 1) return null
     return this.get(id)
+  }
+
+  /**
+   * Levy resuelve desde la conversación (14 dic 2026, «decisiones por el chat»): la persona contestó sí o no en el chat y
+   * Levy lo registra con su CITA textual, que queda como comentario. Sirve para las abiertas y para las que vencieron sin
+   * toque (su respuesta llegó tarde, pero llegó). Un «sí» sigue el camino de siempre: vuelve a la conversación que la subió.
+   */
+  responder(id: string, respuesta: 'si' | 'no', o: { cita: string; nota?: string }): { ok: true; confirmacion: Confirmacion } | { ok: false; status: number; error: string } {
+    const cita = limpiarComentario(o.cita)
+    if (cita.length < 2) return { ok: false, status: 400, error: tr('Falta la cita textual de la persona (--cita «…»).') }
+    const actual = this.get(id)
+    if (!actual) return { ok: false, status: 404, error: tr('No existe esa confirmación.') }
+    const nota = limpiarComentario(o.nota)
+    const comentario = limpiarComentario(`Dicho en el chat: «${cita}»${nota ? `. ${nota}` : ''}`)
+    if (actual.estado === 'vencida' && actual.tipo === 'decision') {
+      // Su respuesta llegó tarde, pero llegó: queda registrada. Un sí tardío es «Sí sin ejecutar» (no autoriza manos solo).
+      const ahora = this.ahora()
+      const estado: EstadoConfirmacion = respuesta === 'si' ? 'sin_ejecutar' : 'rechazada'
+      if (this.db.prepare(`UPDATE confirmaciones SET estado = ?, respuesta = ?, comentario = ?, resuelta = ? WHERE id = ? AND estado = 'vencida'`).run(estado, respuesta, comentario, ahora, id).changes !== 1) return { ok: false, status: 409, error: tr('La confirmación cambió mientras tanto.') }
+      const c = this.get(id)!
+      this.avisar('resuelta', c)
+      this.retomar(c, this.conversacionDe(id))
+      return { ok: true, confirmacion: c }
+    }
+    return this.resolver(id, respuesta === 'si' ? 'permitir' : 'rechazar', { comentario })
+  }
+
+  /**
+   * Reconciliación (14 dic 2026): Levy cierra una tarjeta que se ejecutó por otra vía (`hecha`, con su evidencia) o que
+   * dejó de aplicar (`obsoleta`, con su motivo). Nunca ejecuta nada; solo deja el registro en paz. Un «no» de la persona no
+   * se reabre como hecho: lo rechazado queda rechazado.
+   */
+  cerrar(id: string, como: 'hecha' | 'obsoleta', evidencia: string): { ok: true; confirmacion: Confirmacion } | { ok: false; status: number; error: string } {
+    const texto = String(evidencia ?? '').replace(/\s+/g, ' ').trim().slice(0, 600)
+    if (texto.length < 3) return { ok: false, status: 400, error: como === 'hecha' ? tr('Falta la evidencia (--hecho «commit, enlace o ruta»).') : tr('Falta el motivo (--obsoleta «…»).') }
+    const actual = this.get(id)
+    if (!actual) return { ok: false, status: 404, error: tr('No existe esa confirmación.') }
+    if (actual.estado === 'rechazada' || actual.estado === 'hecha' || actual.estado === 'obsoleta' || actual.estado === 'corriendo') return { ok: false, status: 409, error: tr('La confirmación ya está {estado}.', { estado: tr(actual.estado) }) }
+    const ahora = this.ahora()
+    const ok = this.db.prepare(`UPDATE confirmaciones SET estado = ?, cierre = ?, cerrada = ?, resuelta = COALESCE(resuelta, ?) WHERE id = ? AND estado = ?`).run(como, texto, ahora, ahora, id, actual.estado).changes === 1
+    if (!ok) return { ok: false, status: 409, error: tr('La confirmación cambió mientras tanto.') }
+    const c = this.get(id)!
+    this.avisar('resuelta', c)
+    return { ok: true, confirmacion: c }
+  }
+
+  /** Los «Sí sin ejecutar»: lo que la persona aprobó y nadie cerró todavía (salen en el resumen hasta cerrarse). */
+  sinEjecutar(): Confirmacion[] {
+    this.vencer()
+    return (this.db.prepare(`SELECT * FROM confirmaciones WHERE estado = 'sin_ejecutar' ORDER BY creada ASC LIMIT 50`).all() as Fila[]).map(publica)
   }
 
   /** Lo que se resolvió desde `desde` (la bandeja muestra lo decidido hoy). */

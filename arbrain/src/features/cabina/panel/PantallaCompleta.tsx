@@ -14,10 +14,11 @@ import type { MostrarInput } from '../model'
 import { useConversacionActiva, useTituloConversacion } from '../conversaciones'
 import { usePanelFijadas } from './fijadas'
 import { mostrarPanel } from './ventanas'
-import { accionDeTecla, CLAVE_RECUERDO, distanciaAlFondo, leerRecuerdo, scrollParaDistancia } from './pantalla-completa'
+import { accionDeTecla, centroSemaforos, CLAVE_RECUERDO, distanciaAlFondo, HUECO_SEMAFOROS, leerRecuerdo, scrollParaDistancia, SEMAFOROS_X } from './pantalla-completa'
 import s from './panel.module.css'
 import { tr } from '@/shared/i18n'
-import { textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
+import { esMac, textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
+import { isDesktopRuntime } from '@/lib/local-first/runtime'
 
 const escritorio = () => typeof window !== 'undefined' && !window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-height: 600px)').matches
 
@@ -83,9 +84,55 @@ export function useRecuerdoPantallaCompleta() {
   }, [])
 }
 
+type Invocar = (cmd: string, args: unknown) => Promise<unknown>
+/** El puente global de Tauri (como theme-context: nunca un chunk dinámico que pueda no cargar). null fuera del escritorio. */
+function invocador(): Invocar | null {
+  if (!isDesktopRuntime()) return null
+  const i = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: Invocar } }).__TAURI_INTERNALS__?.invoke
+  return typeof i === 'function' ? i : null
+}
+
+/**
+ * Barra fundida mientras dura la pantalla completa (13 dic 2026; el porqué en `pantalla-completa.ts`). Escritorio macOS: el
+ * shell vuelve transparente la barra de título y centra sus botones en la tira; la cabecera solo les abre hueco
+ * (`data-barra-fundida`) cuando el shell confirma, así un shell anterior sin el comando deja todo como estaba. Si el zoom o
+ * la ventana cambian el alto de la tira, se vuelve a pedir con el centro nuevo. Al salir se suelta.
+ */
+function useBarraFundida() {
+  useEffect(() => {
+    const invoke = invocador()
+    if (!invoke || !esMac()) return
+    const raiz = document.documentElement
+    let vivo = true, pedido: number | null = null
+    const panel = document.querySelector<HTMLElement>('[data-panel-derecho]')
+    const pedir = () => {
+      const centro = centroSemaforos(panel?.querySelector('header')?.getBoundingClientRect())
+      if (centro == null || centro === pedido) return
+      pedido = centro
+      invoke('barra_fundida', { fundida: true, centro, x: SEMAFOROS_X }).then(ok => {
+        if (!vivo || ok !== true) return
+        raiz.style.setProperty('--hueco-semaforos', `${HUECO_SEMAFOROS}px`)
+        raiz.dataset.barraFundida = '1'
+        useLayoutStore.getState().setBarraFundida(true)
+      }).catch(() => { pedido = null })
+    }
+    pedir()
+    // El panel no cambia de caja con el zoom en pantalla, pero sí en px de la app: el observador ve ⌘+/− y el redimensionar.
+    const ro = typeof ResizeObserver === 'undefined' || !panel ? null : new ResizeObserver(pedir)
+    if (panel) ro?.observe(panel)
+    return () => {
+      vivo = false; ro?.disconnect()
+      delete raiz.dataset.barraFundida; raiz.style.removeProperty('--hueco-semaforos')
+      useLayoutStore.getState().setBarraFundida(false)
+      void invoke('barra_fundida', { fundida: false }).catch(() => {})
+    }
+  }, [])
+}
+
 /** Lo que vive mientras hay pantalla completa: marcas del documento, teclas, scroll del chat, Levy flotante y su ruta. */
 export function PantallaCompleta() {
   const levy = useLayoutStore(st => st.levyFlotante)
+  useBarraFundida()
   const mac = useEsMac()
   const router = useRouter(), pathname = usePathname()
   const [main, setMain] = useState<HTMLElement | null>(null)

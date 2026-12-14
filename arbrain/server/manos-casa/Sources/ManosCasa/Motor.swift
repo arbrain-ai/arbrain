@@ -79,11 +79,14 @@ final class Motor {
                 usleep(50_000)
                 if let v = AX.ventanas(app).first(where: { AX.windowID($0) == CGWindowID(id) }) { return (v, CGWindowID(id)) }
             }
+            if !AXIsProcessTrusted() { throw ErrorManos(Permisos.mensajeSinAccesibilidad) }
             throw ErrorManos("La ventana \(id) no es de la app (pid \(pid)) o ya se cerró. Usa `ventanas`.")
         }
         let visibles = vs.filter { AX.bool(AX.attr($0, kAXMinimizedAttribute)) != true }
         guard let v = visibles.first ?? vs.first else {
             if Permisos.sesionBloqueada() { throw ErrorManos("La sesión de la Mac está bloqueada: la app no responde por accesibilidad hasta desbloquear.") }
+            // Sin Accesibilidad el árbol sale vacío: no es que la app no tenga ventanas (14 dic 2026).
+            if !AXIsProcessTrusted() { throw ErrorManos(Permisos.mensajeSinAccesibilidad) }
             throw ErrorManos("La app (pid \(pid)) no tiene ventanas abiertas.")
         }
         return (v, AX.windowID(v) ?? 0)

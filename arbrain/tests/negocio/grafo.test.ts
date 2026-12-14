@@ -11,6 +11,7 @@ import Module from 'node:module'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { RUTA_EMBUDO, validarEmbudo, type Embudo } from '../../src/features/negocio/embudo'
+import { RUTA_HIPOTESIS } from '../../src/features/negocio/hipotesis'
 import {
   ANCHO_FILAS, cajaEtiqueta, construirGrafo, cruza, limpiar, MEDIDAS, orientacionPara, trazoSvg, type Grafo, type Orientacion, type Rect,
 } from '../../src/features/negocio/grafo'
@@ -125,8 +126,9 @@ test('el embudo de Daniel: la escalera completa en el dibujo', { skip: !hayEjemp
     // Las etiquetas importantes se leen en el dibujo.
     for (const accion of ['la escalera sube: masterclass', 'del video a la página del regalo', 'casos → tu show']) assert.ok(g.aristas.some(t => t.etiqueta === accion && t.ancla), `${o}: falta la etiqueta «${accion}»`)
     assert.ok(g.aristas.every(t => !t.etiqueta || t.ancla), `${o}: cada etiqueta de la escalera encuentra su pasillo`)
-    // El cuello (convertir cada video en contactos tuyos) es una etapa del dibujo con su marca.
-    assert.ok(g.etapas.find(n => n.id === 'lista.conversion')!.etapa.cuello.es)
+    // El cuello (el que declara hipotesis.json, 4 dic 2026) es una etapa del dibujo con su marca.
+    const cuelloHip = JSON.parse(readFileSync(new URL(`../../../${RUTA_HIPOTESIS}`, import.meta.url), 'utf8')).cuello?.etapa
+    assert.ok(g.etapas.find(n => n.id === cuelloHip)?.etapa.cuello.es, `${o}: el cuello ${cuelloHip} se marca en el dibujo`)
   }
 })
 

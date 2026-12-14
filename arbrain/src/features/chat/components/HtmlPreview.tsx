@@ -1,14 +1,14 @@
 'use client'
 import { tr } from '@/shared/i18n'
 import { memo, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
-  AppWindow, Code2, Eye, Copy, Check, Maximize2, Minimize2,
+  AppWindow, Code2, Eye, Copy, Check, Maximize2,
 } from 'lucide-react'
 import { ESTUDIO_INLINE } from '../lib/estudio-inline'
 import { sonda } from '../lib/tts-probe'
 import { esEdicionCliente } from '@/lib/edicion'
 import { blindarSrcDoc } from '../lib/html-blindado'
+import { VisorConSalida } from '@/shared/components/VisorConSalida'
 
 const EDICION_CLIENTE = esEdicionCliente()
 
@@ -86,43 +86,18 @@ function CopyBtn({ code }: { code: string }) {
   )
 }
 
+// Pantalla completa (30 nov 2026): el mismo visor con salida garantizada que los archivos del chat (VisorConSalida):
+// «Volver» arriba con safe-area, gesto desde el borde o arrastrando la barra, Esc y el atrás del sistema.
 function FullscreenHtml({ srcDoc, onClose }: { srcDoc: string; onClose: () => void }) {
-  useEffect(() => {
-    document.body.style.overflow = 'hidden'
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', h)
-    return () => {
-      document.body.style.overflow = ''
-      window.removeEventListener('keydown', h)
-    }
-  }, [onClose])
-
-  return createPortal(
-    <div className="fixed inset-0 z-[9999] bg-black/95 flex flex-col">
-      <div
-        className="shrink-0 flex items-center justify-between px-3 sm:px-4 py-2 sm:py-3 border-b border-border bg-black/40"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
-      >
-        <div className="flex items-center gap-2 text-muted">
-          <AppWindow size={14} className="text-violet-400" />
-          <span className="text-xs font-medium">{tr('Vista HTML')}</span>
-        </div>
-        <button
-          onClick={onClose}
-          className="p-2.5 sm:p-1.5 rounded-lg bg-card-active hover:bg-card-active text-foreground/70 hover:text-foreground transition-colors active:scale-90"
-        >
-          <Minimize2 size={16} />
-        </button>
-      </div>
+  return (
+    <VisorConSalida titulo={tr('Vista HTML')} icono={<AppWindow size={14} className="text-violet-400 shrink-0" />} onClose={onClose}>
       <iframe
         srcDoc={srcDoc}
         sandbox="allow-scripts"
         title={tr('Vista HTML')}
-        className="flex-1 w-full border-0 bg-[var(--l-gris-2,#0d0d12)]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        className="absolute inset-0 w-full h-full border-0 bg-[var(--l-gris-2,#0d0d12)]"
       />
-    </div>,
-    document.body,
+    </VisorConSalida>
   )
 }
 
