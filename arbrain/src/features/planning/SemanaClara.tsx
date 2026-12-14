@@ -114,7 +114,7 @@ export function barrasDeSemana(dias: string[], eventos: PlanEvent[], visible: (e
 }
 
 export function SemanaClara({ goals, guardarObjetivo, fecha, ventana, onVentana, snapshot, eventos, visible, color, tareas, zona, cargando, donde = 'seccion', leyenda, onDia, onAbrir, onMover, onEstirar, onCrear,
-  vista = 'horas', enfoque = false, diasVista = null, finDeSemana = true, tramo = TRAMO, compacta = false, etiquetaZona = null, plegado, dosColumnas = false, semanaPerfecta = false, corteRutina = null }: {
+  vista = 'horas', enfoque = false, diasVista = null, finDeSemana = true, tramo = TRAMO, compacta = false, etiquetaZona = null, plegado, dosColumnas = false, entera = false, semanaPerfecta = false, corteRutina = null }: {
   goals: { data: GoalSnapshot | null; error: string | null }
   /** El primer día visible y cuántos se ven (null hasta que la rejilla se mida: entonces manda la semana de `fecha`). */
   ventana?: { inicio: string | null; n: number }
@@ -143,6 +143,8 @@ export function SemanaClara({ goals, guardarObjetivo, fecha, ventana, onVentana,
   /** Pantalla completa (24 oct 2026): a la izquierda la temporada, el foco abierto con sus entregables y la lista de cada día; a la
    *  derecha la semana en horas a alto completo (7 columnas, de 5:00 a 22:00, sin scroll). Horas · Agenda dejan de ser excluyentes. */
   dosColumnas?: boolean
+  /** La Semana entera sin scroll (30 nov 2026): la rejilla toma el alto que queda y la hora se escala, a cualquier ancho. */
+  entera?: boolean
   /** La Semana Perfecta en fantasma detrás de los bloques (engrane › DRIP). La plantilla sale del almacén DRIP (useGobierno). */
   semanaPerfecta?: boolean
   /** La rutina a futuro no se pinta (26 oct 2026): los fantasmas de la Semana Perfecta solo hasta este instante. null = todos. */
@@ -211,7 +213,7 @@ export function SemanaClara({ goals, guardarObjetivo, fecha, ventana, onVentana,
   }, [vista, dosColumnas])
   const franjaPegada = <div ref={pegada} className={c.franjaPegada} data-franja-pegada>{franja}</div>
   const horasRejilla = (llenar: boolean) => <SemanaHoras listo={Boolean(snapshot) || !cargando} dias={onVentana ? undefined : dias} semana={semana} inicio={inicio} onVentana={onVentana} sinBarra={enfoque} hoy={hoy} ahora={ahora} bloques={bloques} todoElDia={todoElDia} barras={barras} estrellas={estrellas} onDia={onDia} donde={donde} barra={chips} amplia={enfoque}
-        diasVista={llenar ? 7 : diasVista} finDeSemana={finDeSemana} tramo={tramo} compacta={compacta} zona={etiquetaZona} llenar={llenar}
+        diasVista={dosColumnas ? 7 : diasVista} finDeSemana={finDeSemana} tramo={tramo} compacta={compacta} zona={etiquetaZona} llenar={llenar}
         todoElDiaAbierto={plegado?.todoElDia} onTodoElDia={plegado ? () => plegado.alternar('todoElDia') : undefined}
         onAbrir={onAbrir ? b => { const i = item(b); if (i) onAbrir(i) } : undefined}
         onMover={onMover ? (b, inicio, fin) => { const i = item(b); if (i) onMover(i, inicio, fin) } : undefined}
@@ -238,7 +240,7 @@ export function SemanaClara({ goals, guardarObjetivo, fecha, ventana, onVentana,
 
   // Pantalla completa (25 oct 2026, Daniel: «me quita la mitad de la pantalla del calendario»): la franja arriba y la rejilla con
   // todo el ancho y todo el alto que queda; la rejilla hace su propio scroll. Sustituye las dos columnas del 24 oct.
-  if (dosColumnas && vista === 'horas') return <section className={c.vista} data-dos-columnas data-llena aria-label={etiqueta}>
+  if ((dosColumnas || entera) && vista === 'horas') return <section className={c.vista} data-dos-columnas={dosColumnas || undefined} data-entera={entera || undefined} data-llena aria-label={etiqueta}>
     {franja}
     <div className={c.rejillaLlena}>
       {cargando && !snapshot ? <p className={c.leyendo}>{tr('Leyendo tu calendario…')}</p> : horasRejilla(true)}

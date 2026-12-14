@@ -1,20 +1,19 @@
 'use client'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Filter, Keyboard, PanelRightOpen, RefreshCw, Settings } from 'lucide-react'
-import { useModoPresentacion } from '@/shared/stores/presentacion-store'
-import { SEMANAS_MES, type Ajustes } from './ajustes'
+import { ChevronRight, Filter, Keyboard, PanelRightOpen, RefreshCw, Settings } from 'lucide-react'
+import { type Ajustes } from './ajustes'
 import { CUADRANTES, type Cuadrante, type Tarifa } from './drip'
-import { ListaCalendarios, type ControlLeyenda } from './Leyenda'
+import { type ControlLeyenda } from './Leyenda'
+import { bloquesDeCalendarios } from './categorias'
 import { ZonasDeMiVida } from './ZonasDeMiVida'
-import { DIAS_VISTA, type DiasVista } from './semana-horas'
 import e from './engrane.module.css'
-import { tr, trMarca } from '@/shared/i18n'
+import { tr } from '@/shared/i18n'
 
 /**
  * El engrane (10 oct 2026, Daniel: «en lugar de tener un botón de enfoque, otro de horas, otro de agenda, deberíamos tener un
  * botón tipo tres puntitos o engrane»). Concentra cómo se ve el calendario. Desde la ronda 3 (10 oct 2026) es UNA hoja igual en
- * Día, Semana y Mes: Vista (días, Enfoque, fines de semana, cómo se ve cada escala), Horas, calendarios, categorías y las acciones
- * al pie. Todo se guarda solo (ajustes.ts).
+ * Día, Semana y Mes. Desde el 30 nov 2026 es corta (el 80/20 del dueño): calendarios, «Mostrar reportes», «Avanzado» plegado y
+ * Actualizar; lo que dejó de elegirse vive fijo en `AJUSTES_FIJOS`. Todo se guarda solo (ajustes.ts).
  */
 export interface AccionesEngrane {
   onFiltros?: () => void
@@ -37,14 +36,13 @@ export interface DripEngrane {
 
 export function Engrane({ ajustes, poner, diasActual, leyenda, drip, matriz, acciones }: {
   ajustes: Ajustes; poner: (c: Partial<Ajustes>) => void
-  /** Los días que se ven ahora (con «Auto», los que caben). */
+  /** Los días que se ven ahora (con «Auto», los que caben). Ya no se pinta (30 nov 2026): los días a la vista van por el ancho. */
   diasActual: number
   leyenda: ControlLeyenda; drip?: DripEngrane; acciones: AccionesEngrane
   /** La matriz DRIP (te paga / paga poco) que antes vivía en la barra. */
   matriz?: ReactNode
 }) {
   const [abierto, setAbierto] = useState(false)
-  const presentacion = useModoPresentacion()
   const raiz = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!abierto) return
@@ -54,57 +52,44 @@ export function Engrane({ ajustes, poner, diasActual, leyenda, drip, matriz, acc
     return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', tecla, true) }
   }, [abierto])
   const cerrarY = (f?: () => void) => () => { setAbierto(false); f?.() }
-  const horas = Array.from({ length: 25 }, (_, h) => h)
 
   return <span ref={raiz} className={e.wrap} data-more-menu>
     <button className={e.boton} aria-label={tr('Ajustes del calendario')} aria-haspopup="dialog" aria-expanded={abierto} title={tr('Ajustes del calendario')} onClick={() => setAbierto(v => !v)}><Settings size={16} aria-hidden /></button>
     {abierto && <div className={e.hoja} role="dialog" aria-label={tr('Ajustes del calendario')}>
-      {/* Una sola hoja para Día, Semana y Mes (10 oct 2026, el dueño: «en pro de no repetir detalles»): los mismos ajustes, en el mismo
-          orden, sin importar la escala. Cada uno vale para todas las vistas donde tiene sentido. */}
-      <Seccion titulo={tr('Vista')}>
-        <Fila etiqueta={<>{tr('Días a la vista')}{ajustes.dias === null && diasActual > 0 && <small>{tr('{n} por el ancho', { n: diasActual })}</small>}</>}>
-          <Segmentos valor={ajustes.dias ?? 'auto'} opciones={[{ v: 'auto' as const, t: 'Auto' }, ...DIAS_VISTA.map(n => ({ v: n, t: String(n) }))]}
-            onCambio={n => poner({ dias: n === 'auto' ? null : n as DiasVista })} nombre={tr('Días a la vista')} />
-        </Fila>
-        <Interruptor etiqueta={tr('Enfoque')} ayuda={tr('Sin categorías ni subtítulos; las horas más altas')} valor={ajustes.enfoque} onCambio={v => poner({ enfoque: v })} />
-        <Interruptor etiqueta={tr('Fines de semana')} valor={ajustes.finDeSemana} onCambio={v => poner({ finDeSemana: v })} />
-        {/* Pantalla compartida (25 oct 2026, pedido del dueño): Arbrain no sabe cuándo se graba o se comparte, así que es un interruptor
-            de este equipo (el mismo modo presentación de «Hábitos de hoy»). Prendido, un hábito privado se ve como «Hábito privado». */}
-        <Interruptor etiqueta={tr('Pantalla compartida')} ayuda={tr('Al grabar o compartir: los hábitos privados se ven como «Hábito privado»')} valor={presentacion.activo} onCambio={v => { if (v !== presentacion.activo) presentacion.alternar() }} />
-        <Fila etiqueta={tr('Semana')}><Segmentos valor={ajustes.vistaSemana} opciones={[{ v: 'horas', t: trMarca('Horas') }, { v: 'agenda', t: trMarca('Agenda') }]} onCambio={v => poner({ vistaSemana: v })} nombre={tr('Ver la semana como')} /></Fila>
-        <Fila etiqueta={tr('Mes')}><Segmentos valor={ajustes.mesVista} opciones={[{ v: 'cuadricula', t: trMarca('Calendario') }, { v: 'recorrido', t: trMarca('Recorrido') }]} onCambio={v => poner({ mesVista: v })} nombre={tr('Ver el mes como')} /></Fila>
-        {ajustes.mesVista === 'cuadricula' && <Fila etiqueta={tr('Semanas del mes')}><Segmentos valor={ajustes.mesSemanas} opciones={SEMANAS_MES.map(n => ({ v: n, t: n ? String(n) : trMarca('Mes') }))} onCambio={n => poner({ mesSemanas: n })} nombre={tr('Semanas a la vista')} /></Fila>}
+      {/* El 80/20 (30 nov 2026, el dueño: «muchas cosas se mezclan… vamos a quitar tantas chingaderas… confío en tu criterio»). A la vista,
+          solo lo que se toca: qué calendarios se ven (UNA lista, antes partida en grupos que parecían dos listas) y los reportes. Lo
+          preconfigurado (zonas, DRIP, tarifa, semana perfecta, rutina, rechazados, tareas y atajos) vive en «Avanzado», plegado. Lo que
+          ya no se elige (vista de Semana y Mes, Enfoque, fines de semana, días a la vista, horas, densidad, zona) es fijo: AJUSTES_FIJOS. */}
+      {leyenda.calendarios && leyenda.alternarCalendario && <Seccion titulo={tr('Calendarios')}><div className={e.calendarios} data-plana>
+        {bloquesDeCalendarios(leyenda.calendarios).flatMap(b => b.calendarios).map(c => <label key={c.id}>
+          <input type="checkbox" checked={c.activo} onChange={() => leyenda.alternarCalendario!(c.id)} />
+          <i aria-hidden style={{ background: c.color ?? 'var(--muted)' }} /><span>{c.titulo}</span>
+        </label>)}
+      </div></Seccion>}
+      <Seccion titulo={tr('Reportes')}>
+        {/* Mostrar reportes (30 nov 2026, el dueño: «son botones que nunca utilizo»): el pie de reportes y revisiones, apagado por defecto. */}
+        <Interruptor etiqueta={tr('Mostrar reportes')} ayuda={tr('Reporte semanal y mensual, plan del mes y revisión del domingo al pie. Se siguen generando aunque no se vean')} valor={ajustes.mostrarReportes} onCambio={v => poner({ mostrarReportes: v })} />
       </Seccion>
-      <Seccion titulo={tr('Horas')}>
-        <Fila etiqueta={tr('Rango')}>
-          <span className={e.rango}>
-            <select aria-label={tr('Desde')} value={ajustes.desde} onChange={ev => poner({ desde: Number(ev.target.value) })}>{horas.slice(0, 21).map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
-            <span aria-hidden>–</span>
-            <select aria-label={tr('Hasta')} value={ajustes.hasta} onChange={ev => poner({ hasta: Number(ev.target.value) })}>{horas.slice(4).map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
-          </span>
-        </Fila>
-        <Fila etiqueta={tr('Densidad')}><Segmentos valor={ajustes.densidad} opciones={[{ v: 'comoda', t: trMarca('Cómoda') }, { v: 'compacta', t: trMarca('Compacta') }]} onCambio={v => poner({ densidad: v })} nombre={tr('Densidad')} /></Fila>
-        <Interruptor etiqueta={tr('Zona horaria')} ayuda={tr('En la esquina de las horas')} valor={ajustes.zona} onCambio={v => poner({ zona: v })} />
-      </Seccion>
-      {/* Zonas de mi vida (28 oct 2026, pedido del dueño: «en algún panel en la config activar y desactivar ciertas zonas de mi vida»): el fondo
-          de Día y Semana. Cada zona con su interruptor, sus horas y su color (el de una categoría). Se guarda por persona (useZonas). */}
-      <ZonasDeMiVida />
-      {leyenda.calendarios && leyenda.alternarCalendario && <Seccion titulo={tr('Calendarios')}><div className={e.calendarios}><ListaCalendarios calendarios={leyenda.calendarios} alternar={leyenda.alternarCalendario} poner={leyenda.ponerCalendarios} /></div></Seccion>}
-      {/* DRIP (24 oct 2026): reemplaza las categorías como color. Cuadrantes a la vista y la tarifa de recompra.
-          La matriz vive aquí desde el 25 oct 2026 (pedido del dueño: «la matriz va dentro del botón de config»): la barra queda en Hoy · ‹ › ·
-          fecha · D S M · + · engrane. Sin gobierno (la vista del chat), las cuatro pastillas de antes. */}
-      <Seccion titulo="DRIP">
-        {drip && (matriz ?? <div className={e.categorias}>{CUADRANTES.map(c => { const oculta = drip.ocultas.has(c.id)
-          return <button key={c.id} aria-pressed={!oculta} data-oculta={oculta || undefined} style={{ '--c': c.color } as CSSProperties} onClick={() => drip.alternar(c.id)} title={tr(c.lema)}><i aria-hidden />{tr(c.nombre)}</button> })}</div>)}
-        {drip && <TarifaRecompra drip={drip} />}
-        {drip && <Interruptor etiqueta={tr('Semana perfecta')} ayuda={drip.bloquesPerfectos ? tr('{n} bloques en fantasma detrás de tu semana', { n: drip.bloquesPerfectos }) : tr('Sin diseñar: dile a Levy «armemos mi semana perfecta»')} valor={ajustes.semanaPerfecta} onCambio={v => poner({ semanaPerfecta: v })} />}
-        <Interruptor etiqueta={tr('Rutina a futuro')} ayuda={tr('Día y Semana: lo que falta de tu rutina. Lo que ya pasó y tus compromisos se ven siempre')} valor={ajustes.rutinaFutura} onCambio={v => poner({ rutinaFutura: v })} />
-        <Interruptor etiqueta={tr('Eventos rechazados')} ayuda={tr('Los que rechazaste en Google')} valor={ajustes.rechazados} onCambio={v => poner({ rechazados: v })} />
-      </Seccion>
+      <details className={e.avanzado}>
+        <summary><ChevronRight size={13} aria-hidden />{tr('Avanzado')}</summary>
+        {/* Zonas de mi vida (28 oct 2026): el fondo de Día y Semana, por persona (useZonas). */}
+        <ZonasDeMiVida />
+        {/* DRIP (24 oct 2026): el color de cada evento; la matriz, la tarifa de recompra y lo que se pinta detrás de la semana. */}
+        <Seccion titulo="DRIP">
+          {drip && (matriz ?? <div className={e.categorias}>{CUADRANTES.map(c => { const oculta = drip.ocultas.has(c.id)
+            return <button key={c.id} aria-pressed={!oculta} data-oculta={oculta || undefined} style={{ '--c': c.color } as CSSProperties} onClick={() => drip.alternar(c.id)} title={tr(c.lema)}><i aria-hidden />{tr(c.nombre)}</button> })}</div>)}
+          {drip && <TarifaRecompra drip={drip} />}
+          {drip && <Interruptor etiqueta={tr('Semana perfecta')} ayuda={drip.bloquesPerfectos ? tr('{n} bloques en fantasma detrás de tu semana', { n: drip.bloquesPerfectos }) : tr('Sin diseñar: dile a Levy «armemos mi semana perfecta»')} valor={ajustes.semanaPerfecta} onCambio={v => poner({ semanaPerfecta: v })} />}
+          <Interruptor etiqueta={tr('Rutina a futuro')} ayuda={tr('Día y Semana: lo que falta de tu rutina. Lo que ya pasó y tus compromisos se ven siempre')} valor={ajustes.rutinaFutura} onCambio={v => poner({ rutinaFutura: v })} />
+          <Interruptor etiqueta={tr('Eventos rechazados')} ayuda={tr('Los que rechazaste en Google')} valor={ajustes.rechazados} onCambio={v => poner({ rechazados: v })} />
+        </Seccion>
+        {(acciones.onFiltros || acciones.tareas || acciones.onAtajos) && <div className={e.pie}>
+          {acciones.onFiltros && <button onClick={cerrarY(acciones.onFiltros)}><Filter size={14} aria-hidden />{tr('Filtros de tareas')}</button>}
+          {acciones.tareas && <button role="menuitemcheckbox" aria-checked={acciones.tareas.abierto} onClick={cerrarY(acciones.tareas.alternar)}><PanelRightOpen size={14} aria-hidden />{tr('Panel de tareas')}</button>}
+          {acciones.onAtajos && <button onClick={cerrarY(acciones.onAtajos)}><Keyboard size={14} aria-hidden />{tr('Atajos')}</button>}
+        </div>}
+      </details>
       <div className={e.pie}>
-        {acciones.onFiltros && <button onClick={cerrarY(acciones.onFiltros)}><Filter size={14} aria-hidden />{tr('Filtros de tareas')}</button>}
-        {acciones.tareas && <button role="menuitemcheckbox" aria-checked={acciones.tareas.abierto} onClick={cerrarY(acciones.tareas.alternar)}><PanelRightOpen size={14} aria-hidden />{tr('Panel de tareas')}</button>}
-        {acciones.onAtajos && <button onClick={cerrarY(acciones.onAtajos)}><Keyboard size={14} aria-hidden />{tr('Atajos')}</button>}
         <button disabled={acciones.actualizando} onClick={cerrarY(acciones.onActualizar)}><RefreshCw size={14} aria-hidden />{tr('Actualizar')}</button>
       </div>
     </div>}
@@ -113,14 +98,6 @@ export function Engrane({ ajustes, poner, diasActual, leyenda, drip, matriz, acc
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
   return <section className={e.seccion} aria-label={titulo}><h4>{titulo}</h4>{children}</section>
-}
-function Fila({ etiqueta, children }: { etiqueta: ReactNode; children: ReactNode }) {
-  return <div className={e.fila}><span>{etiqueta}</span>{children}</div>
-}
-function Segmentos<T extends string | number>({ valor, opciones, onCambio, nombre }: { valor: T; opciones: { v: T; t: string }[]; onCambio: (v: T) => void; nombre: string }) {
-  return <span className={e.segmentos} role="radiogroup" aria-label={nombre}>
-    {opciones.map(o => <button key={String(o.v)} role="radio" aria-checked={o.v === valor} onClick={() => onCambio(o.v)}>{tr(o.t)}</button>)}
-  </span>
 }
 function Interruptor({ etiqueta, ayuda, valor, onCambio }: { etiqueta: string; ayuda?: string; valor: boolean; onCambio: (v: boolean) => void }) {
   return <button className={e.interruptor} role="switch" aria-checked={valor} onClick={() => onCambio(!valor)}>

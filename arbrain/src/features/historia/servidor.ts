@@ -9,12 +9,13 @@
 import { spawn } from 'node:child_process'
 import { chmod, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { visible } from '@/features/cabina/explorador/arbol'
+import { relativaSegura, visible } from '@/features/cabina/explorador/arbol'
 import {
   carrilDe, esMain, eventoDe, fraseDe, nombreCarril, fraseJunta, nombreTrabajo, ordenarHecho, sinGuardarPorArea, tipoHecho, tituloHecho, FORMATO_LOG, mensajeVolver, motivoNoRegresable, ordenarCarriles, parsearDiff, parsearLog, resumenCodigo,
   resumenTexto, tipoArchivo, tituloVolver, areaDe, type ArchivoDiff, type Hecho, type Lugar, type Tira, type Carril, type CarrilCrudo, type DiffCambio, type Evento, type Historia, type PreviaVolver,
 } from './modelo'
 import { carriles as carrilesGrafo, refsPorCommit, type CommitGrafo, type Grafo } from './grafo'
+import { RUIDO, TOPE_LISTA, agruparSinGuardar, bloquesDeNuevo, estadoNube, parsearCuenta, parsearEstado, pareceBinario, pideAtencion, type DiffSinGuardar, type Nube, type SinGuardar } from './sin-guardar'
 
 export class ErrorHistoria extends Error { constructor(msg: string, public status = 400) { super(msg) } }
 
@@ -76,9 +77,6 @@ export function parsearWorktrees(texto: string): Copia[] {
   }
   return out
 }
-
-/** Lo que no es trabajo: los enlaces que cada copia de trabajo crea al nacer (dependencias, llaves locales, compilados). */
-const RUIDO = /(^|\/)(node_modules|\.next|\.turbo|\.env[^/]*|\.DS_Store)\/?$/
 
 /** Cambios sin guardar de una copia: lo tocado y lo nuevo, sin el ruido. 37 copias tardan ~6 s: se recuerda 90 s. */
 export function rutasSinGuardar(porcelana: string): string[] {
@@ -439,6 +437,105 @@ export async function leerDiffArchivo(raiz: string, sha: string, ruta: string): 
   if (!visible(ruta)) throw new ErrorHistoria('Archivo protegido: no se muestra desde aquí.', 403)
   if (a.binario) return { bloques: [], resumen: 'Archivo binario (imagen u otro): no se muestra como texto.' }
   return { bloques: recortar(parsearDiff(await git(raiz, ['diff', '-U3', '--no-renames', padre, c.sha, '--', ruta]))), resumen: resumenCodigo([a]) }
+}
+
+// ── Sin guardar y la nube (Taller › Historia, 24 nov 2026) ──
+
+/** La copia donde vive tu cerebro principal (la que tiene main sacada); si no la hay, la que se pidió. */
+async function copiaPrincipal(raiz: string): Promise<{ principal: string; ruta: string; encontrada: boolean }> {
+  const principal = await ramaPrincipal(raiz)
+  const copia = parsearWorktrees(await git(raiz, ['worktree', 'list', '--porcelain'])).find(c => c.rama === principal)
+  return { principal, ruta: copia?.ruta ?? raiz, encontrada: !!copia }
+}
+
+/** `git status` de la copia, archivo por archivo (sin juntar carpetas nuevas). Se recuerda 5 s: abrir varios archivos seguidos no lo repite. */
+const estadosCompletos = new Map<string, { en: number; r: Promise<string> }>()
+function estadoCompleto(ruta: string, fresco = false): Promise<string> {
+  const m = estadosCompletos.get(ruta)
+  if (!fresco && m && Date.now() - m.en < 5_000) return m.r
+  const r = git(ruta, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { timeout: 12_000, max: 8 * 1024 * 1024 })
+  estadosCompletos.set(ruta, { en: Date.now(), r })
+  r.catch(() => estadosCompletos.delete(ruta))
+  return r
+}
+
+/** La fecha más vieja de una lista de commits (el último renglón de `git log`, que va de nuevo a viejo). */
+const masViejoDe = (texto: string | null) => (texto ?? '').trim().split('\n').filter(Boolean).pop()
+
+/** Tu cerebro principal contra su copia en la nube, con las referencias locales: no sale a la red. */
+async function leerNube(ruta: string, principal: string): Promise<Nube | null> {
+  const remota = `origin/${principal}`
+  if (!(await gitQuizas(ruta, ['rev-parse', '--verify', '-q', `refs/remotes/${remota}^{commit}`]))) return { estado: 'sin-nube', adelante: 0, atras: 0 }
+  const cuenta = parsearCuenta(await gitQuizas(ruta, ['rev-list', '--left-right', '--count', `${principal}...${remota}`]))
+  if (!cuenta) return null
+  const [subir, bajar, comun] = await Promise.all([
+    cuenta.adelante ? gitQuizas(ruta, ['log', '--format=%cI', '-n', '5000', `${remota}..${principal}`]) : Promise.resolve(null),
+    cuenta.atras ? gitQuizas(ruta, ['log', '--format=%cI', '-n', '5000', `${principal}..${remota}`]) : Promise.resolve(null),
+    gitQuizas(ruta, ['rev-parse', '--git-common-dir']),
+  ])
+  const fechas = [masViejoDe(subir), masViejoDe(bajar)].filter((x): x is string => !!x).sort((a, b) => Date.parse(a) - Date.parse(b))
+  const leida = comun ? await mtime(path.resolve(ruta, comun.trim(), 'FETCH_HEAD')) : null
+  return { estado: estadoNube({ ...cuenta, hayNube: true }), ...cuenta, ...(fechas[0] ? { desde: fechas[0] } : {}), ...(leida ? { leida } : {}), referencia: remota }
+}
+
+/** Lo que está sin guardar en tu cerebro principal, por parte del cerebro, y cómo va contra la nube. Solo lee. */
+export async function leerSinGuardar(raiz: string, o: { ahora?: number } = {}): Promise<SinGuardar> {
+  const ahora = o.ahora ?? Date.now()
+  const avisos: string[] = []
+  const { principal, ruta, encontrada } = await copiaPrincipal(raiz)
+  if (!encontrada) avisos.push('No encontré la copia de tu cerebro principal: se muestra la de este trabajo.')
+  const [porcelana, nube] = await Promise.all([estadoCompleto(ruta, true), leerNube(ruta, principal).catch(() => null)])
+  if (!nube) avisos.push('No pude comparar con la nube.')
+  const entradas = parsearEstado(porcelana)
+  const lista = entradas.slice(0, TOPE_LISTA)
+  const tiempos = await enTandas(lista.filter(e => e.estado !== 'borrado'), 16, e => lstat(path.join(ruta, e.ruta)).then(s => s.isFile() ? s.mtimeMs : null, () => null))
+  const viejo = Math.min(...tiempos.filter((t): t is number => t != null))
+  const masViejo = Number.isFinite(viejo) ? new Date(viejo).toISOString() : undefined
+  const grupos = agruparSinGuardar(lista).map(g => ({ ...g, archivos: g.archivos.map(a => visible(a.ruta) ? a : { ...a, protegido: true }) }))
+  return {
+    total: entradas.length, grupos, ...(entradas.length > lista.length ? { recortado: true } : {}), ...(masViejo ? { masViejo } : {}),
+    nube, atencion: pideAtencion({ nube, total: entradas.length, masViejo }, ahora), leidoEn: new Date(ahora).toISOString(), avisos,
+  }
+}
+
+const TOPE_NUEVO = 1024 * 1024
+
+/** El cambio de UN archivo sin guardar contra lo último guardado (un archivo nuevo: todo su texto como añadido). Solo lee. */
+export async function leerDiffSinGuardar(raiz: string, pedida: string): Promise<DiffSinGuardar> {
+  const seg = relativaSegura(pedida)
+  if ('error' in seg || !seg.rel) throw new ErrorHistoria('Ruta inválida.', 400)
+  const rel = seg.rel
+  if (!visible(rel)) throw new ErrorHistoria('Archivo protegido: no se muestra desde aquí.', 403)
+  const { ruta } = await copiaPrincipal(raiz)
+  const e = parsearEstado(await estadoCompleto(ruta)).find(x => x.ruta === rel)
+  if (!e) throw new ErrorHistoria('Ese archivo ya no tiene cambios sin guardar.', 404)
+  const base = { ruta: rel, area: areaDe(rel), estado: e.estado }
+  const textoOCodigo = tipoArchivo(rel, false) === 'texto' ? 'texto' as const : 'codigo' as const
+  const rutas = e.antes ? [e.antes, rel] : [rel]
+  const num = (await git(ruta, ['diff', '--numstat', '-M', 'HEAD', '--', ...rutas])).trim()
+  if (num) {
+    const [m, n] = num.split('\n')[0].split('\t')
+    if (m === '-') return { ...base, tipo: 'binario', mas: 0, menos: 0, bloques: [], resumen: 'Archivo binario (imagen u otro): no se muestra como texto.' }
+    const crudos = parsearDiff(await git(ruta, ['diff', '-U3', '-M', 'HEAD', '--', ...rutas]))
+    const bloques = recortar(crudos)
+    const lineas = (bs: typeof crudos) => bs.reduce((s, b) => s + b.lineas.length, 0)
+    return { ...base, tipo: textoOCodigo, mas: Number(m) || 0, menos: Number(n) || 0, bloques, resumen: textoOCodigo === 'texto' ? resumenTexto(crudos) : resumenCodigo([{ mas: Number(m) || 0, menos: Number(n) || 0 }]), ...(lineas(bloques) < lineas(crudos) ? { recortado: true } : {}) }
+  }
+  if (e.estado !== 'nuevo') return { ...base, tipo: textoOCodigo, mas: 0, menos: 0, bloques: [], resumen: 'Solo cambió su permiso o su formato: el texto es el mismo.' }
+  // Nuevo y sin historia: se lee del disco, sin salir del repo ni seguir enlaces.
+  const raizReal = await realpath(ruta)
+  const abs = path.resolve(raizReal, rel)
+  const st = await lstat(abs).catch(() => null)
+  if (!st || !abs.startsWith(raizReal + path.sep)) throw new ErrorHistoria('Ese archivo ya no está.', 404)
+  if (st.isSymbolicLink()) return { ...base, tipo: 'binario', mas: 0, menos: 0, bloques: [], resumen: 'Es un enlace a otro lugar: no se muestra.' }
+  if (!st.isFile()) return { ...base, tipo: 'binario', mas: 0, menos: 0, bloques: [], resumen: 'Es una carpeta con su propia historia: no se muestra como texto.' }
+  const dirReal = await realpath(path.dirname(abs)).catch(() => null)
+  if (!dirReal || !(dirReal + path.sep).startsWith(raizReal + path.sep)) throw new ErrorHistoria('La carpeta apunta fuera del repo.', 403)
+  if (st.size > TOPE_NUEVO) return { ...base, tipo: 'binario', mas: 0, menos: 0, bloques: [], resumen: 'Archivo muy grande: ábrelo para leerlo completo.' }
+  const buf = await readFile(abs)
+  if (pareceBinario(buf)) return { ...base, tipo: 'binario', mas: 0, menos: 0, bloques: [], resumen: 'Archivo binario (imagen u otro): no se muestra como texto.' }
+  const { bloques, mas, recortado } = bloquesDeNuevo(buf.toString('utf8'), TOPE_LINEAS)
+  return { ...base, tipo: textoOCodigo, mas, menos: 0, bloques, resumen: textoOCodigo === 'texto' ? (mas === 1 ? 'Archivo nuevo: 1 renglón' : `Archivo nuevo: ${mas} renglones`) : resumenCodigo([{ mas, menos: 0 }]), ...(recortado ? { recortado } : {}) }
 }
 
 // ── Volver ──

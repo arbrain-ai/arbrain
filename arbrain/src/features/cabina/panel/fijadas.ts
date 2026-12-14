@@ -49,8 +49,8 @@ export function guardable(f: Pick<Fijada, 'id' | 'input' | 'guardada'>): boolean
   return f.input.vista === 'reporte' || (f.input.vista === 'lienzo' && !!f.input.paginaId)
 }
 
-/** 'tareas' y 'taller' son las de la casa; lo demás es el id de una fijada. */
-export type PestanaPanel = 'tareas' | 'taller' | (string & {})
+/** 'taller' es la de la casa; lo demás es el id de una fijada. (Tareas se retiró el 3 dic 2026: pestanas-fuera.ts › TAREAS.) */
+export type PestanaPanel = 'taller' | (string & {})
 
 /** Vistas que ya no son pestaña propia: pedirlas abre el Taller en su pestaña (y una fijada vieja se suelta al cargar). */
 
@@ -185,7 +185,7 @@ export interface Origen {
 
 interface Estado {
   fijadas: Fijada[]
-  /** El acomodo de Daniel: Tareas (si está abierta) y las fijadas, en su orden. El Taller va aparte, fijo a la derecha. */
+  /** El acomodo de Daniel: las fijadas, en su orden. El Taller va aparte, fijo a la derecha. */
   orden: string[]
   taller: boolean
   /** Ancladas a la izquierda (como las fijadas de Chrome): primero en su tira y solo con su ícono. */
@@ -202,10 +202,10 @@ interface Estado {
   /** Fija (o trae al frente) una vista; devuelve el id de la pestaña que quedó. */
   fijar: (id: string, input: MostrarInput, activar?: boolean, origen?: Origen) => string
   soltar: (id: string) => void
-  /** Cierra cualquier pestaña: Tareas, Taller o una fijada. */
+  /** Cierra cualquier pestaña: el Taller o una fijada. */
   cerrar: (clave: PestanaPanel) => void
-  /** Reabre Tareas o el Taller (desde «+») y la deja a la vista. */
-  abrirCasa: (clave: 'tareas' | 'taller') => void
+  /** Reabre el Taller (desde «+») y lo deja a la vista. */
+  abrirCasa: (clave: 'taller') => void
   /** Quita TODA pestaña de esa vista o ruta (Levy con `soltar: true`), la haya abierto quien la haya abierto; devuelve las que cerró. */
   soltarVista: (input: MostrarInput) => Fijada[]
   /** Igual, pero solo dice si había alguna. */
@@ -260,13 +260,13 @@ export const usePanelFijadas = create<Estado>((set, get) => {
   }
   return {
     fijadas: [],
-    // Edición cliente: no hay Tareas (Todoist y la planificación son de Daniel); el panel nace con el Taller.
-    orden: CLIENTE ? [] : [TAREAS],
+    // Sin Tareas (3 dic 2026, también en la edición cliente): el panel nace con el Taller y, al cargar, a la vista queda el Día.
+    orden: [],
     taller: true,
     ancladas: [],
     enVentana: {},
     ajenas: [],
-    activa: CLIENTE ? TALLER : TAREAS,
+    activa: TALLER,
     cargado: false,
     cargar: () => {
       if (get().cargado) return
@@ -274,13 +274,16 @@ export const usePanelFijadas = create<Estado>((set, get) => {
       const crudo = leerAcomodo()
       const semilla = CLIENTE ? siembraCalendario(fijadas, CLIENTE, marcarSembrado()) : null
       if (semilla) fijadas = [semilla, ...fijadas]
+      // Un acomodo guardado con «tareas» (la pestaña retirada el 3 dic 2026) la suelta aquí y se reescribe sin ella.
+      const conTareas = Array.isArray((crudo as { orden?: unknown } | null)?.orden) && ((crudo as { orden: unknown[] }).orden).includes(TAREAS)
       const acomodo = normalizarAcomodo(crudo, fijadas.map(f => f.id))
-      if (CLIENTE) acomodo.orden = acomodo.orden.filter(c => c !== TAREAS)
       // El calendario sembrado va primero (tras las ancladas) y queda a la vista.
       if (semilla) acomodo.orden = conAncladas([semilla.id, ...acomodo.orden.filter(c => c !== semilla.id)], acomodo.ancladas)
       const enVentana = normalizarEnVentana((crudo as { enVentana?: unknown } | null)?.enVentana, todasLasClaves(acomodo.orden, acomodo.taller))
-      set({ fijadas, ...acomodo, enVentana, cargado: true, ...(semilla ? { activa: semilla.id } : {}) })
-      if (semilla) escribir(fijadas, acomodo.orden, acomodo.taller, acomodo.ancladas, enVentana)
+      // Al abrir, a la vista el Calendario (donde viven las tareas y «Esperan tu toque»); sin él, la primera pestaña o el Taller.
+      const activa = semilla?.id ?? fijadas.find(f => alias(f.input).vista === 'calendario' && ventanaDe(enVentana, f.id) === propia)?.id ?? acomodo.orden.find(c => ventanaDe(enVentana, c) === propia) ?? TALLER
+      set({ fijadas, ...acomodo, enVentana, cargado: true, activa })
+      if (semilla || conTareas) escribir(fijadas, acomodo.orden, acomodo.taller, acomodo.ancladas, enVentana)
       // Otra ventana fijó, soltó, movió o se llevó algo: aquí se ve igual.
       escuchar(m => {
         if (m.tipo !== 'fijadas') return
@@ -293,7 +296,7 @@ export const usePanelFijadas = create<Estado>((set, get) => {
         const acomodo = normalizarAcomodo(m.orden ? { orden: m.orden, taller: m.taller, ancladas: m.ancladas ?? get().ancladas } : { orden: get().orden, taller: get().taller, ancladas: get().ancladas }, fijadas.map(f => f.id))
         const enVentana = m.enVentana ? normalizarEnVentana(m.enVentana, todasLasClaves(acomodo.orden, acomodo.taller)) : get().enVentana
         // La pestaña que otra ventana trajo al frente solo cambia ESTA ventana si vive aquí.
-        const activa = m.activa && (fijadas.some(f => f.id === m.activa) || m.activa === TAREAS || m.activa === TALLER) && ventanaDe(enVentana, m.activa) === propia ? { activa: m.activa } : {}
+        const activa = m.activa && (fijadas.some(f => f.id === m.activa) || m.activa === TALLER) && ventanaDe(enVentana, m.activa) === propia ? { activa: m.activa } : {}
         set({ fijadas, ...acomodo, enVentana, ajenas, ...activa })
       })
     },
@@ -353,7 +356,6 @@ export const usePanelFijadas = create<Estado>((set, get) => {
     abrirCasa: (clave) => {
       get().cargar()
       if (clave === TALLER) guardarTodo({ taller: true, activa: TALLER }, TALLER)
-      else if (!CLIENTE) guardarTodo({ orden: get().orden.includes(TAREAS) ? get().orden : [...get().orden, TAREAS], activa: TAREAS }, TAREAS)
     },
     activar: (activa) => set({ activa }),
     marcarGuardada: (id, guardada) => {
@@ -391,7 +393,6 @@ export const usePanelFijadas = create<Estado>((set, get) => {
       // El Studio manda: las que aquí no se pintan quedan como ajenas (y se van cuando él ya no las trae).
       const ajenas = separarAjenas({ fijadas: validas, orden: e.orden, ancladas: e.ancladas }, esAjena)
       const acomodo = normalizarAcomodo({ orden: e.orden, taller: e.taller, ancladas: e.ancladas }, fijadas.map(f => f.id))
-      if (CLIENTE) acomodo.orden = acomodo.orden.filter(c => c !== TAREAS)
       const claves = todasLasClaves(acomodo.orden, acomodo.taller), activa = get().activa
       const sigue = claves.includes(activa)
       // Quitar `ancladas` antes de guardarTodo: normaliza contra las claves nuevas.

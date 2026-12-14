@@ -156,3 +156,137 @@
 /* los errores de la receta, abajo, en palabras */
 .errores { position: absolute; left: 20px; right: 20px; bottom: 16px; padding: 10px 14px; border-radius: 12px; font-size: 15px; line-height: 1.35;
   color: var(--dolor); background: color-mix(in srgb, var(--dolor) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--dolor) 40%, transparent); }
+
+/* ── v21 «Sistema nervioso» (30 nov 2026) ── */
+/* Sin placa: la isla se apoya en el lienzo (el foco es un anillo, no un rectángulo). */
+.isla[data-placa=no] { background: none; box-shadow: none; border-radius: 0; contain: layout paint; }
+.isla[data-placa=no]::before { display: none; }
+
+/* foco */
+.foco { position: relative; width: 100%; height: 100%; }
+.focoSvg { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; overflow: visible; }
+.focoDisco { fill: color-mix(in srgb, var(--oro) 7%, var(--placa-abajo)); stroke: color-mix(in srgb, var(--oro) 45%, transparent); stroke-width: 3; }
+.focoArco { fill: none; stroke: color-mix(in srgb, var(--foreground) 14%, transparent); stroke-linecap: round; }
+.focoArco[data-lleno] { stroke: var(--oro); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--oro) 55%, transparent)); }
+.focoArco[data-siguiente] { stroke: color-mix(in srgb, var(--oro) 38%, transparent); }
+.focoMarca { fill: color-mix(in srgb, var(--foreground) 22%, transparent); }
+.focoMarca[data-lleno] { fill: var(--oro); }
+.focoCentro { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+.focoCeja { font-size: 30px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; color: var(--oro); }
+.focoCifra { display: flex; align-items: baseline; font-family: var(--serif-ui, serif); line-height: 0.9; color: var(--foreground); }
+.focoCifra b { font-size: 260px; font-weight: 600; letter-spacing: -0.03em; }
+.focoCifra small { font-size: 110px; font-weight: 500; color: var(--muted); }
+.focoUnidad { font-size: 34px; font-weight: 700; color: var(--muted); }
+.focoMes { margin-top: 10px; font-size: 34px; font-weight: 650; color: var(--muted); }
+.focoMes b { font-family: var(--serif-ui, serif); font-size: 64px; font-weight: 600; color: var(--tinta); margin-right: 2px; }
+.focoBotones { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; display: flex; justify-content: center; gap: 18px; }
+.focoBotones .boton { font-size: 26px; }
+
+/* calendario */
+.cal { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 14px; }
+.calCabeza { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; min-width: 0; }
+.calTitulos { min-width: 0; }
+.calTitulos .ceja { margin: 0 0 4px; }
+.calTitulo { margin: 0; font-family: var(--serif-ui, serif); font-size: 44px; font-weight: 600; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calBoton { flex: none; height: 56px; }
+.calCuerpo { position: relative; flex: 1; min-height: 0; overflow: auto; border-radius: 22px; background: var(--background, transparent);
+  box-shadow: inset 0 0 0 1px var(--border-subtle, var(--border)); }
+.calEspera { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 22px; }
+
+/* ── v22 «el modelo vivo» (4 dic 2026): cuello, perillas y decisión abierta (fuente `hipotesis`) ── */
+.sello { display: inline-flex; align-items: center; align-self: flex-start; height: 36px; padding: 0 18px; border-radius: 999px; white-space: nowrap;
+  border: 2px dashed var(--tinta); color: var(--tinta); font-size: 15px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
+.sello[data-tono=oro] { border-style: solid; border-color: var(--oro); background: var(--oro); color: #1a0f00; }
+.sello[data-tono=dolor] { border-style: solid; border-color: var(--dolor); color: var(--dolor); }
+.sello[data-tono=gris] { border-color: var(--muted); color: var(--muted); }
+.sello[data-tono=roto] { border-style: dotted; border-color: var(--dolor); color: var(--dolor); }
+.aviso { margin: 0; font-size: 16px; line-height: 1.3; color: var(--dolor); }
+
+.cuello { height: 100%; display: flex; flex-direction: column; gap: 14px; }
+.cuelloFila { display: flex; gap: 56px; min-height: 0; }
+.cuelloMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.cuelloPalanca { flex: none; width: 520px; display: flex; flex-direction: column; gap: 10px; padding-left: 40px; border-left: 2px dotted color-mix(in srgb, var(--oro) 55%, transparent); }
+.cuelloPalTexto { margin: 0; font-family: var(--serif-ui, serif); font-style: italic; font-size: 30px; font-weight: 600; line-height: 1.22; text-wrap: pretty; }
+.cuelloPalRuta { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--tinta); }
+.cuelloCeja { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--oro); }
+.cuelloCeja span { color: var(--tinta); }
+.cuelloTexto { margin: 0; font-family: var(--serif-ui, serif); font-size: 46px; font-weight: 600; line-height: 1.16; letter-spacing: -0.01em; text-wrap: pretty; }
+.cuelloTexto[data-sin] { font-size: 30px; color: var(--muted); }
+.cuelloPie { display: flex; align-items: center; gap: 16px; font-size: 17px; line-height: 1.3; color: var(--muted); }
+.cuelloPie > span:last-child:not(.sello) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuelloBotones { margin-top: auto; height: 52px; display: flex; justify-content: flex-end; gap: 14px; }
+.cuelloBotones .boton { font-size: 19px; }
+
+.perillas { height: 100%; display: flex; flex-direction: column; gap: 40px; }
+.perNota { margin: 0; text-align: center; font-size: 28px; font-weight: 600; color: var(--muted); }
+.perFalta { margin: 0; font-size: 30px; line-height: 1.3; color: var(--muted); }
+.perCols { flex: 1; min-height: 0; display: flex; }
+.perCol { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 16px; padding: 0 44px; }
+.perCol + .perCol::before { content: ''; position: absolute; left: 0; top: 4%; bottom: 4%; border-left: 2px dotted color-mix(in srgb, var(--foreground) 18%, transparent); }
+.chip { max-width: 100%; padding: 12px 30px; border-radius: 999px; border: 3px solid var(--tinta); color: var(--tinta); font-size: 33px; font-weight: 750; line-height: 1.2; }
+.chip[data-mueve] { border-color: var(--oro); color: var(--foreground); }
+.perFlecha { flex: none; width: 30px; height: 84px; overflow: visible; }
+.perFlecha path { fill: none; stroke: var(--oro); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.perTexto { margin: 12px 0 0; font-family: var(--serif-ui, serif); font-style: italic; font-size: 42px; font-weight: 600; line-height: 1.26; text-wrap: pretty; }
+.perPie { margin-top: auto; display: flex; align-items: center; gap: 16px; font-size: 25px; color: var(--muted); }
+.perPie .sello, .jgPregunta .sello { align-self: center; height: 46px; padding: 0 22px; font-size: 19px; }
+.jgPregunta .sello { align-self: flex-start; }
+
+.juegos { position: relative; width: 100%; height: 100%; }
+.jgPregunta { position: absolute; left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 20px; }
+.jgQ { margin: 0; font-family: var(--serif-ui, serif); font-size: 74px; font-weight: 600; line-height: 1.05; letter-spacing: -0.015em; text-wrap: balance; }
+.jgCita { margin: 0; font-family: var(--serif-ui, serif); font-style: italic; font-size: 38px; font-weight: 600; line-height: 1.25; }
+.jgQuien { font-family: var(--font-sans); font-style: normal; font-size: 22px; font-weight: 650; color: var(--muted); }
+.jgFiltro { margin: 0; font-size: 27px; line-height: 1.35; color: var(--muted); }
+.jgOrbe { position: absolute; display: grid; place-items: center; text-align: center; border-radius: 50%; border: 3px dashed color-mix(in srgb, var(--tinta) 75%, transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--tinta) 12%, transparent), transparent); }
+.jgOrbe[data-elegida] { border-style: solid; border-color: var(--oro); background: radial-gradient(closest-side, color-mix(in srgb, var(--oro) 30%, transparent), transparent); }
+.jgOrbe[data-otra] { opacity: 0.4; }
+.jgNombre { padding: 0 22px; font-family: var(--serif-ui, serif); font-size: 44px; font-weight: 600; line-height: 1.1; }
+.jgTexto { position: absolute; margin: 0; text-align: center; font-size: 27px; line-height: 1.3; color: var(--muted); }
+
+/* ── v22 · el embudo del BI (6 dic 2026): pasos tal cual; «sin medir» es un hueco punteado, nunca 0; el paso donde más
+   se cae, en dolor; los «aparte» en tarjetas punteadas y sin porcentaje. Posiciones de `embudo.ts › geometriaEmbudo`. ── */
+.embudo { position: relative; width: 100%; height: 100%; }
+.embudo p { margin: 0; position: absolute; }
+.emFalta { height: 100%; display: grid; place-items: center; text-align: center; font-size: 32px; color: var(--muted); }
+.emFalta p { margin: 0; max-width: 80%; }
+.emSvg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.emFrase { font-family: var(--serif-ui, serif); font-size: 34px; font-weight: 600; line-height: 1.3; text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.emFrase b { color: var(--oro); }
+.emEtiqueta { text-align: center; font-size: 28px; font-weight: 750; line-height: 1.25; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.emNumero { text-align: center; font-size: 64px; font-weight: 750; line-height: 1.22; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
+.emNumero[data-sin] { font-family: var(--serif-ui, serif); font-style: italic; font-size: 38px; font-weight: 600; line-height: 1.85; color: var(--muted); }
+.emNota { text-align: center; font-size: 19px; line-height: 1.3; color: var(--muted); text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.emBarra { fill: color-mix(in srgb, var(--tinta) 72%, transparent); }
+.emBarra[data-peor] { fill: var(--dolor); }
+.emHueco { fill: none; stroke: var(--muted); stroke-width: 3; stroke-dasharray: 10 9; opacity: 0.7; }
+.emHuecoTexto { text-align: center; font-family: var(--serif-ui, serif); font-size: 40px; font-weight: 600; line-height: 1; color: var(--muted); }
+.emPuente { fill: color-mix(in srgb, var(--tinta) 16%, transparent); }
+.emPuente[data-peor] { fill: color-mix(in srgb, var(--dolor) 22%, transparent); }
+.emSinPuente { stroke: var(--muted); stroke-width: 3; stroke-dasharray: 4 10; stroke-linecap: round; }
+.emSeparador { stroke: color-mix(in srgb, var(--foreground) 22%, transparent); stroke-width: 2.5; stroke-dasharray: 3 9; stroke-linecap: round; }
+.emPaso { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.emPct { height: 52px; padding: 0 22px; display: inline-flex; align-items: center; border-radius: 999px; white-space: nowrap;
+  background: var(--placa-arriba); border: 2px solid color-mix(in srgb, var(--tinta) 60%, transparent); color: var(--tinta);
+  font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.emPaso[data-peor] .emPct { background: var(--dolor); border-color: var(--dolor); color: #fff; }
+.emCae { font-size: 19px; font-weight: 850; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dolor); white-space: nowrap; }
+.emApTitulo { font-size: 19px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.emTarjeta { position: absolute; box-sizing: border-box; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; border-radius: 26px;
+  border: 2.5px dashed color-mix(in srgb, var(--oro) 70%, transparent); }
+.emTarjeta p { position: static; }
+.emTarFila { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.emEtiqueta[data-aparte] { flex: 1; min-width: 0; text-align: left; font-size: 26px; }
+.emNumero[data-aparte] { flex: none; font-size: 56px; color: var(--oro); }
+.emNumero[data-aparte][data-sin] { font-size: 34px; line-height: 1.4; color: var(--muted); }
+.emNota[data-aparte] { text-align: left; font-size: 18px; }
+.emPie { font-size: 20px; line-height: 1.3; color: var(--muted); text-wrap: pretty;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.jgSinOpciones { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  border: 3px dashed var(--muted); border-radius: 999px; text-align: center; color: var(--muted); }
+.jgSinOpciones span { font-family: var(--serif-ui, serif); font-style: italic; font-size: 44px; font-weight: 600; line-height: 1.2; }
+.jgSinOpciones small { font-size: 27px; line-height: 1.3; }

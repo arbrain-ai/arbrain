@@ -12,7 +12,8 @@ import { instalacion } from '@/config'
 import { createSFClient } from '@/lib/supabase/sf-client'
 import { entornoHerramientas, python3, rutaTranscript } from './corpus'
 import { desdeRadar, dosisProvisional, leerTranscriptMd, normalizarDosis, normalizarIdeas, normalizarLazo, normalizarRanking } from './modelo'
-import type { CanalCuartel, Descarga, FichaCanal, EstadoSensor, Inicio, LecturaCanal, LecturaCuartel, LecturaMentalidad, Tema, Transcript, VideoCuartel, VideoMentalidad, VideoPropio } from './tipos'
+import type { Frescura } from './frescura'
+import type { CanalCuartel, Descarga, FichaCanal, ResultadoBusqueda, EstadoSensor, Inicio, LecturaCanal, LecturaCuartel, LecturaMentalidad, Tema, Transcript, VideoCuartel, VideoMentalidad, VideoPropio } from './tipos'
 
 const RAICES = () => [process.env.BUSINESS_OS_ROOT, instalacion().raizRepoRespaldo, path.join(process.cwd(), '..')].filter(Boolean) as string[]
 export const raiz = (): string | null => RAICES().find(r => existsSync(path.join(r, '.claude', 'memory', 'MEMORY.md'))) ?? null
@@ -34,7 +35,7 @@ export async function leerCuartel(): Promise<LecturaCuartel> {
   const leido = new Date().toISOString()
   if (!R) return { universo: null, videos: [], outliers: [], estado: null, dosis: null, ideas: [], ranking: {}, lazo: null, fuente: 'vacio', inicio: null, avisos: ['No encontré la carpeta del cerebro en esta máquina.'], leido }
   const base = dirCuartel(R)
-  const [universo, videosV, outliersV, estado, dosisRaw, ideasRaw, rankingRaw, lazoRaw, inicio] = await Promise.all([
+  const [universo, videosV, outliersV, estado, dosisRaw, ideasRaw, rankingRaw, lazoRaw, inicio, frescura] = await Promise.all([
     json<{ canales?: CanalCuartel[]; temas?: Tema[]; capas?: string[]; generado?: string }>(path.join(base, 'vistas', 'universo.json')),
     json<{ videos?: VideoCuartel[] }>(path.join(base, 'vistas', 'videos.json')),
     json<{ outliers?: VideoCuartel[] }>(path.join(base, 'vistas', 'outliers.json')),
@@ -44,6 +45,7 @@ export async function leerCuartel(): Promise<LecturaCuartel> {
     json(path.join(base, 'cerebro', 'ranking.json')),
     json(path.join(base, 'cerebro', 'lazo.json')),
     leerInicio(R),
+    json<Frescura>(path.join(base, 'vistas', 'frescura.json')),
   ])
 
   let videos = videosV?.videos ?? [], outliers = outliersV?.outliers ?? []
@@ -79,7 +81,8 @@ export async function leerCuartel(): Promise<LecturaCuartel> {
   canales = await marcarEstudio(R, canales)
   return {
     universo: canales.length ? { canales, temas: universo?.temas ?? [], capas: universo?.capas ?? [], generado: universo?.generado } : null,
-    videos, outliers, estado, dosis, ideas: normalizarIdeas(ideasRaw), ranking: normalizarRanking(rankingRaw), lazo: normalizarLazo(lazoRaw), fuente, inicio, avisos, leido,
+    videos, outliers, estado, dosis, ideas: normalizarIdeas(ideasRaw), ranking: normalizarRanking(rankingRaw), lazo: normalizarLazo(lazoRaw), fuente, inicio,
+    frescura: frescura?.superficies ? frescura : null, avisos, leido,
   }
 }
 
@@ -246,6 +249,36 @@ export async function leerFichaCanal(channelId: string): Promise<FichaCanal | nu
     })
   })
 }
+
+// ── Buscador de canales (24 nov 2026: «buscar cualquier canal desde esta interfaz… ahora que tengo YouTube bloqueado») ──
+
+/** El buscador habla por `cu_buscar.py` (la llave y el libro de cuota viven ahí, nunca aquí). Código 2 = pedido rechazado. */
+export class ErrorBuscador extends Error { constructor(mensaje: string, readonly estado = 502) { super(mensaje) } }
+
+function correrBuscador<T>(args: string[], ms: number): Promise<T> {
+  const R = raiz()
+  const guion = R ? path.join(R, 'arbrain', 'server', 'scripts', 'cuartel', 'cu_buscar.py') : null
+  if (!R || !guion || !existsSync(guion)) return Promise.reject(new ErrorBuscador('El buscador no está instalado en esta máquina.', 404))
+  return new Promise((resolver, rechazar) => {
+    execFile(python3(), [guion, ...args], { cwd: R, env: { ...entornoHerramientas(), BUSINESS_OS_ROOT: R }, timeout: ms, maxBuffer: 8 << 20 }, (e, out) => {
+      let j: (T & { error?: string; codigo?: number }) | null = null
+      try { j = JSON.parse(out.trim().split('\n').pop() ?? '') } catch { /* abajo */ }
+      if (j?.error) return rechazar(new ErrorBuscador(j.error, j.codigo === 2 ? 400 : j.codigo === 3 ? 429 : 502))
+      if (!j) return rechazar(new ErrorBuscador(e && (e as { killed?: boolean }).killed ? 'YouTube tardó demasiado. Intenta de nuevo.' : 'El buscador falló.'))
+      resolver(j)
+    })
+  })
+}
+
+export { textoValido as textoBusqueda } from './buscar-modelo'
+
+/** Canales de YouTube que coinciden con lo que escribió (nombre, @handle o enlace). */
+export const buscarCanales = (q: string) => correrBuscador<ResultadoBusqueda>(['--buscar', q], 30000)
+
+/** La ficha de CUALQUIER canal, en vivo de YouTube (sus últimos largos con su ×N), con la forma de `leerFichaCanal`. */
+export const fichaEnVivo = (channelId: string) => canalValido(channelId)
+  ? correrBuscador<FichaCanal>(['--canal', channelId], 30000)
+  : Promise.reject(new ErrorBuscador('Canal inválido.', 400))
 
 // ── Descargas con su botón (al Studio; servibles al teléfono) ────────────────
 

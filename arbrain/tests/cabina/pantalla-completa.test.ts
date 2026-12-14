@@ -1,7 +1,7 @@
 // Pantalla completa con Levy a la mano (5 oct 2026): qué abre cada destino, qué hace cada tecla y qué se recuerda.
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { accionDeTecla, distanciaAlFondo, leerRecuerdo, scrollParaDistancia, vistaDeDestino, vistaDeRuta } from '../../src/features/cabina/panel/pantalla-completa'
+import { accionDeTecla, centroSemaforos, distanciaAlFondo, leerRecuerdo, scrollParaDistancia, vistaDeDestino, vistaDeRuta } from '../../src/features/cabina/panel/pantalla-completa'
 
 const tecla = (o: Partial<{ code: string; key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; defaultPrevented: boolean }>) =>
   ({ code: '', key: '', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...o })
@@ -56,4 +56,14 @@ test('el scroll del chat vuelve a la misma distancia del fondo aunque cambie el 
   assert.equal(d, 300)
   assert.equal(scrollParaDistancia({ scrollHeight: 6200, clientHeight: 700 }, d), 5200)
   assert.equal(scrollParaDistancia({ scrollHeight: 500, clientHeight: 700 }, d), 0)
+})
+
+test('barra fundida (13 dic 2026): los botones de la ventana van al centro de la tira, en puntos y sin ruido de subpíxel', () => {
+  assert.equal(centroSemaforos({ top: 0, height: 45 }), 22.5)
+  assert.equal(centroSemaforos({ top: 0, height: 58.5 }), 29.25, 'a zoom 1.3 la tira crece y el centro con ella')
+  assert.equal(centroSemaforos({ top: 0, height: 45.07 }), 22.5, 'redondeado a ¼ de punto')
+  assert.equal(centroSemaforos({ top: -2, height: 45 }), 22.5, 'nunca por encima del borde de la ventana')
+  assert.equal(centroSemaforos(null), null)
+  assert.equal(centroSemaforos({ top: 0, height: 0 }), null, 'sin cabecera medible no se pide nada')
+  assert.equal(centroSemaforos({ top: Number.NaN, height: 45 }), null)
 })

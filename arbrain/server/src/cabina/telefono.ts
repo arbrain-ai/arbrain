@@ -46,8 +46,10 @@ export async function avisarAlTelefono(raw: Record<string, unknown>, enviar: Env
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ title: `📱 ${nombre}`.slice(0, 120), body: enfoque.slice(0, 300), url, tag: `telefono-${Date.now().toString(36)}`, source: 'cabina:telefono', kind: 'agente', ...(usuario ? { userId: usuario } : {}) }),
     })
-    const body = await r.json().catch(() => ({})) as { sent?: number; error?: string; reason?: string }
+    const body = await r.json().catch(() => ({})) as { sent?: number; error?: string; reason?: string; callado?: string }
     if (!r.ok || body.error) return { ok: false, url, texto: `el push no salió (${body.error ?? r.status})` }
+    // La compuerta (14 dic 2026): de 21:30 a 05:30 no suena; queda en su campana y entra al reporte de las 05:30.
+    if (body.callado) return { ok: true, url, texto: body.callado === 'silencio' ? `es hora de dormir de ${DUENO} (21:30 a 05:30): quedó en su campana sin sonar y lo verá en el reporte de las 05:30` : `ya le había sonado lo mismo hoy: quedó en su campana sin sonar` }
     if (!body.sent) return { ok: false, url, texto: `el aviso quedó en la campana pero ningún iPhone de ${DUENO} está suscrito (${body.reason ?? 'sin suscripciones'})` }
     return { ok: true, url, texto: `push enviado a ${body.sent} dispositivo(s) de ${DUENO}` }
   } catch (e) {

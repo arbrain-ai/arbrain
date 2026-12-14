@@ -36,6 +36,8 @@ interface Props {
   ancla?: RefObject<HTMLElement | null>
 }
 
+// RETIRADO DEL CHAT (11 dic 2026): el chat usa SelectorModelos.tsx (al estilo T3 Code). Este archivo queda para el
+// «antes» de las capturas y los QA que lo nombran (scripts/qa/*selector-modelo*, tests/visual/*model*).
 // Selector único de modelos (2 oct 2026, pedido de Daniel): los modelos encendidos en Configuración → Modelos,
 // Claude (suscripción) arriba y OpenRouter abajo, con su precio por millón. Claude cambia de modelo dentro de la
 // conversación; un modelo de otro motor abre una conversación nueva en su espacio, y el grupo lo dice antes de tocarla.

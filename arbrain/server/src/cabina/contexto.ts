@@ -246,6 +246,29 @@ export function registrarTurno(t: {
   } catch (err) { logger.warn({ err }, 'contexto: no se pudo registrar el turno') }
 }
 
+/** Tokens de la memoria fija (CLAUDE.md y sus @imports, más los AGENTS.md anidados) de un desglose. */
+export const memoriaFija = (d: Desglose) => d.memoria.reduce((a, m) => a + m.tokens, 0)
+
+/**
+ * Arranque de un cron o un subagente (14 dic 2026, frente B): una fila en contexto.db con el desglose del SDK y el perfil en
+ * `turno` (`perfil:trabajo` | `perfil:completo`). Con `sdk`, pide el desglose en segundo plano; con `desglose`, lo guarda tal
+ * cual (la sonda). Nunca lanza ni retrasa la corrida.
+ */
+export function registrarArranque(t: { conversacion: string; cuenta: string; perfil: string; sesion?: string; modelo?: string | null; desglose?: Desglose },
+  sdk?: { getContextUsage?: (o?: { detail?: 'summary' | 'full' }) => Promise<unknown> }): void {
+  try {
+    const info = base().prepare(`INSERT INTO contexto_turnos (conversacion, cuenta, turno, sesion, en, modelo, llamadas, desglose, desglose_en)
+      VALUES (?,?,?,?,?,?,0,?,?)`).run(t.conversacion, t.cuenta, `perfil:${t.perfil}`, t.sesion ?? null, Date.now(), t.modelo ?? null,
+      t.desglose ? JSON.stringify(t.desglose) : null, t.desglose ? Date.now() : null)
+    if (t.desglose || !sdk?.getContextUsage) return
+    const id = Number(info.lastInsertRowid)
+    const tope = new Promise<never>((_, no) => setTimeout(() => no(new Error('getContextUsage tardó más de 60 s')), 60_000).unref())
+    void Promise.race([sdk.getContextUsage({ detail: 'full' }), tope]).then(r => {
+      base().prepare('UPDATE contexto_turnos SET desglose = ?, desglose_en = ? WHERE id = ?').run(JSON.stringify(reducirDesglose(r as Parameters<typeof reducirDesglose>[0])), Date.now(), id)
+    }, err => logger.warn({ err: err instanceof Error ? err.message : err, conversacion: t.conversacion }, 'contexto: desglose del arranque no disponible'))
+  } catch (err) { logger.warn({ err }, 'contexto: no se pudo registrar el arranque') }
+}
+
 // ───────────────────── B · sonda /context (sesión vacía, sin inferencia) ─────────────────────
 
 const SONDA = () => join(STORE_DIR, 'contexto-sonda.json')

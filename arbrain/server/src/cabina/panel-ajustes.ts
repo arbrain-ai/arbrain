@@ -20,11 +20,13 @@ import { tr } from '../i18n/tr.js'
 
 export const ARCHIVO = () => process.env.ARBRAIN_PANEL_AJUSTES || path.join(DIR_ARBRAIN(), 'panel-ajustes.json')
 
-export const SECCIONES = ['calendario', 'tareas', 'cohorte', 'lienzo', 'negocio', 'estrategia', 'bi', 'reporte', 'centro', 'equipo', 'salud', 'contenido', 'finanzas', 'explorador', 'extensiones', 'taller'] as const
+// Mundo (2 dic 2026) entra al final: el planeta real que Levy mueve con la herramienta `mapa`; en cliente no existe. Detrás,
+// el Marcador (etapa 2 del modelo del mundo): las 14 preguntas de la fase 1 contra la realidad; tampoco existe en cliente.
+export const SECCIONES = ['calendario', 'cohorte', 'lienzo', 'negocio', 'estrategia', 'bi', 'reporte', 'centro', 'equipo', 'salud', 'contenido', 'finanzas', 'explorador', 'extensiones', 'taller', 'mundo', 'marcador'] as const
 export type Seccion = typeof SECCIONES[number]
 export const OCULTAS_POR_DEFECTO: Seccion[] = ['equipo', 'reporte']
-/** Cómo las llama Daniel (para que Levy pueda decir «Tareas» o «command center»). */
-export const NOMBRES: Record<Seccion, string> = { calendario: 'Calendario', tareas: 'Tareas', cohorte: 'Cohorte', lienzo: 'Lienzo', negocio: 'Negocio', estrategia: 'Estrategia', bi: 'Business Intelligence', reporte: 'Lo que llegó', centro: 'Command center', equipo: 'Equipo', salud: 'Salud', contenido: 'Contenido', finanzas: 'Finanzas', explorador: 'Archivos', extensiones: 'Extensiones', taller: 'Taller' }
+/** Cómo las llama Daniel (para que Levy pueda decir «Salud» o «command center»). Tareas salió el 3 dic 2026: vive en el Día del Calendario. */
+export const NOMBRES: Record<Seccion, string> = { calendario: 'Calendario', cohorte: 'Cohorte', lienzo: 'Lienzo', negocio: 'Negocio', estrategia: 'Estrategia', bi: 'Business Intelligence', reporte: 'Lo que llegó', centro: 'Command center', equipo: 'Equipo', salud: 'Salud', contenido: 'Contenido', finanzas: 'Finanzas', explorador: 'Archivos', extensiones: 'Extensiones', taller: 'Taller', mundo: 'Mundo', marcador: 'Marcador del mundo' }
 
 /**
  * «Dónde abre Levy» (7 oct 2026, Daniel: «as default siempre me abrirás todo en la ventana de la izquierda… en el derecho suelo
@@ -47,7 +49,7 @@ const dondeDe = (v: unknown): Donde => idDeDonde(v) ?? DONDE_POR_DEFECTO
 export interface Ajustes { version: 1; rev: number; orden: Seccion[]; ocultas: Seccion[]; donde: Donde; actualizado: string; por: string }
 
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-/** «Tareas», «tareas», «Lo que llegó», «command center»… → id; undefined si no es una sección. */
+/** «Salud», «salud», «Lo que llegó», «command center»… → id; undefined si no es una sección. */
 export function idDeSeccion(quien: unknown): Seccion | undefined {
   if (typeof quien !== 'string') return undefined
   const n = sinAcentos(quien)

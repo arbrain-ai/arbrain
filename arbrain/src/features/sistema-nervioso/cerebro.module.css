@@ -1,0 +1,421 @@
+/* Sistema nervioso del cerebro (30 nov 2026). Claroscuro de la marca: la luz (oro) emerge de la noche (morado) sobre un
+   fondo casi negro; en el tema claro, papel cálido. Paleta: núcleo de marca → `.claude/skills/diseno-de-marca/references/nucleo.md`
+   §2 (familia Luminorphism: morado #8C27F1, oro #ff9101 y sus luces). El verde y el rojo no aparecen: aquí el estado es luz
+   (brilla, tenue, apagado), no semáforo.
+   Movimiento: solo transform, opacity y el recorrido de los pulsos (SVG). Con «reducir movimiento», todo quieto. */
+
+.cerebro {
+  --fondo-a: #faf6ef; --fondo-b: #efe6d6;
+  --tinta: #17131f; --tenue: #6b6474; --linea: rgba(80, 40, 140, 0.22);
+  --contorno: rgba(140, 39, 241, 0.32); --surco: rgba(140, 39, 241, 0.13);
+  --relleno-centro: rgba(255, 145, 1, 0.1); --relleno-borde: rgba(140, 39, 241, 0.04);
+  --placa: rgba(255, 255, 255, 0.82); --placa-borde: rgba(60, 30, 100, 0.14);
+  --oro: #ff9101; --oro-luz: #cc7301; --morado: #8c27f1; --morado-luz: #8c27f1;
+  --serif: var(--serif-ui, 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif);
+  position: relative; isolation: isolate; overflow: hidden;
+  width: 100%; height: clamp(520px, 74vh, 980px);
+  border-radius: 18px; color: var(--tinta);
+  background: radial-gradient(120% 90% at 50% 45%, var(--fondo-a), var(--fondo-b));
+  border: 1px solid var(--placa-borde);
+}
+:global(.dark) .cerebro {
+  --fondo-a: #120d1c; --fondo-b: #09090b;
+  --tinta: #f7f8f8; --tenue: #a1a1aa; --linea: rgba(199, 156, 255, 0.2);
+  --contorno: rgba(199, 156, 255, 0.3); --surco: rgba(199, 156, 255, 0.1);
+  --relleno-centro: rgba(255, 145, 1, 0.07); --relleno-borde: rgba(140, 39, 241, 0.05);
+  --placa: rgba(22, 22, 28, 0.86); --placa-borde: rgba(255, 255, 255, 0.08);
+  --oro-luz: #ffac3d; --morado-luz: #c79cff;
+  background: radial-gradient(110% 85% at 50% 42%, var(--fondo-a), var(--fondo-b) 70%);
+}
+.grande { height: calc(100dvh - 96px); min-height: 560px; border-radius: 0; border: 0; }
+
+/* El cielo: polvo de estrellas fijo y una luz cálida que sale del núcleo. */
+.cielo { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 50% 48%, rgba(255, 145, 1, 0.1), transparent 70%),
+    radial-gradient(1px 1px at 12% 18%, var(--linea), transparent 60%), radial-gradient(1px 1px at 82% 12%, var(--linea), transparent 60%),
+    radial-gradient(1.4px 1.4px at 66% 82%, var(--linea), transparent 60%), radial-gradient(1px 1px at 22% 76%, var(--linea), transparent 60%),
+    radial-gradient(1.2px 1.2px at 91% 58%, var(--linea), transparent 60%), radial-gradient(1px 1px at 38% 9%, var(--linea), transparent 60%); }
+:global(.dark) .cielo { background:
+    radial-gradient(40% 36% at 50% 48%, rgba(255, 145, 1, 0.09), transparent 70%),
+    radial-gradient(55% 50% at 30% 30%, rgba(140, 39, 241, 0.1), transparent 70%),
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.35), transparent 60%), radial-gradient(1px 1px at 82% 12%, rgba(255, 255, 255, 0.25), transparent 60%),
+    radial-gradient(1.4px 1.4px at 66% 82%, rgba(255, 255, 255, 0.3), transparent 60%), radial-gradient(1px 1px at 22% 76%, rgba(255, 255, 255, 0.22), transparent 60%),
+    radial-gradient(1.2px 1.2px at 91% 58%, rgba(255, 255, 255, 0.28), transparent 60%), radial-gradient(1px 1px at 38% 9%, rgba(255, 255, 255, 0.2), transparent 60%); }
+
+.cerebro :global(.react-flow) { background: transparent; }
+.cerebro :global(.react-flow__pane) { cursor: grab; }
+.cerebro :global(.react-flow__pane.dragging) { cursor: grabbing; }
+.cerebro :global(.react-flow__node) { cursor: default; }
+.asa { opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-width: 0 !important; min-height: 0 !important; border: 0 !important;
+  top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; }
+
+/* ── La red neuronal: malla tenue, línea media, hemisferios y neuronas de los campos ── */
+.red { display: block; overflow: visible; }
+.malla line { stroke: var(--surco); stroke-width: 1.4; }
+.malla circle { fill: var(--surco); }
+.lineaMedia { stroke: var(--contorno); stroke-width: 1.5; stroke-dasharray: 2 14; stroke-linecap: round; opacity: 0.7; }
+.tituloMundo { font-family: var(--serif); font-size: 64px; font-weight: 600; letter-spacing: -0.01em; fill: var(--tinta); }
+.tituloMundoEm { font-style: italic; fill: var(--oro-luz); }
+.bajadaMundo { font-size: 22px; font-weight: 600; fill: var(--tenue); }
+.bajadaMundo::first-letter { text-transform: uppercase; }
+.soloLector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: -1px; }
+.hemisferio { font-size: 30px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; fill: var(--tenue); opacity: 0.85; }
+.hemisferioSub { font-size: 20px; font-weight: 600; font-style: italic; fill: var(--tenue); opacity: 0.7; }
+.dendrita { fill: none; stroke: var(--contorno); stroke-width: 1.6; opacity: 0.55; }
+.campo { pointer-events: auto; cursor: default; outline: none; }
+.sinapsis { fill: none; stroke-linecap: round; }
+.soma { transition: transform 240ms ease; transform-box: fill-box; transform-origin: center; }
+.campoHalo { pointer-events: none; }
+.campoNombre { font-size: 18px; font-weight: 700; fill: var(--tinta); paint-order: stroke; stroke: var(--fondo-b); stroke-width: 6px; stroke-linejoin: round; pointer-events: none; }
+/* Estudia: brilla, sinapsis gruesa en oro con pulso hacia su órgano. */
+.campo[data-estado='estudia'] .soma { fill: var(--oro); filter: drop-shadow(0 0 10px rgba(255, 145, 1, 0.9)); }
+.campo[data-estado='estudia'] .campoHalo { fill: rgba(255, 145, 1, 0.16); }
+.campo[data-estado='estudia'] .sinapsis { stroke: rgba(255, 145, 1, 0.6); stroke-width: 3.2; }
+.campo[data-estado='estudia'] .campoNombre { font-size: 21px; font-weight: 800; }
+.pulsoCampo { fill: #ffb64d; filter: drop-shadow(0 0 6px rgba(255, 145, 1, 1)); }
+/* En Levy: luz media, morado, sinapsis delgada. */
+.campo[data-estado='en-levy'] .soma { fill: var(--morado-luz); opacity: 0.85; filter: drop-shadow(0 0 6px rgba(140, 39, 241, 0.7)); }
+.campo[data-estado='en-levy'] .campoHalo { fill: rgba(140, 39, 241, 0.1); }
+.campo[data-estado='en-levy'] .sinapsis { stroke: color-mix(in srgb, var(--morado-luz) 38%, transparent); stroke-width: 1.6; }
+.campo[data-estado='en-levy'] .campoNombre { fill: var(--tinta); opacity: 0.78; }
+/* Podado: suelto, tenue, la sinapsis cortada. Existe, pero no conduce. */
+.campo[data-estado='podado'] .soma { fill: transparent; stroke: var(--tenue); stroke-width: 2; stroke-dasharray: 3 3; opacity: 0.8; }
+.campo[data-estado='podado'] .sinapsis { stroke: var(--tenue); stroke-width: 1.4; stroke-dasharray: 2 6; opacity: 0.45; }
+.campo[data-estado='podado'] .campoNombre { fill: var(--tenue); opacity: 0.6; font-weight: 600; text-decoration: line-through; text-decoration-thickness: 1px; }
+.campo:hover .soma, .campo:focus-visible .soma { transform: scale(1.35); }
+.fichaCampo { position: absolute; z-index: 9; width: 300px; display: flex; flex-direction: column; gap: 5px; padding: 13px 15px; border-radius: 14px; pointer-events: none;
+  background: var(--placa); border: 1px solid var(--placa-borde); backdrop-filter: blur(12px); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.65); color: var(--tinta);
+  animation: asoma 160ms ease-out; }
+.fichaCampo p { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro-luz); }
+.fichaCampo p i { width: 8px; height: 8px; border-radius: 9px; background: var(--oro); }
+.fichaCampo[data-estado='en-levy'] p { color: var(--morado-luz); }
+.fichaCampo[data-estado='en-levy'] p i { background: var(--morado-luz); }
+.fichaCampo[data-estado='podado'] p { color: var(--tenue); }
+.fichaCampo[data-estado='podado'] p i { background: transparent; border: 1.5px dashed var(--tenue); }
+.fichaCampo b { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.fichaCampo span { font-size: 13px; line-height: 1.45; opacity: 0.9; }
+.fichaCampo small { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+
+/* Las dendritas de cada núcleo. */
+.dendritas { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px 0 0 -180px; overflow: visible; pointer-events: none; }
+.dendritas path { fill: none; stroke: var(--ac); stroke-width: 2.2; stroke-linecap: round; opacity: 0.32; transition: opacity 600ms ease; }
+.organo[data-brillo='vivo'] .dendritas path { opacity: 0.55; }
+.organo[data-brillo='apagado'] .dendritas path, .organo[data-brillo='oculto'] .dendritas path { stroke: var(--tenue); opacity: 0.2; stroke-dasharray: 3 6; }
+
+/* ── Un órgano ── */
+.organo {
+  --ac: var(--oro); --ac-luz: var(--oro-luz);
+  position: relative; width: 168px; height: 168px; color: var(--tinta);
+}
+.organo[data-acento='oro-suave'] { --ac: #ffb64d; --ac-luz: var(--oro-luz); }
+.organo[data-acento='oro-hondo'] { --ac: #cc7301; --ac-luz: var(--oro-luz); }
+.organo[data-acento='morado'] { --ac: var(--morado); --ac-luz: var(--morado-luz); }
+.organo[data-acento='morado-suave'] { --ac: #9d3cf5; --ac-luz: var(--morado-luz); }
+
+.orbe, .nucleoBoton { pointer-events: auto; } /* React Flow apaga los eventos del nodo sin interacción propia: el botón los recupera. */
+.orbe { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; border-radius: 999px; cursor: pointer; display: grid; place-items: center;
+  -webkit-tap-highlight-color: transparent; transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.orbe:hover { transform: scale(1.05); }
+.orbe:active { transform: scale(0.97); transition-duration: 90ms; }
+.orbe:focus-visible { outline: 3px solid var(--ac); outline-offset: 8px; }
+
+.aura { position: absolute; inset: -62%; border-radius: 999px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ac) 46%, transparent), color-mix(in srgb, var(--ac) 12%, transparent) 55%, transparent);
+  opacity: 0; transition: opacity 700ms ease; }
+.anillo { position: absolute; inset: 0; border-radius: 999px; pointer-events: none;
+  border: 2px solid color-mix(in srgb, var(--ac) 70%, transparent);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--ac) 7%, transparent); transition: border-color 500ms ease, box-shadow 500ms ease; }
+.disco { position: relative; display: grid; place-items: center; width: 122px; height: 122px; border-radius: 999px; color: #fff;
+  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--ac) 70%, #fff), var(--ac) 46%, color-mix(in srgb, var(--ac) 50%, #000) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4), inset 0 -6px 14px rgba(0, 0, 0, 0.28), 0 14px 36px -12px color-mix(in srgb, var(--ac) 80%, transparent);
+  transition: filter 600ms ease, opacity 600ms ease, background 600ms ease; }
+.disco svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+
+/* Brilla: dato reciente. La luz respira despacio, desfasada por órgano (un sistema nervioso, no un metrónomo). */
+.organo[data-brillo='vivo'] .aura { opacity: 0.95; animation: respira 4.2s ease-in-out infinite; animation-delay: calc(var(--fase, 0ms) * -1); }
+.organo[data-brillo='vivo'] .anillo { border-color: var(--ac); box-shadow: 0 0 0 10px color-mix(in srgb, var(--ac) 12%, transparent), 0 0 34px color-mix(in srgb, var(--ac) 45%, transparent); }
+/* Tenue: el dato se hizo viejo. Media luz, sin respirar. */
+.organo[data-brillo='tibio'] .aura { opacity: 0.32; }
+.organo[data-brillo='tibio'] .disco { filter: saturate(0.6) brightness(0.82); }
+.organo[data-brillo='tibio'] .anillo { border-style: solid; border-color: color-mix(in srgb, var(--ac) 40%, transparent); box-shadow: none; }
+/* Apagado: nadie lo alimenta. Gris, anillo punteado. */
+.organo[data-brillo='apagado'] .disco, .organo[data-brillo='oculto'] .disco { filter: grayscale(1) brightness(0.55); opacity: 0.7; }
+.organo[data-brillo='apagado'] .anillo, .organo[data-brillo='oculto'] .anillo { border: 2px dashed var(--linea); box-shadow: none; }
+.organo[data-brillo='leyendo'] .disco { opacity: 0.75; animation: leyendo 1.4s ease-in-out infinite; }
+@keyframes respira { 0%, 100% { transform: scale(0.92); opacity: 0.75; } 50% { transform: scale(1.04); opacity: 1; } }
+@keyframes leyendo { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.85; } }
+
+/* El rótulo: debajo del orbe. Su letra cambia con la distancia (zoom semántico): de lejos, grande y sola. */
+.rotulo { position: absolute; top: calc(100% + 18px); left: 50%; width: 380px; margin-left: -190px; text-align: center; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.nombre { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; color: var(--tinta); text-wrap: balance;
+  text-shadow: 0 1px 0 var(--fondo-a), 0 0 18px var(--fondo-a); }
+.organo[data-nivel='medio'] .nombre, .organo[data-nivel='cerca'] .nombre { font-size: 26px; }
+.organo[data-brillo='apagado'] .nombre, .organo[data-brillo='oculto'] .nombre { color: var(--tenue); }
+.cifra { margin: 2px 0 0; display: flex; align-items: baseline; gap: 8px; justify-content: center; }
+.cifra b { font-family: var(--serif); font-size: 46px; font-weight: 600; line-height: 1; color: var(--ac-luz); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.cifra span { font-size: 14px; font-weight: 650; color: var(--tenue); }
+.estado { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--tinta); opacity: 0.88; max-width: 330px; text-wrap: balance; }
+.detalle { list-style: none; margin: 8px 0 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 5px; max-width: 340px; text-align: left;
+  border-radius: 12px; background: var(--placa); border: 1px solid var(--placa-borde); backdrop-filter: blur(6px); }
+.detalle li { font-size: 12.5px; line-height: 1.35; color: var(--tinta); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.detalle li::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 9px; margin: 0 8px 2px 0; background: var(--ac); }
+.sello { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; letter-spacing: 0.04em; color: var(--tenue); }
+.sello i { width: 7px; height: 7px; border-radius: 9px; background: var(--ac); }
+.organo[data-brillo='apagado'] .sello i, .organo[data-brillo='oculto'] .sello i { background: transparent; border: 1.5px dashed var(--tenue); }
+
+/* ── El núcleo ── */
+.nucleo { position: relative; width: 410px; height: 410px; display: grid; place-items: center; color: var(--tinta); }
+.nucleoAura { position: absolute; inset: -40%; border-radius: 999px; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 145, 1, 0.3), rgba(255, 145, 1, 0.08) 55%, transparent);
+  animation: respira 5.2s ease-in-out infinite; }
+.nucleo[data-brillo='apagado'] .nucleoAura, .nucleo[data-brillo='tibio'] .nucleoAura { animation: none; opacity: 0.35; }
+.nucleoAnillos { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); overflow: visible; pointer-events: none; }
+.nucleoFondo { fill: var(--placa); stroke: rgba(255, 145, 1, 0.35); stroke-width: 1.5; }
+:global(.dark) .nucleoFondo { fill: rgba(18, 13, 24, 0.92); }
+.arco { fill: none; stroke: var(--linea); stroke-width: 11; stroke-linecap: round; }
+.arco[data-lleno] { stroke: var(--oro); filter: drop-shadow(0 0 8px rgba(255, 145, 1, 0.65)); }
+.arco[data-siguiente] { stroke: rgba(255, 145, 1, 0.45); animation: late 2.4s ease-in-out infinite; }
+@keyframes late { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.marca { fill: var(--linea); }
+.marca[data-lleno] { fill: var(--oro-luz); }
+.nucleoBoton { position: relative; z-index: 1; width: 305px; height: 305px; border-radius: 999px; border: 0; padding: 0; background: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: inherit; text-align: center; }
+.nucleoBoton:focus-visible { outline: 3px solid var(--oro); outline-offset: 6px; }
+.nucleoCeja { font-size: 17px; font-weight: 800; letter-spacing: 0.26em; text-transform: uppercase; color: var(--oro-luz); }
+.nucleoCifra { display: flex; align-items: baseline; font-family: var(--serif); line-height: 0.95; margin-top: 4px; }
+.nucleoCifra b { font-size: 138px; font-weight: 600; color: var(--tinta); letter-spacing: -0.03em; }
+.nucleoCifra small { font-size: 58px; color: var(--tenue); font-weight: 500; }
+.nucleoUnidad { font-size: 19px; font-weight: 650; color: var(--tenue); }
+.nucleoFila { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-size: 19px; color: var(--tenue); }
+.nucleoFila b { font-family: var(--serif); font-size: 36px; font-weight: 600; color: var(--tinta); }
+.nucleoFila em { font-style: normal; font-weight: 650; font-size: 16px; }
+.nucleoSep { width: 1px; height: 30px; background: var(--linea); }
+.nucleoSello { margin-top: 8px; font-size: 11px; font-weight: 650; letter-spacing: 0.04em; color: var(--tenue); }
+
+/* ── Los nervios ── */
+.nervio { --c-nervio: var(--linea); }
+.nervio[data-brillo='vivo'] { --c-nervio: rgba(255, 145, 1, 0.55); }
+.nervio[data-brillo='tibio'] { --c-nervio: color-mix(in srgb, var(--morado-luz) 45%, transparent); }
+.nervioHalo { fill: none; stroke: var(--c-nervio); stroke-width: 14; opacity: 0.12; stroke-linecap: round; }
+.nervioLinea { fill: none; stroke: var(--c-nervio); stroke-width: 2.2; stroke-linecap: round; }
+.nervio[data-brillo='apagado'] .nervioLinea, .nervio[data-brillo='oculto'] .nervioLinea { stroke-dasharray: 3 9; }
+.nervio[data-brillo='apagado'] .nervioHalo, .nervio[data-brillo='oculto'] .nervioHalo { opacity: 0; }
+.pulso { fill: var(--oro); filter: drop-shadow(0 0 7px rgba(255, 145, 1, 0.95)); }
+.nervio[data-brillo='tibio'] .pulso { fill: var(--morado-luz); filter: drop-shadow(0 0 5px rgba(199, 156, 255, 0.8)); }
+.verbo { font-size: 15px; font-weight: 650; font-style: italic; fill: var(--tenue); paint-order: stroke; stroke: var(--fondo-a); stroke-width: 6px; stroke-linejoin: round; }
+
+/* ── Lo que flota encima del lienzo ── */
+.cabeza { position: absolute; top: 18px; left: 22px; z-index: 5; pointer-events: none; max-width: min(560px, 70%); }
+.ceja { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.24em; text-transform: uppercase; color: var(--oro-luz); }
+.titulo { margin: 4px 0 0; font-family: var(--serif); font-size: 34px; font-weight: 600; line-height: 1.02; letter-spacing: -0.01em; color: var(--tinta); }
+.titulo em { font-style: italic; color: var(--oro-luz); }
+.bajada { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; font-weight: 600; color: var(--tenue); }
+.bajada span { display: inline-flex; align-items: center; gap: 6px; }
+.bajada span:nth-child(2)::first-letter { text-transform: uppercase; }
+.bajada i, .leyenda i { width: 8px; height: 8px; border-radius: 9px; }
+.bajada i[data-brillo='vivo'], .leyenda i[data-brillo='vivo'] { background: var(--oro); box-shadow: 0 0 8px rgba(255, 145, 1, 0.8); }
+.leyenda i[data-brillo='tibio'] { background: color-mix(in srgb, var(--oro) 40%, transparent); }
+.leyenda i[data-brillo='apagado'] { border: 1.5px dashed var(--tenue); }
+.leyenda i[data-campo='estudia'] { background: var(--oro); box-shadow: 0 0 0 3px rgba(255, 145, 1, 0.25); }
+.leyenda i[data-campo='podado'] { border: 1.5px dashed var(--tenue); opacity: 0.7; }
+.enVivoChip { position: absolute; top: 18px; left: 22px; z-index: 5; margin: 0; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: #fff; background: #8c27f1; letter-spacing: 0.02em; box-shadow: 0 0 18px -4px #8c27f1; }
+
+.esquina { position: absolute; top: 16px; right: 16px; z-index: 8; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.zoom { position: absolute; right: 16px; bottom: 16px; z-index: 5; display: flex; flex-direction: column; gap: 6px; }
+.boton { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; cursor: pointer; color: var(--tinta);
+  background: var(--placa); border: 1px solid var(--placa-borde); backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 16px -10px rgba(0, 0, 0, 0.5); transition: transform 160ms ease, border-color 160ms ease; }
+.boton:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--oro) 50%, transparent); }
+.boton[aria-expanded='true'] { border-color: var(--oro); color: var(--oro-luz); }
+.boton:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.leyenda { position: absolute; left: 22px; bottom: 16px; z-index: 5; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+  font-size: 12px; font-weight: 600; color: var(--tenue); pointer-events: none; max-width: calc(100% - 100px); }
+.leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.pista { opacity: 0.75; font-style: italic; }
+
+/* Ajustes */
+.ajustes { width: 320px; padding: 8px; border-radius: 16px; background: var(--placa); border: 1px solid var(--placa-borde); backdrop-filter: blur(14px);
+  box-shadow: 0 22px 50px -20px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; gap: 4px;
+  animation: asoma 220ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: top right; }
+@keyframes asoma { from { opacity: 0; transform: scale(0.94) translateY(-4px); } }
+.interruptor, .opcion { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 11px; border: 0; background: transparent;
+  color: var(--tinta); text-align: left; cursor: pointer; }
+.interruptor:hover, .opcion:hover { background: color-mix(in srgb, var(--oro) 9%, transparent); }
+.interruptor:disabled { cursor: not-allowed; opacity: 0.85; }
+.interruptorTexto, .opcion { flex-direction: column; align-items: flex-start; gap: 2px; }
+.interruptorTexto { display: flex; flex: 1; }
+.interruptor b, .opcion b { font-size: 14px; font-weight: 750; }
+.interruptor small, .opcion small { font-size: 12px; line-height: 1.35; color: var(--tenue); }
+.palanca { flex: none; position: relative; width: 40px; height: 24px; border-radius: 99px; background: var(--linea); transition: background 200ms ease; }
+.palanca i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 99px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.interruptor[aria-checked='true'] .palanca { background: #8c27f1; }
+.interruptor[aria-checked='true'] .palanca i { transform: translateX(16px); }
+.opcion { border-top: 1px solid var(--placa-borde); border-radius: 0 0 11px 11px; }
+
+/* Modo en vivo: las cifras sensibles se velan (en el lienzo y en los paneles). */
+.cerebro[data-en-vivo] [data-sensible] { filter: blur(9px); user-select: none; }
+.cerebro :global([data-cerebro-velado]) { filter: blur(8px) !important; user-select: none; }
+
+/* ── El panel vivo de un órgano: nace del órgano, ahí mismo ── */
+.velo { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px;
+  background: color-mix(in srgb, var(--fondo-b) 52%, transparent); backdrop-filter: blur(3px);
+  animation: aparece 320ms ease both; }
+@keyframes aparece { from { background: transparent; backdrop-filter: blur(0); } }
+.panel {
+  --ac: var(--oro); --ac-luz: var(--oro-luz);
+  position: relative; display: flex; flex-direction: column; width: min(1240px, 100%); height: min(100%, 980px); overflow: hidden;
+  border-radius: 22px; color: var(--foreground, var(--tinta));
+  background: var(--background, var(--fondo-a));
+  border: 1px solid color-mix(in srgb, var(--ac) 38%, var(--placa-borde));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ac) 8%, transparent), 0 40px 90px -30px rgba(0, 0, 0, 0.7), 0 0 80px -20px color-mix(in srgb, var(--ac) 40%, transparent);
+  animation: nace 520ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 50%;
+}
+.panel[data-acento='oro-suave'] { --ac: #ffb64d; }
+.panel[data-acento='oro-hondo'] { --ac: #cc7301; }
+.panel[data-acento='morado'], .panel[data-acento='morado-suave'] { --ac: #8c27f1; --ac-luz: var(--morado-luz); }
+@keyframes nace { from { opacity: 0; transform: scale(0.22); border-radius: 999px; } 60% { border-radius: 26px; } }
+.panelCabeza { flex: none; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--border-subtle, var(--placa-borde));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ac) 10%, transparent), transparent); }
+.volver { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700;
+  color: inherit; background: color-mix(in srgb, var(--ac) 10%, transparent); border: 1px solid color-mix(in srgb, var(--ac) 30%, transparent); }
+.volver:hover { background: color-mix(in srgb, var(--ac) 18%, transparent); }
+.panelDisco { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 99px; color: #fff;
+  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--ac) 70%, #fff), var(--ac) 50%, color-mix(in srgb, var(--ac) 55%, #000));
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--ac) 70%, transparent); }
+.panelQuien { flex: 1; min-width: 0; }
+.panelQuien h4 { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.05; outline: none; }
+.panelQuien p { margin: 2px 0 0; font-size: 13px; color: var(--muted, var(--tenue)); }
+.panelSello { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; color: var(--muted, var(--tenue)); }
+.panelSello i { width: 8px; height: 8px; border-radius: 9px; background: var(--ac); }
+.panel[data-brillo='vivo'] .panelSello i { box-shadow: 0 0 9px var(--ac); }
+.panel[data-brillo='apagado'] .panelSello i { background: transparent; border: 1.5px dashed currentColor; }
+.pestanas { flex: none; display: flex; gap: 4px; padding: 8px 18px 0; border-bottom: 1px solid var(--border-subtle, var(--placa-borde)); overflow-x: auto; }
+.pestanas button { padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer; white-space: nowrap;
+  font-size: 13.5px; font-weight: 700; color: var(--muted, var(--tenue)); }
+.pestanas button[aria-selected='true'] { color: var(--foreground, var(--tinta)); border-bottom-color: var(--ac); }
+.pestanas button:hover { color: var(--foreground, var(--tinta)); }
+.panelCuerpo { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 26px; animation: entra 420ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes entra { from { opacity: 0; transform: translateY(8px); } }
+.panelAviso { margin: 24px 0; font-size: 14px; color: var(--muted, var(--tenue)); }
+.panelEspera { display: grid; gap: 12px; padding: 8px 0; }
+.panelEspera span { height: 64px; border-radius: 14px; background: color-mix(in srgb, var(--ac) 7%, transparent); animation: leyendo 1.4s ease-in-out infinite; }
+.panelEspera span:nth-child(2) { height: 140px; animation-delay: 0.2s; }
+.panelEspera span:nth-child(3) { width: 60%; animation-delay: 0.4s; }
+.pila { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+/* El foco */
+.foco { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; }
+.focoBloque { padding: 22px 24px; border-radius: 18px; border: 1px solid var(--border-subtle, var(--placa-borde));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--oro) 6%, transparent), transparent 60%); }
+.focoCeja { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: var(--oro-luz); display: flex; gap: 10px; align-items: baseline; }
+.focoCeja small { font-size: 12px; letter-spacing: 0.02em; text-transform: none; font-weight: 600; color: var(--muted, var(--tenue)); }
+.focoCifra { margin: 10px 0 16px; display: flex; align-items: baseline; gap: 4px; font-family: var(--serif); }
+.focoCifra b { font-size: 88px; font-weight: 600; line-height: 0.9; }
+.focoCifra small { font-size: 40px; color: var(--muted, var(--tenue)); }
+.focoCifra span { margin-left: 12px; font-family: inherit; font-family: var(--font-sans, inherit); font-size: 14px; font-weight: 650; color: var(--muted, var(--tenue)); }
+.lugares { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.lugares li { position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; border-radius: 14px; border: 2px dashed var(--border, var(--linea)); }
+.lugares li[data-lleno] { border: 2px solid var(--oro); background: color-mix(in srgb, var(--oro) 10%, transparent); }
+.lugares li[data-siguiente] { animation: late 2.4s ease-in-out infinite; border-color: color-mix(in srgb, var(--oro) 60%, transparent); }
+.lugarN { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 99px; font-weight: 800; font-size: 13px; color: var(--muted, var(--tenue)); border: 1.5px solid currentColor; }
+.lugares li[data-lleno] .lugarN { color: #1a1205; background: var(--oro); border-color: var(--oro); }
+.lugares b { flex: 1; font-size: 14.5px; line-height: 1.3; }
+.lugares small { font-size: 12px; color: var(--muted, var(--tenue)); }
+.lugares em { font-size: 13.5px; color: var(--muted, var(--tenue)); }
+.lugaresMes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.lugaresMes li { aspect-ratio: 1; border-radius: 12px; border: 2px dashed var(--border, var(--linea)); display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--muted, var(--tenue)); }
+.lugaresMes li[data-lleno] { border: 2px solid var(--oro); background: color-mix(in srgb, var(--oro) 14%, transparent); color: var(--oro-luz); box-shadow: 0 0 16px -6px rgba(255, 145, 1, 0.8); }
+.focoNota { margin: 16px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted, var(--tenue)); }
+
+/* Mi norte: la constelación */
+.norte { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; min-height: 100%; }
+.cieloNorte { position: relative; border-radius: 18px; overflow: hidden; background: radial-gradient(120% 100% at 50% 40%, #171024, #09090b 75%); min-height: 460px; display: grid; }
+.cieloNorte svg { width: 100%; height: 100%; display: block; }
+.trazoEstrella { stroke: rgba(199, 156, 255, 0.22); stroke-width: 1.2; }
+.puenteEstrella { stroke: rgba(255, 182, 77, 0.3); stroke-width: 1.2; stroke-dasharray: 4 5; transition: stroke 260ms ease; }
+.puenteEstrella[data-activo] { stroke: rgba(255, 182, 77, 0.75); }
+.atribucionEstrella { font-size: 12px; font-style: italic; fill: rgba(247, 248, 248, 0.5); }
+.grupoEstrella { font-size: 13px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; fill: rgba(199, 156, 255, 0.55); }
+.estrella { cursor: pointer; outline: none; }
+.estrellaHalo { fill: rgba(255, 182, 77, 0.16); opacity: 0; transition: opacity 260ms ease; }
+.estrellaPunto { fill: #ffb64d; filter: drop-shadow(0 0 6px rgba(255, 145, 1, 0.9)); transition: transform 260ms cubic-bezier(0.34, 1.6, 0.64, 1); }
+.estrellaNombre { font-size: 12.5px; font-weight: 650; fill: rgba(247, 248, 248, 0.82); pointer-events: none; paint-order: stroke; stroke: #0c0912; stroke-width: 4px; }
+.estrella[data-estado='firmado'] .estrellaHalo { opacity: 0.6; }
+.estrella:is([data-estado='dicho'], [data-estado='adoptado']) .estrellaPunto { fill: rgba(255, 182, 77, 0.55); filter: drop-shadow(0 0 3px rgba(255, 145, 1, 0.5)); }
+.estrella:is([data-estado='dicho'], [data-estado='adoptado']) .estrellaNombre { fill: rgba(247, 248, 248, 0.62); }
+.estrella[data-estado='lectura'] .estrellaPunto { fill: rgba(161, 161, 170, 0.6); filter: none; }
+.estrella[data-estado='lectura'] .estrellaNombre { fill: rgba(161, 161, 170, 0.7); }
+.estrella[data-estado='revision'] .estrellaPunto { fill: transparent; stroke: #ffb64d; stroke-width: 1.6; stroke-dasharray: 2.5 2.5; filter: none; }
+.estrella:hover .estrellaHalo, .estrella:focus-visible .estrellaHalo, .estrella[data-elegida] .estrellaHalo { opacity: 1; }
+.estrella:hover .estrellaPunto, .estrella:focus-visible .estrellaPunto, .estrella[data-elegida] .estrellaPunto { transform: scale(1.45); }
+.estrella:focus-visible .estrellaNombre, .estrella[data-elegida] .estrellaNombre { fill: #fff; }
+.ficha { padding: 20px 20px 16px; border-radius: 18px; border: 1px solid var(--border-subtle, var(--placa-borde)); display: flex; flex-direction: column; gap: 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--oro) 7%, transparent), transparent 70%); }
+.fichaCeja { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro-luz); }
+.fichaCeja i { width: 8px; height: 8px; border-radius: 9px; background: var(--oro); }
+.fichaCeja:is([data-estado='dicho'], [data-estado='adoptado']) i { opacity: 0.5; }
+.fichaCeja[data-estado='lectura'] i { background: #a1a1aa; }
+.fichaCeja[data-estado='revision'] i { background: transparent; border: 1.5px dashed var(--oro); }
+.ficha h5 { margin: 0; font-family: var(--serif); font-size: 28px; font-weight: 600; line-height: 1.05; }
+.fichaDef { margin: 0; font-size: 14px; line-height: 1.5; }
+.ficha blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--oro); font-family: var(--serif); font-style: italic; font-size: 18px; line-height: 1.35; }
+.fichaGrupo, .fichaFuente { margin: 0; font-size: 12px; color: var(--muted, var(--tenue)); }
+.fichaFuente { margin-top: auto; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; opacity: 0.8; word-break: break-all; }
+.dudas { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border-subtle, var(--placa-borde)); display: flex; flex-direction: column; gap: 8px; }
+
+/* Arquitectura de Marketing: NOVA */
+.nova { display: flex; flex-direction: column; gap: 14px; }
+.novaLetras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; }
+.novaLetra { position: relative; padding: 18px 18px 16px; border-radius: 18px; border: 1px solid var(--border-subtle, var(--placa-borde));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--morado) 9%, transparent), transparent 55%); }
+.novaLetra:nth-child(1), .novaLetra:nth-child(4) { background: linear-gradient(180deg, color-mix(in srgb, var(--oro) 9%, transparent), transparent 55%); }
+.novaFlecha { position: absolute; left: -25px; top: 34px; color: var(--oro-luz); }
+.novaInicial { margin: 0; font-family: var(--serif); font-size: 64px; font-weight: 600; line-height: 0.9; color: var(--oro-luz); }
+.novaLetra h5 { margin: 4px 0 0; font-size: 18px; font-weight: 800; }
+.novaPregunta { margin: 2px 0 12px; font-size: 13px; font-style: italic; color: var(--muted, var(--tenue)); }
+.novaLetra ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.novaLetra li { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.4; }
+.novaChip { align-self: flex-start; padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--oro-luz); background: color-mix(in srgb, var(--oro) 12%, transparent); border: 1px solid color-mix(in srgb, var(--oro) 40%, transparent); }
+.novaLetra li[data-estado='dicho'] .novaChip { color: var(--morado-luz); background: color-mix(in srgb, var(--morado) 10%, transparent); border-color: color-mix(in srgb, var(--morado) 35%, transparent); }
+.novaLetra li[data-estado='revision'] .novaChip { border-style: dashed; }
+.novaLetra li[data-estado='revision'] > span:last-child { opacity: 0.65; }
+.novaLetra li[data-estado='abierto'] .novaChip, .novaLetra li[data-estado='lectura'] .novaChip { color: var(--muted, var(--tenue)); background: transparent; border: 1px dashed currentColor; }
+.novaLetra li[data-estado='opera'] .novaChip { color: #fff; background: #8c27f1; border-color: #8c27f1; }
+.novaCita { font-family: var(--serif); font-style: italic; font-size: 16px; line-height: 1.3; }
+
+/* Mi norte › Tus neuronas */
+.neuronas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.neuronas > .focoNota { grid-column: 1 / -1; margin: 0; }
+.grupoNeuronas { padding: 18px 18px 14px; border-radius: 18px; border: 1px solid var(--border-subtle, var(--placa-borde)); }
+.grupoNeuronas[data-estado='estudia'] { background: linear-gradient(180deg, color-mix(in srgb, var(--oro) 10%, transparent), transparent 60%); }
+.grupoNeuronas[data-estado='en-levy'] { background: linear-gradient(180deg, color-mix(in srgb, var(--morado) 10%, transparent), transparent 60%); }
+.grupoNeuronas[data-estado='podado'] { border-style: dashed; opacity: 0.85; }
+.grupoNeuronas .focoNota { margin: 4px 0 12px; }
+.grupoNeuronas ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.grupoNeuronas li { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 4px 10px; }
+.grupoNeuronas li i { margin-top: 5px; width: 10px; height: 10px; border-radius: 9px; background: var(--oro); box-shadow: 0 0 8px rgba(255, 145, 1, 0.7); }
+.grupoNeuronas li[data-estado='en-levy'] i { background: var(--morado-luz); box-shadow: 0 0 6px rgba(140, 39, 241, 0.6); }
+.grupoNeuronas li[data-estado='podado'] i { background: transparent; border: 1.5px dashed var(--muted, var(--tenue)); box-shadow: none; }
+.grupoNeuronas li span { display: flex; flex-direction: column; gap: 2px; }
+.grupoNeuronas li b { font-size: 14.5px; }
+.grupoNeuronas li[data-estado='podado'] b { text-decoration: line-through; opacity: 0.7; }
+.grupoNeuronas li small { font-size: 12.5px; line-height: 1.4; color: var(--muted, var(--tenue)); }
+.grupoNeuronas li em { grid-column: 2; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted, var(--tenue)); }
+
+@media (max-width: 900px) {
+  .neuronas { grid-template-columns: 1fr; }
+  .foco, .norte { grid-template-columns: 1fr; }
+  .novaLetras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .novaFlecha { display: none; }
+  .titulo { font-size: 26px; }
+  .pista { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .organo[data-brillo='vivo'] .aura, .nucleoAura, .arco[data-siguiente], .lugares li[data-siguiente], .organo[data-brillo='leyendo'] .disco { animation: none; }
+  .panel, .velo, .panelCuerpo, .ajustes { animation: none; }
+  .orbe, .disco, .aura, .anillo { transition: none; }
+}

@@ -20,9 +20,10 @@
  * «+ Idea» para escribir o dictar una en una línea. Abajo, «Del mercado»: las que salen de videos ajenos que funcionaron.
  * Misma tarjeta; las suyas no caducan ni ocupan el cupo del mercado.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, Check, ChevronDown, Lightbulb, ListPlus, Loader2, PenLine, Play, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { useReading } from '@/features/clarity/useReading'
+import { estadoLectura, esperaReintento, motivoLectura } from '@/features/clarity/estado-lectura'
 import { VoiceInput } from '@/features/chat/components/VoiceInput'
 import { compacto, edad } from './modelo'
 import { avisoVence, escenaDe, fechaOrigen, ladoDe, lineasVeredicto, miniaturaDe, MOTIVOS, normalizarBanco, rendimientoOrigen, semilla, textoFuente, textoInspira, tintaDe, urlImagen, variantesPorEscena, type Banco, type Escena, type IdeaBanco, type MiniaturaIdea, type PiezaEvidencia, type Tinta, type TipoContenido } from './ideas-modelo'
@@ -42,7 +43,16 @@ async function pedir<T = unknown>(cuerpo: unknown, ms = 60000): Promise<T> {
 }
 
 export function Ideas({ lectura, abrir, produccion }: { lectura: LecturaCuartel; abrir: (e: EnSala) => void; releer: () => void; produccion: React.ReactNode }) {
-  const { data, error, loading, refresh } = useReading<unknown>('/api/cuartel/cerebro/ideas', false, 30000)
+  const { data, error, loading, refresh, conDueno } = useReading<unknown>('/api/cuartel/cerebro/ideas', false, 30000)
+  // «Leyendo…» solo mientras hay un pedido en vuelo; si falló, se dice y se reintenta solo (24 nov: se quedaba para siempre).
+  const lectura_ = estadoLectura({ conDueno, data, error, loading })
+  const intentos = useRef(0)
+  useEffect(() => {
+    if (lectura_ !== 'error') { if (lectura_ === 'lista') intentos.current = 0; return }
+    const t = setTimeout(refresh, esperaReintento(intentos.current++))
+    return () => clearTimeout(t)
+  }, [lectura_, error, refresh])
+  const leyendo = lectura_ === 'leyendo' || lectura_ === 'sin-dueno'
   const banco = useMemo(() => normalizarBanco(data), [data])
   const [vista, setVista] = useState<Vista>('decidir')
   const [local, setLocal] = useState<Record<string, Local>>({})
@@ -99,13 +109,14 @@ export function Ideas({ lectura, abrir, produccion }: { lectura: LecturaCuartel;
   }
 
   return <div className={s.raiz} data-testid="ideas">
-    <Tipo banco={banco} cargando={loading && !data} porId={porId} abrir={abrir} refrescar={refresh} />
+    <Tipo banco={banco} cargando={leyendo} porId={porId} abrir={abrir} refrescar={refresh} />
 
     {vista === 'decidir' && <section className={s.banco} data-testid="tus-ideas">
       <header className={s.bancoCabeza}>
         <h2 className={s.bancoTitulo}><Lightbulb size={16} className={s.bancoIcono} /> Tus ideas{data ? <em className={s.cuantas}> · {cuenta.tuyas}</em> : null}
-          <small>{data ? (cuenta.tuyas ? 'Las que dijiste o escribiste: tu backlog, Todoist, tu diario y lo que le has dicho a Levy. No caducan.' : 'Las que digas o escribas, aquí; no caducan.') : 'Leyendo…'}</small></h2>
+          <small>{data ? (cuenta.tuyas ? 'Las que dijiste o escribiste: tu backlog, Todoist, tu diario y lo que le has dicho a Levy. No caducan.' : 'Las que digas o escribas, aquí; no caducan.') : leyendo ? 'Leyendo…' : 'No pude leerlas.'}</small></h2>
       </header>
+      {lectura_ === 'error' && <p className={s.aviso} role="alert" data-testid="ideas-error">{motivoLectura(error)} Lo vuelvo a intentar solo. <button className={s.enlace} onClick={refresh}><RotateCcw size={12} /> Reintentar ahora</button></p>}
       <NuevaIdea guardar={nuevaIdea} />
       {tuyas.length > 0 && <div className={s.rejilla} data-vista="tuyas">{(todasTuyas ? tuyas : tuyas.slice(0, TOPE_TUYAS)).map(tarjeta)}</div>}
       {tuyas.length > TOPE_TUYAS && <button className={s.enlace} onClick={() => setTodasTuyas(!todasTuyas)} aria-expanded={todasTuyas}>{todasTuyas ? 'Ver menos' : `Ver las ${tuyas.length}`} <ChevronDown size={12} data-abierto={todasTuyas || undefined} /></button>}
@@ -113,7 +124,7 @@ export function Ideas({ lectura, abrir, produccion }: { lectura: LecturaCuartel;
 
     <section className={s.banco} data-testid="del-mercado">
       <header className={s.bancoCabeza}>
-        <h2 className={s.bancoTitulo}>{vista === 'decidir' ? (data ? <>Del mercado<em className={s.cuantas}> · {cuenta.decidir ? `${cuenta.decidir} por decidir` : 'nada por decidir'}</em></> : 'Leyendo tus ideas…') : vista === 'guardadas' ? 'Guardadas' : 'En tu backlog de YouTube'}
+        <h2 className={s.bancoTitulo}>{vista === 'decidir' ? (data ? <>Del mercado<em className={s.cuantas}> · {cuenta.decidir ? `${cuenta.decidir} por decidir` : 'nada por decidir'}</em></> : leyendo ? 'Leyendo tus ideas…' : 'Del mercado') : vista === 'guardadas' ? 'Guardadas' : 'En tu backlog de YouTube'}
           {vista === 'decidir' && <small>{banco.referentes.length ? `Primero de tus ${banco.referentes.length} referentes (${banco.referentes.map(r => r.split(' ')[0]).join(', ').replace(/, ([^,]*)$/, ' y $1')}), luego de tu nicho.` : 'De outliers recientes de tu nicho.'} Lo que no decidas se va solo en {banco.reglas.caduca_dias} días.</small>}
           {vista === 'guardadas' && <small>Se quedan {banco.reglas.guardada_dias} días y se van solas.</small>}</h2>
         {/* Lo ya decidido no estorba: son enlaces chicos, y solo existen si hay algo dentro. */}
@@ -123,7 +134,7 @@ export function Ideas({ lectura, abrir, produccion }: { lectura: LecturaCuartel;
           {vista !== 'backlog' && cuenta.backlog > 0 && <button onClick={() => cambiarVista('backlog')}><ListPlus size={12} /> En tu backlog ({cuenta.backlog})</button>}
         </nav>
       </header>
-      {error && !data && <p className={s.aviso} role="alert">{error}</p>}
+      {lectura_ === 'error' && vista !== 'decidir' && <p className={s.aviso} role="alert">{motivoLectura(error)}</p>}
 
       {mercado.length ? <div className={s.rejilla} data-vista={vista}>{mercado.map(tarjeta)}</div>
         : !!data && <p className={s.vacio}>{vista === 'decidir' ? 'Ya decidiste todas. Levy trae más de tu nicho cada mañana.' : vista === 'guardadas' ? 'No tienes ideas guardadas.' : 'Todavía no mandas ninguna idea a tu backlog.'}</p>}

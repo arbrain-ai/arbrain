@@ -58,6 +58,14 @@ export class CodexRuntimePool {
     return entry.ready
   }
 
+  /** Cuenta conectada según el App Server (`account/read`): tipo, correo y plan. Nada se infiere de archivos. */
+  async cuenta(account: string): Promise<{ tipo: string | null; email: string | null; plan: string | null }> {
+    const client = await this.connection(account)
+    const r = await client.request<{ account: { type?: unknown; email?: unknown; planType?: unknown } | null }>('account/read', { refreshToken: false })
+    const texto = (v: unknown) => typeof v === 'string' && v.trim() ? v.trim() : null
+    return { tipo: texto(r.account?.type), email: texto(r.account?.email), plan: texto(r.account?.planType) }
+  }
+
   async models(account: string): Promise<RuntimeModel[]> {
     const client = await this.connection(account)
     const metadata = await this.contextMetadata(account)

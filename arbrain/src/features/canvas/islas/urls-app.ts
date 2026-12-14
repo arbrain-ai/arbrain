@@ -9,6 +9,13 @@ import { URL_MARKETING } from '@/features/negocio/marketing'
 import { URL_MARCADOR } from '@/features/negocio/marcador-levy'
 import { URL_MRR } from '@/features/negocio/mrr'
 import type { UrlsApp } from './fuentes'
+import { hoyCivil, isoMx, rangoCalendario } from '@/features/cabina/model'
+
+/** La semana del calendario real, la misma URL que Calendario › Semana (`cabina/vistas/Calendario.tsx › urlCalendario`). */
+function urlAgenda() {
+  const { desde, hasta } = rangoCalendario('semana', hoyCivil())
+  return `/api/planning?${new URLSearchParams({ from: isoMx(desde), to: isoMx(hasta) })}`
+}
 
 /** La misma ventana de rutinas que usa el panel (`cabina/vistas/Rutinas.tsx › urlRutinas`): 8 días redondeados a la hora. */
 function urlRutinas() {
@@ -18,5 +25,6 @@ function urlRutinas() {
 
 export const urlsApp = (): UrlsApp => ({
   cohorte: '/api/cohorte', finanzas: urlFinanzas('30d'), rutinas: urlRutinas(), trabajos: urlTrabajos(6), marketing: URL_MARKETING,
-  comprador: URL_COMPRADOR, embudo: '/api/negocio/embudo', marcador: URL_MARCADOR, bi: '/api/bi', bandeja: '/api/decisiones', mrr: URL_MRR,
+  comprador: URL_COMPRADOR, embudo: '/api/negocio/embudo', marcador: URL_MARCADOR, bi: '/api/bi', bandeja: '/api/decisiones', mrr: URL_MRR, agenda: urlAgenda(),
+  hipotesis: '/api/negocio/hipotesis',
 })

@@ -99,14 +99,25 @@ ve el QR, la dirección y el botón **«Código para entrar»**. Dale estos paso
 1. Instala **Tailscale** desde la App Store y entra con la **misma cuenta** que en la computadora (acepta la VPN).
 2. Con la Cámara, escanea el QR de Ajustes y ábrelo en **Safari**.
 3. Toca Compartir › **«Agregar a pantalla de inicio»**. Se llama «Tu Arbrain».
-4. Abre «Tu Arbrain» desde la pantalla de inicio, pulsa «Código para entrar» en la computadora y escríbelo. La sesión
-   dura 30 días.
+4. Abre «Tu Arbrain» desde la pantalla de inicio, pulsa «Código para entrar» en la computadora y escríbelo. Es una
+   sola vez: la sesión no vence mientras use el teléfono (se renueva sola con cada apertura, hasta 400 días sin usarlo).
+5. Ahí mismo aparece **«Último paso: que Levy te avise»**: que toque **«Activar avisos»** y acepte. Le llega una
+   notificación de prueba en segundos.
 
 **Android**
 1. Instala **Tailscale** desde Google Play y entra con la **misma cuenta**.
 2. Escanea el QR con la cámara y ábrelo en **Chrome**.
 3. Pulsa «Código para entrar» en la computadora y escríbelo en el teléfono.
 4. Menú ⋮ › **«Instalar app»** (o «Agregar a la pantalla principal»). Se llama «Tu Arbrain».
+5. Al instalar, la misma hoja pasa a **«Activar avisos»**: un toque, acepta el permiso y le llega una de prueba. La
+   sesión tampoco vence mientras use el teléfono.
+
+**Que la conexión no caduque (una sola vez, recomendado):** Tailscale le pone a cada equipo una llave que vence a los
+180 días; al vencer, ese equipo se desconecta hasta que vuelva a iniciar sesión y el teléfono deja de llegar. Que abra
+https://login.tailscale.com/admin/machines con su cuenta y, en la fila de la computadora, toque **⋯ › «Disable key
+expiry»**; luego lo mismo en la fila de su teléfono. Ajustes › Teléfono › Por Tailscale muestra, para cada equipo, si
+todavía «Caduca el …» o ya «No caduca». Esto lo hace él en su panel: no le pidas llaves de API de Tailscale para
+hacerlo tú.
 
 Si el teléfono dice que no encuentra la página: Tailscale del teléfono está apagado o con otra cuenta.
 
@@ -128,8 +139,9 @@ Para apagarlo: «Apaga mi cerebro en el teléfono», o Ajustes › Tu cerebro en
 ```
 
 Si pide **apagarlo**: `node scripts/servidor.mjs telefono apagar | tail -1` debe decir `TELEFONO_APAGADO`.
-Si pide que deje de funcionar en un teléfono perdido: además, que quite ese equipo en
-https://login.tailscale.com/admin/machines y corre `node scripts/servidor.mjs cerrar-sesiones` (luego reinicia Arbrain).
+Si pide que deje de funcionar en un teléfono perdido: que quite ese equipo en https://login.tailscale.com/admin/machines
+y, en la computadora, Ajustes › Teléfono › Por Tailscale › **«Cerrar sesión en todos los teléfonos y navegadores»** (la
+computadora vuelve a entrar sola). Sin la app: `node scripts/servidor.mjs cerrar-sesiones` y reinicia Arbrain.
 
 ## Si después de apagar o reiniciar la computadora el teléfono no conecta
 

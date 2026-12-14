@@ -3,6 +3,7 @@
  * `docs/builds/contenido-cuartel/ESQUEMA.md` §4 (SENSOR escribe); lo de CEREBRO (dosis, ideas, ranking) se lee
  * tolerante: cada campo opcional, porque CEREBRO manda en su contenido y puede crecer sin romper la pantalla.
  */
+import type { Frescura } from './frescura'
 
 export type Capa = 'referente' | 'competencia' | 'mentor' | 'frontera' | 'mentalidad' | 'propio' | 'descubierto'
 
@@ -204,6 +205,8 @@ export interface LecturaCuartel {
   fuente: 'sensor' | 'radar' | 'vacio'
   /** v1.3 (PULSO): el feed Inicio; null si el pulso aún no corre. */
   inicio?: Inicio | null
+  /** 5 dic 2026: fecha de corte y plazo de cada superficie (`vistas/frescura.json`); null si el vigilante aún no corre. */
+  frescura?: Frescura | null
   avisos: string[]
   leido: string
 }
@@ -278,4 +281,18 @@ export interface FichaCanal {
   outliers: VideoCuartel[]
   totales: { largos: number; outliers_365d: number; transcripts: number }
   leido: string
+  /** 'vivo' = traída de YouTube al momento por el buscador (canal fuera de su universo); sin campo, de `cuartel.db`. */
+  fuente?: 'vivo'
+  /** Con `fuente: 'vivo'`: qué ventana se leyó («sus últimos 50 videos») y cuántos Shorts se dejaron fuera. */
+  ventana?: string
+  shorts_omitidos?: number
 }
+
+/** Un canal encontrado por el buscador (`GET /api/contenido/buscar-canal?q=`). */
+export interface CanalEncontrado extends CanalCuartel {
+  descripcion?: string | null
+  url_handle?: string | null
+  en_universo: boolean
+}
+
+export interface ResultadoBusqueda { q: string; tipo: 'nombre' | 'handle' | 'id'; canales: CanalEncontrado[]; de_cache?: boolean; unidades?: number; leido?: string | null }

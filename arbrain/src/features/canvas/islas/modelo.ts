@@ -7,7 +7,7 @@
  */
 import { leerReceta, maquetar, type Caja, type Receta } from './receta'
 import { esquemaDe, prepararBloque, type BloqueListo } from './bloques/esquemas'
-import { leerDestino } from './destinos'
+import { leerDestino, leerEnlace } from './destinos'
 import { fuentesDelCartel } from './bloques/cartel'
 
 export interface IslaLista {
@@ -24,7 +24,10 @@ export interface IslaLista {
 export function prepararIsla(crudo: unknown, esPropia: (u: URL) => boolean = () => false): { ok: true; isla: IslaLista } | { ok: false; errores: string[] } {
   const l = leerReceta(crudo)
   if (!l.ok) return l
-  const r = l.receta
+  // 11 dic 2026: una isla con un diagrama vive SIEMPRE como su componente (una sola interfaz a cualquier zoom): lleva la mano
+  // de Daniel, su señal y sus paneles, que un dibujo ligero no tiene. Daniel (1 dic): «es un poco molesto que esté cambiando
+  // como parpadeando entre interfaces».
+  const r = l.receta.vida !== 'siempre' && l.receta.bloques.some(b => b.tipo === 'diagrama') ? { ...l.receta, vida: 'siempre' as const } : l.receta
   const errores = [...l.errores]
   // `destino` es del bloque entero (todo él lleva ahí) y, en un botón, también su propiedad: se le pasa al tipo.
   const listos = r.bloques.map(b => prepararBloque(b.tipo, b.destino ? { ...b.props, destino: b.destino } : b.props))
@@ -39,6 +42,8 @@ export function prepararIsla(crudo: unknown, esPropia: (u: URL) => boolean = () 
     const e = esquemaDe(x.tipo)!
     for (const f of e.fuentes(x.p)) fuentes.add(f)
     for (const d of new Set([...e.destinos(x.p), ...(b.destino ? [b.destino] : [])])) if (!leerDestino(d, esPropia)) errores.push(`Bloque ${i + 1} (${x.tipo}): el destino «${d}» no está en la lista blanca.`)
+    for (const d of new Set(e.enlaces?.(x.p) ?? [])) if (!leerEnlace(d, esPropia)) errores.push(`Bloque ${i + 1} (${x.tipo}): el enlace «${d}» no es válido (panel:, doc:, lienzo: o url:https://…).`)
+    for (const a of e.avisos?.(x.p) ?? []) errores.push(`Bloque ${i + 1} (${x.tipo}): ${a}`)
   })
   // El cartel de lejos lee además el pulso del órgano y su bandeja (y la cifra que pida `lejos`).
   for (const f of fuentesDelCartel({ receta: r, bloques: listos.map(x => x) })) fuentes.add(f)

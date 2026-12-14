@@ -25,7 +25,7 @@ import { useModoDirecto } from '@/shared/stores/modo-directo-store'
 import { CLAVE_DIRECTO } from '@/lib/modo-directo/cubrir'
 import { esEdicionCliente } from '@/lib/edicion'
 import { PuenteIslas } from './puente'
-import { decidirVida } from './vida'
+import { decidirVida, vidaSiempre } from './vida'
 import { leerFuente } from './fuentes'
 import { urlsApp } from './urls-app'
 import { cargarPoster, guardarPoster, posterDe, alCambiarPosters } from './posters'
@@ -35,7 +35,7 @@ import {
   type EventoVivo, type Foto, type Impulso,
 } from './eventos'
 import { prepararIsla, type IslaLista } from './modelo'
-import { leerDestino, type DestinoIsla } from './destinos'
+import { leerDestino, leerEnlace, type DestinoIsla } from './destinos'
 import type { FichaIsla, MensajeIsla, Modo } from './protocolo'
 import { anotarIsla, exponerEventos } from '../render/sonda'
 
@@ -49,7 +49,8 @@ export type PinturaIsla =
   | { tipo: 'nada' }
 /** Una isla nativa: su receta lista o por qué no se pudo leer. `liga` si vive en un archivo. */
 export interface Nativa { lista: IslaLista | null; errores: string[]; liga?: string }
-export type EstadoIsla = 'fuera' | 'dormida' | 'despierta' | 'revelando'
+/** `presente` (1 dic 2026): una isla de vida «siempre» que se ve pero todavía no se toca (lejos o con la cámara en movimiento). */
+export type EstadoIsla = 'fuera' | 'dormida' | 'despierta' | 'revelando' | 'presente'
 
 const EDAD_MS = 60_000
 const directoRecordado = () => { try { return typeof window !== 'undefined' && window.localStorage.getItem(CLAVE_DIRECTO) === '1' } catch { return false } }
@@ -60,6 +61,10 @@ class Vida {
   despiertas = new Set<string>()
   revelando: string | null = null
   moviendo = false
+  /** Islas de vida «siempre» (`receta.vida`): montadas toda la página, fuera del LRU. */
+  siempre = new Set<string>()
+  /** De esas, las que se pueden tocar ahora (cámara quieta y legibles). */
+  tocables = new Set<string>()
   private subs = new Set<() => void>()
   private fotos = new Map<string, EstadoIsla>()
   suscribir = (fn: () => void) => { this.subs.add(fn); return () => { this.subs.delete(fn) } }
@@ -68,6 +73,7 @@ class Vida {
     const nuevo = new Map<string, EstadoIsla>()
     for (const id of this.lru) nuevo.set(id, this.despiertas.has(id) ? 'despierta' : 'dormida')
     if (this.revelando && !nuevo.has(this.revelando)) nuevo.set(this.revelando, 'revelando')
+    for (const id of this.siempre) nuevo.set(id, this.tocables.has(id) ? 'despierta' : 'presente')
     let cambio = nuevo.size !== this.fotos.size
     if (!cambio) for (const [k, v] of nuevo) if (this.fotos.get(k) !== v) { cambio = true; break }
     if (!cambio) return
@@ -90,6 +96,10 @@ export interface Islas {
   almacen: AlmacenFuentes
   /** Un botón de una isla nativa: lista blanca y freno anti doble disparo, como el puente de las HTML. */
   ir: (destino: string) => void
+  /** 11 dic 2026: el enlace de un NODO de diagrama (`destinos.ts › leerEnlace`): como los enlaces del lienzo, cualquier https. */
+  enlace: (destino: string) => void
+  /** 11 dic 2026: guarda la mano de un diagrama en su elemento (`islaMano`); el host la mete al historial y la autoguarda. */
+  editarMano: (elId: string, mano: unknown) => void
   /** Los impulsos vivos ahora (eventos reales viajando por los hilos) y si queda alguno (el motor pide cuadros solo entonces). */
   impulsos: (ahora: number) => Array<Impulso & { u: number }>
   /** El halo de las islas que acaban de recibir un evento (0..1, se apaga solo). */
@@ -111,6 +121,8 @@ export function useIslas(p: {
   alPintar: () => void
   /** Pide un cuadro al motor sin pasar por React (los impulsos se animan así). */
   pedirCuadro: () => void
+  /** Guarda la mano de un diagrama en su elemento (11 dic 2026). Sin él, la mano vive solo en memoria. */
+  editarMano?: (elId: string, mano: unknown) => void
 }): Islas {
   const [infos, setInfos] = useState<ReadonlyMap<string, InfoIsla>>(() => new Map())
   const infosRef = useRef(infos); infosRef.current = infos
@@ -226,12 +238,20 @@ export function useIslas(p: {
   useEffect(() => almacen.alCambiar(() => pRef.current.alPintar()), [almacen])
 
   // ── 2. Vida ──
-  const cajas = useMemo(() => {
+  // Las de vida «siempre» van aparte: no ocupan lugar en el LRU ni se duermen (vida.ts › vidaSiempre).
+  const [cajas, cajasSiempre] = useMemo(() => {
     const out: Array<{ id: string; caja: { x: number; y: number; width: number; height: number } }> = []
-    for (const e of p.elements) if (e.type === 'embed' && (infos.has(e.id) || nativas.get(e.id)?.lista)) out.push({ id: e.id, caja: { x: e.x, y: e.y, width: e.width, height: e.height } })
-    return out
+    const siempre: typeof out = []
+    for (const e of p.elements) {
+      if (e.type !== 'embed') continue
+      const lista = nativas.get(e.id)?.lista
+      if (!infos.has(e.id) && !lista) continue
+      ;(lista?.receta.vida === 'siempre' ? siempre : out).push({ id: e.id, caja: { x: e.x, y: e.y, width: e.width, height: e.height } })
+    }
+    return [out, siempre] as const
   }, [p.elements, infos, nativas])
   const cajasRef = useRef(cajas); cajasRef.current = cajas
+  const siempreRef = useRef(cajasSiempre); siempreRef.current = cajasSiempre
   const vpRef = useRef(p.viewport); vpRef.current = p.viewport
 
   const decidir = useCallback(() => {
@@ -242,6 +262,8 @@ export function useIslas(p: {
     vida.despiertas = new Set(d.despiertas)
     for (const id of antes) if (!vida.despiertas.has(id)) puente.vida(id, false)
     if (vida.revelando && vida.lru.includes(vida.revelando)) vida.revelando = null
+    vida.siempre = new Set(siempreRef.current.map(i => i.id))
+    vida.tocables = new Set(siempreRef.current.filter(i => vidaSiempre(i.caja, p.camViva.ref.current, vpRef.current, vida.moviendo).tocable).map(i => i.id))
     vida.publicar()
     for (const id of vida.despiertas) {
       if (!antes.has(id)) anotarIsla('decide-despertar', { isla: id, ficha: infosRef.current.get(id)?.ficha.id ?? null, montada: lruAntes.includes(id) })
@@ -258,7 +280,10 @@ export function useIslas(p: {
       ultima = c
       if (!vida.moviendo) {
         vida.moviendo = true
-        if (vida.despiertas.size) { for (const id of vida.despiertas) puente.vida(id, false); vida.despiertas = new Set(); vida.publicar() }
+        if (vida.despiertas.size || vida.tocables.size) {
+          for (const id of vida.despiertas) puente.vida(id, false)
+          vida.despiertas = new Set(); vida.tocables = new Set(); vida.publicar()
+        }
       }
       if (reloj.current) clearTimeout(reloj.current)
       reloj.current = setTimeout(() => {
@@ -274,7 +299,7 @@ export function useIslas(p: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.camViva, vida, puente, decidir])
   // Nuevas islas, otra página u otro tamaño de ventana: se decide de nuevo (si la cámara está quieta).
-  useEffect(() => { if (!vida.moviendo) decidir() }, [cajas, p.viewport, decidir, vida])
+  useEffect(() => { if (!vida.moviendo) decidir() }, [cajas, cajasSiempre, p.viewport, decidir, vida])
 
   // ── 3. Fotos: las del aparato al abrir; revelar en reposo las que faltan o están viejas ──
   const programarRevelado = useCallback(() => {
@@ -350,7 +375,7 @@ export function useIslas(p: {
     pRef.current.pedirCuadro()
   }, [])
   useEffect(() => exponerEventos(disparar), [disparar])
-  const hayIslas = cajas.length > 0
+  const hayIslas = cajas.length + cajasSiempre.length > 0
   useEffect(() => {
     if (!hayIslas) return
     let foto: Foto = {}, vivo = true
@@ -397,12 +422,23 @@ export function useIslas(p: {
     ultimaIda.current = t
     pRef.current.abrir(d)
   }, [])
+  const enlace = useCallback((destino: string) => {
+    const t = performance.now()
+    if (t - ultimaIda.current < 350) return
+    const d = leerEnlace(destino, pRef.current.esPropia)
+    if (!d) { anotarIsla('accion-rechazada', { destino }); return }
+    ultimaIda.current = t
+    pRef.current.abrir(d)
+  }, [])
+  const editarMano = useCallback((elId: string, mano: unknown) => { pRef.current.editarMano?.(elId, mano) }, [])
   return {
     infoDe: el => infos.get(el.id) ?? null,
     esIsla: id => infos.has(id) || nativas.has(id),
     nativaDe: id => nativas.get(id) ?? null,
     almacen,
     ir,
+    enlace,
+    editarMano,
     impulsos: ahora => {
       const vivos = impulsosRef.current.filter(i => ahora - i.t0 < DURACION_IMPULSO)
       if (vivos.length !== impulsosRef.current.length) impulsosRef.current = vivos
@@ -421,6 +457,12 @@ export function useIslas(p: {
     registrarFrame,
     pintura: el => {
       const n = nativas.get(el.id)
+      // 1 dic 2026: una isla de vida «siempre» la pinta SIEMPRE su componente (una sola interfaz a cualquier zoom); el canvas
+      // no dibuja nada debajo, ni de lejos ni en movimiento.
+      if (n?.lista?.receta.vida === 'siempre') return { tipo: 'nada' }
+      // v21 (30 nov): una isla SIN placa despierta ya la pinta su componente vivo encima; dibujarla también aquí la duplicaba
+      // (no hay placa opaca que tape el dibujo de abajo).
+      if (n?.lista && n.lista.receta.placa === false && vida.estadoDe(el.id) === 'despierta') return { tipo: 'nada' }
       if (n) return n.lista ? { tipo: 'receta', isla: n.lista, leer: leerDato, modo: p.modo, version: almacen.versionActual }
         : { tipo: 'rota', titulo: n.liga ? `Leyendo ${n.liga.split('/').slice(-2).join('/')}…` : 'Isla', errores: n.errores }
       const i = infos.get(el.id)

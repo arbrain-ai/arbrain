@@ -5,11 +5,16 @@ import { Download, FileText } from 'lucide-react'
 import { urlDescarga, urlFirmarArchivo, type ArchivoFirmado } from '@/lib/archivos-chat'
 import { abrirEnNavegador } from '@/lib/navegador'
 import { isDesktopRuntime } from '@/lib/local-first/runtime'
+import { esTelefonoAhora } from '@/shared/hooks/useMediaQuery'
+import { abrirDentro, esAppInstalada } from '@/shared/lib/salida-visor'
+import { VisorArchivo } from './VisorArchivo'
 
 // Un archivo local que Levy menciona en el chat (29 oct 2026, T6): enlace firmado que abre en el navegador lo que se
 // puede ver (PDF, imagen, texto, HTML aislado) y un botón «Descargar» al lado. Funciona igual en la app de escritorio
 // (abre en el navegador del sistema), en el navegador y en el teléfono. Si el archivo no se puede compartir (fuera del
 // cerebro, secreto, ya no existe), queda como texto con el motivo al pasar el dedo o el ratón.
+// 30 nov 2026: en la app instalada y en el teléfono lo que se puede ver se abre DENTRO de la app (VisorArchivo), con
+// salida garantizada. Antes «otra pestaña» en la app instalada del iPhone era la misma ventana sin barra ni atrás.
 
 type Estado = { tipo: 'cargando' } | { tipo: 'listo'; archivo: ArchivoFirmado } | { tipo: 'error'; motivo: string }
 
@@ -54,8 +59,14 @@ function abrirFuera(e: MouseEvent, url: string) {
 
 const CLASE_ENLACE = 'text-brand-ink hover:opacity-80 underline underline-offset-2 transition-opacity'
 
+/** ¿Este toque abre el visor de la app en vez de otra pestaña? (lib/salida-visor.ts) */
+export function abreDentro(): boolean {
+  return abrirDentro({ escritorio: isDesktopRuntime(), instalada: esAppInstalada(), telefono: esTelefonoAhora() })
+}
+
 export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string; children: ReactNode; codigo?: boolean }) {
   const estado = useArchivo(ruta)
+  const [visor, setVisor] = useState(false)
   const cuerpo = codigo
     ? <code className="bg-card-active border border-border px-1.5 py-0.5 rounded text-[0.8em] font-mono break-all">{children}</code>
     : children
@@ -73,7 +84,11 @@ export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string
         href={ver ? url : descarga}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => abrirFuera(e, ver ? url : descarga)}
+        onClick={(e) => {
+          if (ver && abreDentro()) { e.preventDefault(); setVisor(true); return }
+          abrirFuera(e, ver ? url : descarga)
+        }}
+        data-testid="enlace-archivo"
         title={ver ? tr('Abrir {nombre}', { nombre }) : tr('Descargar {nombre}', { nombre })}
         className={`${CLASE_ENLACE} ${codigo ? 'no-underline' : ''} min-w-0`}
       >
@@ -92,6 +107,7 @@ export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string
           <Download size={13} aria-hidden />
         </a>
       )}
+      {visor && <VisorArchivo url={url} nombre={nombre} descarga={descarga} onClose={() => setVisor(false)} />}
     </span>
   )
 }

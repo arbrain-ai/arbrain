@@ -8,6 +8,7 @@ import {
   Copy, Check, GitBranch, Loader2, AlertTriangle,
 } from 'lucide-react'
 import { sonda } from '../lib/tts-probe'
+import { useSalidaVisor } from '@/shared/hooks/useSalidaVisor'
 
 // ─── Touch detection ──────────────────────────────────────────────────────────
 
@@ -431,6 +432,8 @@ function FullscreenModal({ code, svg, onClose }: FullscreenProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const zoom = useZoom(wrapRef)
   const isTouch = useIsTouchDevice()
+  // Salida garantizada (30 nov 2026): el atrás del sistema cierra el diagrama en vez de sacar de la app.
+  const cerrar = useSalidaVisor(onClose)
 
   // Prevent body scroll while fullscreen
   useEffect(() => {
@@ -440,15 +443,15 @@ function FullscreenModal({ code, svg, onClose }: FullscreenProps) {
 
   // Close on Escape
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [onClose])
+  }, [cerrar])
 
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-sm flex flex-col"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+      onClick={(e) => { if (e.target === e.currentTarget) cerrar() }}
     >
       {/* Header — safe-area top for notched phones */}
       <div
@@ -469,7 +472,9 @@ function FullscreenModal({ code, svg, onClose }: FullscreenProps) {
             <button onClick={zoom.reset} className="p-2.5 sm:p-1.5 rounded-lg hover:bg-card-active text-muted hover:text-foreground/75 transition-colors active:scale-90" title={tr('Reset zoom')}><RotateCcw size={14} /></button>
           </div>
           <button
-            onClick={onClose}
+            onClick={cerrar}
+            aria-label={tr('Cerrar')}
+            title={tr('Cerrar')}
             className="p-2.5 sm:p-1.5 rounded-lg bg-card-active hover:bg-card-active text-foreground/70 hover:text-foreground transition-colors active:scale-90"
           >
             <Minimize2 size={16} />

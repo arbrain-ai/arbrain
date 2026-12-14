@@ -102,11 +102,11 @@ test('web: el control del supervisor solo en 127.0.0.1 literal', () => {
   }
 })
 
-test('web: pase de 64 hex, cookie de 30 días HttpOnly y SameSite=Strict, freno de intentos', () => {
+test('web: pase de 64 hex, cookie de 400 días HttpOnly y SameSite=Strict, freno de intentos', () => {
   assert.ok(paseValido('a'.repeat(64)))
   assert.ok(!paseValido('a'.repeat(63)) && !paseValido('Z'.repeat(64)) && !paseValido(null))
   const c = cookieSesion('arbrain_escritorio', 'abcd-efgh')
-  assert.match(c, /HttpOnly; SameSite=Strict; Max-Age=2592000$/)
+  assert.match(c, /HttpOnly; SameSite=Strict; Max-Age=34560000$/)
   const f = crearFreno(3, 1000)
   f.fallo(0); f.fallo(1); assert.equal(f.bloqueado(2), false); f.fallo(2)
   assert.equal(f.bloqueado(3), true)

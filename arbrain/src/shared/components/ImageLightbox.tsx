@@ -23,6 +23,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { Maximize2, X, ZoomIn } from 'lucide-react'
 import { tr } from '@/shared/i18n'
+import { useSalidaVisor } from '@/shared/hooks/useSalidaVisor'
 
 type Size = { w: number; h: number }
 /** Zoom absoluto (1 = 1 px de imagen por px de pantalla) y posición de la esquina superior izquierda. */
@@ -59,6 +60,8 @@ type Gesture =
 type SafariGestureEvent = Event & { scale: number; clientX: number; clientY: number }
 
 export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  // El atrás del sistema (Android, PWA) cierra el visor en vez de sacar de la app (30 nov 2026, lib/salida-visor.ts).
+  const cerrar = useSalidaVisor(onClose)
   const rootRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<Size>({ w: 0, h: 0 })
   const [nat, setNat] = useState<Size | null>(null)
@@ -137,7 +140,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose()
+        cerrar()
         return
       }
       if (e.key === '0' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -150,7 +153,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     }
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
-  }, [onClose, fitView])
+  }, [cerrar, fitView])
 
   // El recuadro REAL del visor (viewport; se actualiza al girar el teléfono o redimensionar la ventana).
   useLayoutEffect(() => {
@@ -287,7 +290,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     const t = e.target as Element
     if (t.closest('button') || down.current.onImage || down.current.moved) return
     const g = geo.current
-    if (!g.cur || g.cur.s <= g.fit * 1.05) onClose()
+    if (!g.cur || g.cur.s <= g.fit * 1.05) cerrar()
   }
 
   if (typeof document === 'undefined') return null
@@ -325,7 +328,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     >
       {/* Close button */}
       <button
-        onClick={(e) => { e.stopPropagation(); onClose() }}
+        onClick={(e) => { e.stopPropagation(); cerrar() }}
         aria-label={tr('Cerrar')}
         className="absolute z-10 p-2.5 rounded-full bg-card border border-border-subtle text-foreground/75 hover:text-foreground hover:bg-card-active transition-all active:scale-90"
         style={{ top: 'max(1rem, env(safe-area-inset-top))', right: 'max(1rem, env(safe-area-inset-right))' }}

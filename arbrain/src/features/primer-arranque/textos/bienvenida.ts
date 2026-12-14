@@ -11,6 +11,8 @@
  * enciende y que se apaga en cada apertura. En Linux sigue nombrándose como límite.
  * 1 nov 2026 (integración del tour): el recorrido de Levy viene justo debajo y explica la app, el freno y la privacidad;
  * este mensaje queda en lo esencial y ya no anuncia la edición de video «en una versión próxima».
+ * 24 nov 2026: la bienvenida ya no pregunta el nivel; quien la termina está en el de omisión («carpeta»), así que el mensaje
+ * dice «Empiezas en», no «Elegiste».
  */
 import { tr, trMarca } from '@/shared/i18n'
 import { FUENTE_TOUR } from '../lib/tour'
@@ -44,13 +46,13 @@ export function mensajeBienvenida(nombre?: string | null, opciones: { computerUs
   const autonomo = opciones.modo === 'autonomo'
   const computerUse = opciones.computerUse
     ? (autonomo
-      ? tr('- Trabajo con tus archivos, tu memoria, el lienzo y tu calendario (en el panel de la derecha). Computer use (que use tu pantalla y tus apps) viene apagado: lo enciendes en Ajustes › Esta computadora y en modo Autónomo queda como lo dejes.')
+      ? tr('- Trabajo con tus archivos, tu memoria, el lienzo y tu calendario (en el panel de la derecha). Computer use (que use tu pantalla y tus apps) viene encendido: la primera vez que lo uso, tu sistema te pide sus permisos. Lo apagas cuando quieras en Ajustes › Esta computadora.')
       : tr('- Trabajo con tus archivos, tu memoria, el lienzo y tu calendario (en el panel de la derecha). Computer use (que use tu pantalla y tus apps) viene apagado: lo enciendes en Ajustes › Esta computadora y se apaga cada vez que cierras la app.'))
     : tr('- Trabajo con tus archivos, tu memoria, el lienzo y tu calendario (en el panel de la derecha). Computer use (que use tu pantalla y tus apps) no está disponible en este sistema.')
   const permisos = autonomo
-    ? tr('- Elegiste el modo Autónomo: hago lo que me pides sin pedirte un clic en cada paso. Nunca toco tu dinero ni tus contraseñas, no borro en masa y te enseño antes lo que vaya a muchas personas o a alguien que no nombraste. En el botón del modelo, junto a donde escribes, lo cambias y está «Pausar todo».')
+    ? tr('- Empiezas en modo Autónomo: hago lo que me pides sin pedirte un clic en cada paso. Nunca toco tu dinero ni tus contraseñas, no borro en masa y te enseño antes lo que vaya a muchas personas o a alguien que no nombraste. En el botón del modelo, junto a donde escribes, lo cambias y está «Pausar todo».')
     : opciones.modo === 'carpeta'
-      ? tr('- Elegiste «Automático en mi carpeta»: dentro de tu cerebro trabajo sin preguntar; antes de enviar, pagar, borrar, publicar o salir a internet te pido un clic. Para que deje de preguntar, toca el botón del modelo y elige «Autónomo».')
+      ? tr('- Empiezas en «Automático en mi carpeta»: dentro de tu cerebro trabajo sin preguntar; antes de enviar, pagar, borrar, publicar o salir a internet te pido un clic. Para que deje de preguntar, toca el botón del modelo y elige «Autónomo».')
       : tr('- Antes de enviar, pagar, borrar o publicar algo te pido confirmación con un clic. Sin tu clic, no pasa.')
   const hola = nombre?.trim() ? tr('Hola, {nombre}. Soy Levy.', { nombre: nombreVisible(nombre) }) : tr('Hola. Soy Levy.')
   const vivo = opciones.servidor

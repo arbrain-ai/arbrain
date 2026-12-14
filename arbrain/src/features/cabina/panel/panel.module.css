@@ -423,6 +423,19 @@
 :global(html[data-enfoque]) .lateral { flex: 1 1 auto; width: 100% !important; max-width: none; border-left: 0; animation: none; }
 :global(html[data-enfoque]) .divisor { display: none; }
 .lateral { view-transition-name: panel-derecho; }
+/* Sin aire muerto (13 dic 2026, Daniel presentando una landing en llamada: «no me gusta tantos espacios muertos… arriba
+   hay mucho espacio vacío horizontal debajo y encima de las pestañas»). Fuera de pantalla completa la cabecera mide 64 px
+   para cuadrar con la del chat de al lado; aquí no hay chat al lado, así que va a la medida de su tira (36 + 4 + 4 + la línea = 45) y
+   el documento arranca a 6 px de la línea. Los visores grandes (HTML, PDF, Word, tabla) reservaban 170 px fijos de
+   pantalla y abajo quedaban ~95 px en blanco: aquí su alto es la ventana menos lo que de verdad hay (cabecera 45 + 6
+   arriba + 16 abajo), en px de la app con zoom. Leyendo, la franja de «Escuchar» (≈ 70 px) cede su alto. */
+:global(html[data-enfoque]) .cabecera { height: 45px; min-height: 0; padding-top: 4px; padding-bottom: 4px; }
+:global(html[data-enfoque]) .cuerpo[data-vista] > .fijadaCuerpo:first-child { padding-top: 6px; }
+:global(html[data-enfoque]) .lateral { --alto-visor: calc(var(--ui-zoomed-app-h, 100dvh) - 67px); }
+:global(html[data-enfoque]) .cuerpo[data-fijada]:has([data-leyendo]) { --alto-visor: calc(var(--ui-zoomed-app-h, 100dvh) - 137px); }
+/* Barra fundida (13 dic 2026, macOS): sin barra de título, los tres botones de la ventana viven centrados en la tira; la
+   cabecera de arriba a la izquierda (la que lleva «Volver») les abre su hueco en puntos de pantalla, no en px con zoom. */
+:global(html[data-barra-fundida]) .cabecera:has(> .volver) { padding-left: calc(var(--hueco-semaforos, 84px) / var(--ui-zoom, 1)); }
 
 /* «Volver», siempre a la vista arriba a la izquierda. */
 .volver { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 9px; margin-right: 6px; border-radius: 8px; flex-shrink: 0;

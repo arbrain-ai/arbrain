@@ -28,7 +28,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Columns2, Maximize, Minimize, Pause, Play, Volume2, VolumeX } from 'lucide-react'
-import { FPS_POR_DEFECTO, OCULTAR_MANDO_MS, VELOCIDADES, altoDeEscenario, celdaDeMiniatura, espacioLibre, formatoTiempo, modoPorDefecto, moverBarra, otroSegundo, pasoDeFlecha, pasoDeFotograma, pasoVolumen, saltoAtras, siguienteVelocidad, textoFallaVideo, tiempoEnOtra, viaPantallaCompleta, volumenAlOir, type Marca } from '../../documento/medio'
+import { FPS_POR_DEFECTO, OCULTAR_MANDO_MS, VELOCIDADES, altoDeEscenario, celdaDeMiniatura, espacioLibre, formatoTiempo, modoPorDefecto, moverBarra, otroSegundo, pasoDeFlecha, proporcionVideo, pasoDeFotograma, pasoVolumen, saltoAtras, siguienteVelocidad, textoFallaVideo, tiempoEnOtra, viaPantallaCompleta, volumenAlOir, type Marca } from '../../documento/medio'
 import { zoomUI } from '@/shared/lib/zoom-ui'
 import { ComposerMarca, ListaMarcas, useMarcas } from './Marcas'
 import { registrarVisor, type VisorConEspacio } from './espacio'
@@ -42,7 +42,6 @@ import { tr } from '@/shared/i18n'
 export interface Sonda { ancho: number | null; alto: number | null; fps: number | null; duracion: number | null }
 export interface VersionVideo { ruta: string; archivo: string; url?: string; descarga?: string; sonda?: Sonda | null; hash?: string; error?: string }
 
-const proporcion = (s?: Sonda | null) => s?.ancho && s?.alto ? s.ancho / s.alto : 16 / 9
 
 type VideoWebkit = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitDisplayingFullscreen?: boolean }
 type Modo = 'video' | 'elemento' | 'ventana'
@@ -59,7 +58,11 @@ async function ventanaCompleta(valor: boolean, siYaLoEstaba?: (ya: boolean) => v
   } catch { /* sin permiso: el visor igual cubre toda la ventana */ }
 }
 
-export function VisorVideo({ versiones, tiempoInicial, grande, clave, alReintentar }: { versiones: VersionVideo[]; tiempoInicial?: number; grande?: boolean; clave: string; alReintentar?: () => void }) {
+/**
+ * `llenar` (30 nov 2026): el visor ocupa toda la caja que lo contiene (el visor de archivos del chat en el teléfono, a
+ * pantalla entera): el escenario toma lo que queda arriba de los controles y el video se encuadra completo dentro.
+ */
+export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, alReintentar }: { versiones: VersionVideo[]; tiempoInicial?: number; grande?: boolean; llenar?: boolean; clave: string; alReintentar?: () => void }) {
   const lista = useMemo(() => versiones.filter((x): x is VersionVideo & { url: string } => !!x.url), [versiones])
   const fallidas = versiones.filter(x => x.error)
   const [a, setA] = useState(0)                       // la versión que se mira y se controla
@@ -69,6 +72,9 @@ export function VisorVideo({ versiones, tiempoInicial, grande, clave, alReintent
   const tRef = useRef(0)
   const ponerT = useCallback((seg: number) => { tRef.current = seg; setT(seg) }, [])
   const [duraciones, setDuraciones] = useState<Record<number, number>>({})
+  // Lo que mide cada video al cargar (sin sonda del servidor, de aquí sale si es horizontal o vertical).
+  const [naturales, setNaturales] = useState<Record<number, { ancho: number; alto: number }>>({})
+  const proporcion = (i: number) => proporcionVideo(lista[i]?.sonda, naturales[i])
   const [vel, setVel] = useState(1)
   const [mudo, setMudo] = useState(true)
   const [volumen, setVolumen] = useState(1)
@@ -442,13 +448,13 @@ export function VisorVideo({ versiones, tiempoInicial, grande, clave, alReintent
   if (!actual) return <p className={v.aviso} role="alert">{fallidas[0]?.error ? tr(fallidas[0].error) : tr('No se pudo abrir el video.')}</p>
   // El alto sigue a lo que se ve: un horizontal no deja franjas negras enormes; un vertical (los cortos 9:16) toma la pantalla
   // menos sus controles, sin pasarse de ella. Siempre en px de la interfaz (÷ zoom): ver altoDeEscenario.
-  const vertical = !comparando && proporcion(actual.sonda) < 0.9
+  const vertical = !comparando && proporcion(a) < 0.9
   const hueco = mostradas.length > 1 ? (anchoEscena - 8) / 2 : anchoEscena
-  const altoEscena = pantalla || anchoEscena <= 0 ? undefined : altoDeEscenario({ grande: !!grande, vertical, altoVentana, zoom, libre, hueco, proporciones: mostradas.map(i => proporcion(lista[i]?.sonda)) })
+  const altoEscena = pantalla || llenar || anchoEscena <= 0 ? undefined : altoDeEscenario({ grande: !!grande, vertical, altoVentana, zoom, libre, hueco, proporciones: mostradas.map(proporcion) })
   const sobre = { onPointerEnter: () => { sobreMando.current = true }, onPointerLeave: () => { sobreMando.current = false } }
   const Reproducir = reproduciendo ? Pause : Play
 
-  return <div ref={raiz} className={v.video} data-grande={grande || undefined} data-pantalla={pantalla || undefined} data-quieto={mandoOculto || undefined}
+  return <div ref={raiz} className={v.video} data-grande={grande || undefined} data-llenar={llenar || undefined} data-pantalla={pantalla || undefined} data-quieto={mandoOculto || undefined}
     tabIndex={0} onKeyDown={alTeclado} role="group" aria-label={tr('Video {archivo}', { archivo: actual.archivo })}
     onPointerMove={pantalla ? despertar : undefined} onFocus={tocar} onPointerDownCapture={e => { tocar(); focoAlTocar(e); if (pantalla) despertar() }}>
     {!pantalla && fallidas.map(f => <p key={f.ruta} className={v.aviso}>{f.archivo}: {tr(f.error ?? '')}</p>)}
@@ -458,14 +464,14 @@ export function VisorVideo({ versiones, tiempoInicial, grande, clave, alReintent
       <button type="button" className={v.lado} aria-pressed={comparando} onClick={alternarLado} title={tr('Dos versiones lado a lado (C)')}><Columns2 size={14} aria-hidden />{tr('Lado a lado')}</button>
     </div>}
 
-    <div ref={escenaRef} className={v.escena} data-dos={comparando || undefined} style={altoEscena ? { height: altoEscena } : undefined}>
+    <div ref={escenaRef} className={v.escena} data-dos={comparando || undefined} style={altoEscena ? { height: altoEscena } : llenar ? { '--proporcion': String(proporcion(a)) } as React.CSSProperties : undefined}>
       {lista.map((x, i) => {
         const visible = mostradas.includes(i)
         return <figure key={x.ruta} className={v.cuadro} data-oculto={!visible || undefined} data-maestro={visible && comparando && i === a || undefined} aria-hidden={!visible}>
           {visible && comparando && <figcaption>{x.archivo}</figcaption>}
           <div className={v.pantalla}>
             <video ref={el => { videos.current[i] = el }} src={x.url} muted playsInline preload={visible && !telefono ? 'auto' : 'metadata'}
-              onLoadedMetadata={e => { const dv = e.currentTarget.duration; setDuraciones(d => ({ ...d, [i]: dv })) }}
+              onLoadedMetadata={e => { const el = e.currentTarget, dv = el.duration; setDuraciones(d => ({ ...d, [i]: dv })); if (el.videoWidth && el.videoHeight) setNaturales(n => ({ ...n, [i]: { ancho: el.videoWidth, alto: el.videoHeight } })) }}
               onTimeUpdate={() => { if (i === a) sincronizar() }} onSeeked={() => { if (i === a) { sincronizar(); alTerminarEspera() } }}
               onSeeking={() => { if (i === a) alEmpezarEspera() }} onWaiting={() => { if (i === a) alEmpezarEspera() }}
               onPlaying={() => { if (i === a) alTerminarEspera() }} onCanPlay={() => { if (i === a) alTerminarEspera() }}

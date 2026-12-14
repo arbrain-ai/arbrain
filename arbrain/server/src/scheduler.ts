@@ -13,14 +13,16 @@ import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { logger } from './logger.js'
-import { ALLOWED_CHAT_ID, PROJECT_ROOT } from './config.js'
+import { ALLOWED_CHAT_ID, PROJECT_ROOT, STORE_DIR } from './config.js'
+import { puedeCorrer } from './cupo-crons.js'
+import { perfilDeCron } from './perfil-trabajo.js'
 import { mcCronResult } from './mc-client.js'
 import { opsLogger } from './ops-logger.js'
 import { autoCommitCronChanges } from './autoCommit.js'
 import { readEnvFile } from './env.js'
 import { esEdicionCliente } from './edicion.js'
 import { avisarFinRutina } from './cliente/avisos-telefono.js'
-import { avisarFinPrecargada, promptDeCorrida, pulirResultado, sembrarPrecargadas } from './cliente/rutinas-precargadas.js'
+import { avisarFinPrecargada, naceActiva, ofrecerActivar, prepararCorrida, pulirResultado, sembrarPrecargadas } from './cliente/rutinas-precargadas.js'
 import { cerrarCorridaLoop, esLoop, opcionesLoop, promptDeCorridaLoop } from './cliente/loops.js'
 import { confirmacionesDelDaemon } from './cliente/confirmaciones.js'
 import { zonaDueno } from './zona.js'
@@ -53,6 +55,8 @@ const VISIBLE_JOBS = new Set([
   'monthly-review',
   // v42: mensual, dia 1 — SOLO habla si falta dictar el snapshot (output vacio = silencio)
   'snapshot-finanzas',
+  // v91 (14 dic 2026): el resumen de decisiones del mediodía; salida vacía = silencio
+  'resumen-decisiones',
   // v66: solo habla si sfocus está roto (salida vacía = silencio)
   'sfocus-guardia',
 ])
@@ -141,6 +145,11 @@ export function ventanaReinicio(cronExpression: string): number {
  *   3. ops_events cron_done con costo/tokens junto al jobId
  * Nunca rechaza por errores del agente (los reporta por los mismos canales).
  */
+/** ¿Las rutinas del alumno pueden correr hoy (hay llave y, con la suscripción, una llave con tope)? Sin contar «Pausar todo». */
+function rutinasPuedenCorrer(): boolean {
+  return !faltaLlaveClaude() && !(motorSuscripcion() && !rutinasConLlaveTope())
+}
+
 export async function executeCronJob(task: ScheduledTask, opts?: { manual?: boolean }): Promise<void> {
   const manual = opts?.manual ?? false
   const nextRun = computeNextRun(task.schedule)
@@ -159,12 +168,33 @@ export async function executeCronJob(task: ScheduledTask, opts?: { manual?: bool
     const rawScript = corridaExt
       ? { cmd: corridaExt.cmd, args: corridaExt.args, timeoutMs: corridaExt.timeoutMs }
       : esEdicionCliente() ? undefined : RAW_SCRIPT_JOBS[task.id]
+    // «Tu memoria de la noche» nace activa (4 dic 2026) y corre a las 3:30: si el ambiente no la deja correr (sin llave, o
+    // la suscripción sin llave con tope), no despierta a nadie con un error cada madrugada. Anota por qué en su pestaña
+    // (la pestaña ya lo avisa arriba) y espera a la siguiente. Probarla a mano sí muestra el error.
+    if (!rawScript && !manual && esEdicionCliente() && naceActiva(task.id) && !rutinasPuedenCorrer()) {
+      updateTaskAfterRun(task.id, tr(faltaLlaveClaude() ? MENSAJE_FALTA_LLAVE : MENSAJE_RUTINAS), nextRun)
+      opsLogger.log('cron_done', 'cron', { jobId: task.id, manual, omitida: 'ambiente' })
+      return
+    }
     // Idioma (13 nov 2026): el error queda en la pestaña Rutinas y en el aviso al teléfono tal cual, así que sale ya traducido.
     if (!rawScript && faltaLlaveClaude()) throw new Error(tr(MENSAJE_FALTA_LLAVE))
     // Motor «Mi Claude Code»: el plan de la persona es para su uso directo; las rutinas en segundo plano no lo gastan.
     // Salvo que haya una llave de OpenRouter con tope verificado (`nube.sh llave`): entonces la rutina va por ella.
     if (!rawScript && motorSuscripcion() && !rutinasConLlaveTope()) throw new Error(tr(MENSAJE_RUTINAS))
     if (esEdicionCliente() && pausado()) throw new Error(tr(MENSAJE_PAUSA))
+    // Cupo (14 dic 2026): tope diario por cron a precio de lista; al llegar, no corre más hoy y no despierta a nadie.
+    const dirCupo = path.join(STORE_DIR, 'cupo')
+    const envCupo = readEnvFile(['CLAUDECLAW_CRON_TOPE_USD', 'CLAUDECLAW_CRON_TOPES'])
+    if (!esEdicionCliente()) {
+      const v = puedeCorrer(getDb(), dirCupo, task.id, envCupo)
+      if (!v.correr) {
+        const motivo = `(tope diario de cupo: ${v.gasto.toFixed(2)} de ${v.tope} USD de lista; vuelve a correr mañana)`
+        updateTaskAfterRun(task.id, motivo, nextRun)
+        opsLogger.log('cron_done', 'cron', { jobId: task.id, manual, omitida: 'tope-cupo', gasto: v.gasto, tope: v.tope })
+        logger.info({ taskId: task.id, gasto: v.gasto, tope: v.tope }, 'cron omitido: tope diario de cupo')
+        return
+      }
+    }
     // Modo espejo (beta): ¿esta máquina sigue mandando en origin, la llave tiene tope, ya salió hoy? Apagado = sin efecto.
     if (!rawScript && esEdicionCliente()) {
       const espejo = await cercaEspejo(task.id)
@@ -181,7 +211,10 @@ export async function executeCronJob(task: ScheduledTask, opts?: { manual?: bool
         rawScript.cmd, rawScript.args,
         corridaExt
           ? { timeout: rawScript.timeoutMs, cwd: corridaExt.cwd, maxBuffer: 10 * 1024 * 1024, env: corridaExt.env }
-          : { timeout: rawScript.timeoutMs, cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024, env: configuredCronEnvironment() },
+          : { timeout: rawScript.timeoutMs, cwd: REPO_ROOT, maxBuffer: 10 * 1024 * 1024, env: {
+            // El job y su tope viajan al script: llm_suscripcion.py anota su gasto en el libro del día y frena solo.
+            ...configuredCronEnvironment(), CLAUDECLAW_JOB_ID: task.id, CLAUDECLAW_CUPO_DIR: dirCupo,
+            CLAUDECLAW_CRON_TOPE_USD: String(puedeCorrer(getDb(), dirCupo, task.id, envCupo).tope) } },
       ).catch((e: Error & { stdout?: string; stderr?: string; code?: number }) => {
         throw new Error(e.stderr?.trim()?.slice(0, 500) || e.stdout?.trim()?.slice(-500) || `script failed: ${e.message}`)
       })
@@ -216,9 +249,11 @@ export async function executeCronJob(task: ScheduledTask, opts?: { manual?: bool
       const precargada = esEdicionCliente()
       // Loops de negocio (cliente/loops.ts): su contrato al final, y su modelo y esfuerzo.
       const loop = precargada && esLoop(task.id)
-      const texto = loop ? promptDeCorridaLoop(task.id, task.prompt) : precargada ? promptDeCorrida(task.id, task.prompt) : task.prompt
+      const texto = loop ? promptDeCorridaLoop(task.id, task.prompt) : precargada ? await prepararCorrida(task.id, task.prompt) : task.prompt
       const cronPrompt = `🤖 [${task.id}]\n\n${texto}`
-      const result = await runAgent(cronPrompt, undefined, undefined, 'cron', timeout, loop ? opcionesLoop(task.id) : undefined)
+      // Perfil de trabajo (14 dic 2026): el cron arranca sin RETRATO, MAPA, now ni negocio; ver perfil-trabajo.ts.
+      const perfil = perfilDeCron(task.id)
+      const result = await runAgent(cronPrompt, undefined, undefined, 'cron', timeout, { ...(loop ? opcionesLoop(task.id) : {}), perfil, jobId: task.id })
       text = result.text?.trim() ?? ''
       if (precargada) text = pulirResultado(task.id, text)
       usage = result.usage
@@ -309,8 +344,11 @@ export async function executeCronJob(task: ScheduledTask, opts?: { manual?: bool
     // si el error es session/weekly limit, reintentar poco después del reset en
     // vez del próximo slot natural (que hoy suele caer en otra ventana agotada).
     // Jitter estable por jobId para no estampidar todos al mismo minuto.
+    // 14 dic 2026: con hora de reset legible, la siguiente corrida es ESA (aunque sea después del slot natural): correr
+    // antes solo vuelve a chocar contra el mismo límite. Sin hora legible (+2 h), gana el slot más cercano.
     const limitRetry = parseLimitResetEpoch(String(err), task.id)
-    const effectiveNext = limitRetry != null && limitRetry < nextRun ? limitRetry : nextRun
+    const conHora = limitRetry != null && /resets\s+(?:\S+\s+){0,4}?\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i.test(String(err))
+    const effectiveNext = limitRetry != null && (conHora || limitRetry < nextRun) ? limitRetry : nextRun
     if (effectiveNext !== nextRun) {
       logger.info({ taskId: task.id, retryAt: new Date(effectiveNext * 1000).toISOString() }, 'limit hit — rescheduled to just after reset')
     }
@@ -329,42 +367,57 @@ export async function executeCronJob(task: ScheduledTask, opts?: { manual?: bool
   }
 }
 
-/**
- * Parsea la hora de reset de los mensajes de límite del SDK
- * ("You've hit your session limit · resets 7am (Europe/Madrid)") y regresa el
- * epoch (segundos) de ese reset + 10 min + jitter estable (0-20 min por jobId).
- * Regresa null si el error no es de límite o no se puede parsear con confianza.
- */
-export function parseLimitResetEpoch(errText: string, jobId: string): number | null {
-  if (!/session limit|weekly limit/i.test(errText)) return null
-  const m = errText.match(/resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^)]+)\)/i)
-  if (!m) return Math.floor(Date.now() / 1000) + 2 * 3600 // límite sin hora parseable: +2h
-  const hour12 = parseInt(m[1], 10)
-  const minute = m[2] ? parseInt(m[2], 10) : 0
-  const isPm = m[3].toLowerCase() === 'pm'
-  const tz = m[4].trim()
-  const hour = (hour12 % 12) + (isPm ? 12 : 0)
-  // Buscar la próxima ocurrencia de esa hora:minuto en esa tz (hoy o mañana).
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz, hour12: false,
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-  })
-  const nowSec = Math.floor(Date.now() / 1000)
-  for (let addDays = 0; addDays <= 1; addDays++) {
-    // Camina en pasos de 15 min desde ahora hasta +48h buscando el primer
-    // instante cuyo reloj-en-tz sea >= hora de reset (robusto sin libs de tz).
-    for (let t = nowSec + addDays * 86400; t < nowSec + (addDays + 1) * 86400; t += 900) {
-      const parts = fmt.formatToParts(new Date(t * 1000))
-      const h = parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10)
-      const min = parseInt(parts.find((p) => p.type === 'minute')?.value ?? '0', 10)
-      if (h === hour && min >= minute) {
-        let jitter = 0
-        for (const ch of jobId) jitter = (jitter * 31 + ch.charCodeAt(0)) % 1200
-        return t + 600 + jitter // reset + 10 min + jitter 0-20 min
-      }
-    }
+const MESES: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
+
+/** Epoch (s) de una fecha y hora de reloj en una zona IANA, sin librerías: corrige el desfase dos veces (cubre DST). */
+export function epochEnZona(y: number, mes: number, dia: number, h: number, min: number, tz: string): number {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+  const objetivo = Date.UTC(y, mes - 1, dia, h, min)
+  let t = objetivo
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map(x => [x.type, x.value]))
+    const visto = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute))
+    t += objetivo - visto
   }
-  return nowSec + 2 * 3600
+  return Math.floor(t / 1000)
+}
+
+/**
+ * Parsea la hora de reset de los mensajes de límite del SDK y regresa el epoch (segundos) de ese reset + 10 min + jitter
+ * estable (0-20 min por jobId). Formatos vistos en los logs del Studio (14 dic 2026):
+ *   «You've hit your session limit · resets 7am (Europe/Madrid)»
+ *   «weekly limit · resets 5pm (America/Mexico_City)»
+ *   «weekly limit · resets Dec 13 at 5pm (America/Mexico_City)»   ← antes caía a +2 h y martillaba cada 2 h
+ * También «resets Dec 13, 5:30pm», «resets Sun Dec 13 at 5pm» y sin zona (se usa CRON_TZ o America/Mexico_City).
+ * Regresa null si el error no es de límite; +2 h si es de límite y no trae hora legible.
+ */
+export function parseLimitResetEpoch(errText: string, jobId: string, ahoraMs = Date.now()): number | null {
+  if (!/(session|weekly|usage|5-hour|opus) limit/i.test(errText)) return null
+  const nowSec = Math.floor(ahoraMs / 1000)
+  const m = errText.match(/resets\s+(?:on\s+)?(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?/i)
+  if (!m) return nowSec + 2 * 3600 // límite sin hora parseable: +2h
+  const mesTxt = m[1]?.toLowerCase()
+  const mes = mesTxt ? MESES[mesTxt] : undefined
+  if (mesTxt && !mes) return nowSec + 2 * 3600
+  const hour = (parseInt(m[3], 10) % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0)
+  const minute = m[4] ? parseInt(m[4], 10) : 0
+  let tz = (m[6] ?? process.env.CRON_TZ ?? 'America/Mexico_City').trim()
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }) } catch { tz = 'America/Mexico_City' }
+  const hoy = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(new Date(ahoraMs)).map(x => [x.type, Number(x.value)]))
+  let reset: number
+  if (mes) {
+    const dia = parseInt(m[2], 10)
+    reset = epochEnZona(hoy.year, mes, dia, hour, minute, tz)
+    // «resets Jan 3» leído el 30 dic es del año siguiente; un reset de hace más de un día no existe.
+    if (reset < nowSec - 86400) reset = epochEnZona(hoy.year + 1, mes, dia, hour, minute, tz)
+  } else {
+    reset = epochEnZona(hoy.year, hoy.month, hoy.day, hour, minute, tz)
+    if (reset <= nowSec) reset += 86400
+  }
+  let jitter = 0
+  for (const ch of jobId) jitter = (jitter * 31 + ch.charCodeAt(0)) % 1200
+  return reset + 600 + jitter // reset + 10 min + jitter 0-20 min
 }
 
 // Anti-pileup guard (incidente 18 jul 2026): el setInterval de 60s disparaba
@@ -515,8 +568,12 @@ export function initSchedulerCliente(): void {
   // toca (borrada o editada por el dueño, se queda así). Cada arranque, y por lo tanto tras cada actualización.
   try {
     const s = sembrarPrecargadas()
-    if (s.sembradas.length) logger.info({ sembradas: s.sembradas }, 'rutinas precargadas sembradas en pausa')
+    if (s.sembradas.length) logger.info({ sembradas: s.sembradas, activas: s.activas }, 'rutinas precargadas sembradas')
   } catch (err) { logger.error({ err }, 'rutinas precargadas: la siembra falló; el scheduler sigue') }
+  // Instalación que ya existía: «Tu memoria de la noche» no se prende sola (lee sus conversaciones); sube UNA tarjeta a
+  // la bandeja para activarla con un toque. Necesita la bandeja, que server.ts inicia antes que el scheduler.
+  const ofrecidas = ofrecerActivar({ store: confirmacionesDelDaemon(), puedenCorrer: rutinasPuedenCorrer })
+  if (ofrecidas.length) logger.info({ ofrecidas }, 'rutinas precargadas: tarjeta para activarlas')
   schedulerInterval = setInterval(() => {
     runDueTasks().catch((err) => logger.error({ err }, 'scheduler poll error'))
   }, 60_000)

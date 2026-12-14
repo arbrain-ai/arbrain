@@ -135,14 +135,21 @@ export const TOPE_MULT = 100
 /**
  * Cuánto pesa un outlier para encabezar el detector. Mezcla tres cosas, porque el multiplicador solo engaña (un ×129 con
  * 13 K vistas no vale más que un ×40 con 620 K): el multiplicador (topado en ×100, raíz), las vistas absolutas (cada
- * orden de magnitud cuenta) y la frescura (vale la mitad cada 45 días). Si su canal tiene historia para comparar
- * (confianza media o alta) pesa la mitad más.
+ * orden de magnitud cuenta) y la frescura (vale la mitad cada `VIDA_MEDIA_RADAR` días). Si su canal tiene historia para
+ * comparar (confianza media o alta) pesa la mitad más.
+ *
+ * 5 dic 2026, Daniel: «el radar no se ha adaptado en más de 3 semanas». La vida media era de 45 días: un ×100+ de hace
+ * tres semanas con millones de vistas seguía encabezando contra un ×34 de ayer. Un radar es lo nuevo y fuerte: a 4 días
+ * (la misma frescura del feed de Inicio, ESQUEMA §9), lo de hace dos semanas pesa un dieciseisavo y lo de esta semana
+ * manda. Probado con los datos vivos del 5 dic: a 7 días aún encabezaban dos del 19-20 nov; a 4, los 8 primeros son de
+ * la última semana.
  */
+export const VIDA_MEDIA_RADAR = 4
 export function pesoOutlier(v: Pick<VideoCuartel, 'outlier' | 'vistas' | 'publicado'>, ahora = Date.now()): number {
   const p = Math.min(TOPE_MULT, Math.max(1, v.outlier?.puntaje ?? 1))
   const vistas = Math.log10(Math.max(10, v.vistas ?? 10))
   const firme = v.outlier?.confianza === 'baja' ? 1 : 1.5
-  return Math.sqrt(p) * Math.pow(vistas, 1.5) * firme * Math.pow(0.5, edadDias(v.publicado, ahora) / 45)
+  return Math.sqrt(p) * Math.pow(vistas, 1.5) * firme * Math.pow(0.5, edadDias(v.publicado, ahora) / VIDA_MEDIA_RADAR)
 }
 
 /** «×8.4», «×36», y «×100+» de ahí para arriba. */

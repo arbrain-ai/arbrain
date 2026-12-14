@@ -28,6 +28,8 @@ export interface PlanEvent {
   timeZone: string
   etag: string | null
   recurringEventId: string | null
+  /** Dónde caía esta ocurrencia en su serie (`originalStartTime` de Google, 3 dic 2026). Distinto de `start`: se movió a mano. */
+  originalStart?: string | null
   recurrence: string[]
   editable: boolean
   url?: string

@@ -683,7 +683,7 @@ function servidorControl() {
       if (req.method === 'POST' && ruta === '/detener' && esCli) { responder(200, { ok: true }); setTimeout(() => apagarTodo(0), 50); return }
       if (req.method === 'GET' && ruta === '/estado') return responder(200, { pid: process.pid, puertoWeb: S.puertoWeb, daemon: daemonInfo(), web: { pid: S.web?.pid ?? null, pausado: false, caidas: S.caidas.web } })
       if (ruta.startsWith('/telefono/')) {
-        const r = await telefono.atenderControl({ metodo: req.method, ruta, cuerpo, esWeb, esCli }, { R, puertoWeb: () => S.puertoWeb, reiniciarWeb, registrar, codigos: S.codigos, asegurarArranque, abrir: abrirNavegador, abrirApp: abrirTailscale, winget: instalarTailscaleWindows, abiertos: S.telefonoAbiertos })
+        const r = await telefono.atenderControl({ metodo: req.method, ruta, cuerpo, esWeb, esCli }, { R, puertoWeb: () => S.puertoWeb, reiniciarWeb, registrar, codigos: S.codigos, asegurarArranque, abrir: abrirNavegador, abrirApp: abrirTailscale, winget: instalarTailscaleWindows, abiertos: S.telefonoAbiertos, cerrarSesiones, pase: ticketNuevo })
         if (r) return responder(r[0], r[1])
       }
       if (ruta.startsWith('/conectar/')) {

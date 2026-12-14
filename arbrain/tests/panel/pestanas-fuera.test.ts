@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import {
   conAncladas, esVentana, etiquetaDeVentana, fueraDe, indiceEnOrden, limitarIndice, moverA, moverAVentana, moverUno, nombreVentana, normalizarAcomodo, normalizarEnVentana,
-  pestanaActiva, podarFuera, porCerrar, PRINCIPAL, rutaDeVentana, tiraDe, todasFuera, todasLasClaves, vaciadas, ventanaDe, ventanaDeParametro, ventanaNueva, ventanasCon, visibles,
+  pestanaActiva, podarFuera, porCerrar, PRINCIPAL, recuperables, rutaDeVentana, tiraDe, todasFuera, todasLasClaves, vaciadas, ventanaDe, ventanaDeParametro, ventanaNueva, ventanasCon, visibles,
 } from '../../src/features/cabina/panel/pestanas-fuera'
 import { blancoBajo, indiceEnBlanco, sobreTira, type Blanco } from '../../src/features/cabina/panel/arrastre-geom'
 
@@ -21,10 +21,15 @@ test('visibles quita las que viven en su ventana; con todas fuera la columna se 
   assert.equal(todasFuera([], ['tareas']), false)
 })
 
-test('el acomodo: sin recuerdo Tareas primero; lo roto se limpia; lo nuevo de Levy va al final', () => {
-  assert.deepEqual(normalizarAcomodo(undefined, ['a', 'b']), { orden: ['tareas', 'a', 'b'], taller: true, ancladas: [] })
+test('el acomodo: sin recuerdo, lo fijado en su orden; lo roto se limpia; lo nuevo de Levy va al final', () => {
+  assert.deepEqual(normalizarAcomodo(undefined, ['a', 'b']), { orden: ['a', 'b'], taller: true, ancladas: [] })
   assert.deepEqual(normalizarAcomodo({ orden: ['b', 'x', 3, 'b'], taller: false }, ['a', 'b']), { orden: ['b', 'a'], taller: false, ancladas: [] })
   assert.deepEqual(normalizarAcomodo({ orden: [] }, []), { orden: [], taller: true, ancladas: [] })
+})
+
+test('la pestaña Tareas (retirada el 3 dic 2026) se suelta de un acomodo guardado o llegado de otro aparato', () => {
+  assert.deepEqual(normalizarAcomodo({ orden: ['tareas', 'cal', 'doc'], taller: true, ancladas: ['tareas', 'cal'] }, ['cal', 'doc']), { orden: ['cal', 'doc'], taller: true, ancladas: ['cal'] })
+  assert.deepEqual(normalizarAcomodo({ orden: ['tareas'] }, []), { orden: [], taller: true, ancladas: [] })
 })
 
 test('mover pestañas: arrastrar a una posición y ⌥←/⌥→', () => {
@@ -157,7 +162,7 @@ test('ancladas: primero en su tira; solo se acomodan entre ancladas y las suelta
 test('el acomodo recuerda las ancladas (y tira las que ya no existen)', () => {
   const a = normalizarAcomodo({ orden: ['tareas', 'x', 'cal'], ancladas: ['cal', 'zzz', 'cal'] }, ['x', 'cal'])
   assert.deepEqual(a.ancladas, ['cal'])
-  assert.deepEqual(a.orden, ['cal', 'tareas', 'x'])
+  assert.deepEqual(a.orden, ['cal', 'x'])
   assert.deepEqual(normalizarAcomodo(null, ['x']).ancladas, [])
 })
 
@@ -174,4 +179,18 @@ test('soltar en otra ventana: gana la de foco más reciente; sobre la tira, el l
   assert.equal(indiceEnBlanco({ x: 1100, y: 500 }, d1, 'z'), 3)
   // la arrastrada no se cuenta a sí misma
   assert.equal(indiceEnBlanco({ x: 1300, y: 55 }, d1, 'a'), 2)
+})
+
+test('6 dic 2026: la ventana que despierta reclama SOLO lo que se le quitó por silencio, sigue abierto y sigue en el panel principal', () => {
+  const devueltas = ['mapa', 'viable']
+  // Las dos vuelven a la ventana que las tenía.
+  assert.deepEqual(recuperables(devueltas, ['mapa', 'viable'], ['cal', 'mapa', 'viable'], {}), ['mapa', 'viable'])
+  // Daniel cerró una mientras tanto: esa no revive.
+  assert.deepEqual(recuperables(devueltas, ['mapa', 'viable'], ['cal', 'mapa'], {}), ['mapa'])
+  // Daniel ya llevó una a otra ventana: manda lo que él hizo.
+  assert.deepEqual(recuperables(devueltas, ['mapa', 'viable'], ['cal', 'mapa', 'viable'], { viable: 'ventana-3' }), ['mapa'])
+  // Una ventana nueva con el mismo número (otra pestaña) no se lleva las de antes.
+  assert.deepEqual(recuperables(devueltas, ['otra'], ['cal', 'mapa', 'viable', 'otra'], { otra: 'ventana-2' }), [])
+  // Lo que nunca se le quitó no se toca, aunque la ventana diga que lo tenía.
+  assert.deepEqual(recuperables(devueltas, ['mapa', 'cal'], ['cal', 'mapa', 'viable'], {}), ['mapa'])
 })

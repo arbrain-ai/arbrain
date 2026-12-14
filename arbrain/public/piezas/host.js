@@ -163,6 +163,86 @@
     if (p.pasoAvisado !== paso) { p.pasoAvisado = paso; avisar(p.alPaso, paso) }
   }
 
+  // ── el CSS que una pieza crea al correr, acotado a ella (6 dic 2026) ──
+  /**
+   * Daniel (6 dic, «Mi sistema viable · v1»): «cuando me muevo por el lienzo con el trackpad como que parpadea… como que el
+   * tamaño del texto varía». Causa: las piezas de una página comparten ESTE documento, y las del kit meten su `<style>` al
+   * correr (`marco()` de `_kit/kit.js`), sin acotar. El de la pieza que monta después vuelve a declarar `.p19 .sello{9.5px}`
+   * y, a igual especificidad, gana por orden sobre el `.msv .sello{12px}` de la anterior: la viva enseñaba sus pastillas a
+   * 9.5 px mientras su póster (que clona SOLO su propio `<style>`) las enseñaba a 12. Cada vez que el trackpad empezaba o
+   * paraba, pieza y póster se turnaban y el texto cambiaba de tamaño. Medido: 43 mil px distintos en la pieza grande.
+   *
+   * Arreglo de raíz: todo `<style>` que aparezca dentro de una pieza se acota a ella con `@scope ([data-pieza="<id>"])`,
+   * igual que su CSS declarado (`piezas/formato.ts › acotarCss`, misma cuenta). Ya acotado, el CSS de una pieza no alcanza
+   * a otra y la viva se pinta con las mismas reglas que su póster. El observador corre en microtarea: antes de pintar.
+   */
+  function acotar(css, id) {
+    var limpio = String(css).replace(/\/\*[\s\S]*?\*\//g, '')
+    var fuera = [], dentro = []
+    var i = 0, n = limpio.length
+    while (i < n) {
+      while (i < n && /\s/.test(limpio[i])) i++
+      if (i >= n) break
+      var ini = i, cad = null, ch
+      while (i < n) {
+        ch = limpio[i]
+        if (cad) { if (ch === '\\') i++; else if (ch === cad) cad = null }
+        else if (ch === '"' || ch === "'") cad = ch
+        else if (ch === '{' || ch === ';') break
+        i++
+      }
+      if (i >= n) { dentro.push(limpio.slice(ini)); break }
+      var cabeza = limpio.slice(ini, i).trim()
+      if (limpio[i] === ';') { i++; if (!/^@(import|charset)\b/i.test(cabeza)) fuera.push(cabeza + ';'); continue }
+      var nivel = 0, desde = i
+      cad = null
+      while (i < n) {
+        ch = limpio[i]
+        if (cad) { if (ch === '\\') i++; else if (ch === cad) cad = null }
+        else if (ch === '"' || ch === "'") cad = ch
+        else if (ch === '{') nivel++
+        else if (ch === '}') { nivel--; if (nivel === 0) { i++; break } }
+        i++
+      }
+      var bloque = cabeza + ' ' + limpio.slice(desde, i)
+      if (/^@(-webkit-)?(keyframes|font-face|property)\b/i.test(cabeza)) fuera.push(bloque)
+      else dentro.push(bloque)
+    }
+    var sel = '[data-pieza="' + String(id).replace(/["\\]/g, '') + '"]'
+    return fuera.concat(dentro.length ? ['@scope (' + sel + ') {\n' + dentro.join('\n') + '\n}'] : []).join('\n')
+  }
+  var acotados = new WeakMap()   // <style> → el texto que dejó el host (si la pieza lo reescribe, se vuelve a acotar)
+  function acotarEstilo(p, st) {
+    var texto = st.textContent || ''
+    if (acotados.get(st) === texto) return
+    var nuevo = acotar(texto, p.id)
+    acotados.set(st, nuevo)
+    if (nuevo !== texto) st.textContent = nuevo
+  }
+  function acotarEstilos(p) {
+    if (!p.raiz) return
+    var lista = p.raiz.getElementsByTagName('style')
+    for (var i = 0; i < lista.length; i++) acotarEstilo(p, lista[i])
+  }
+  function vigilarEstilos(p) {
+    if (typeof MutationObserver !== 'function') return
+    p.vigia = new MutationObserver(function (cambios) {
+      for (var i = 0; i < cambios.length; i++) {
+        var t = cambios[i].target
+        if (t && t.nodeType === 3) t = t.parentNode   // la pieza reescribió el texto de un <style>
+        if (t && t.nodeType === 1 && t.tagName === 'STYLE') { acotarEstilo(p, t); continue }
+        var nuevos = cambios[i].addedNodes
+        for (var k = 0; k < nuevos.length; k++) {
+          var nd = nuevos[k]
+          if (nd.nodeType !== 1) continue
+          if (nd.tagName === 'STYLE') acotarEstilo(p, nd)
+          else if (nd.getElementsByTagName) { var sub = nd.getElementsByTagName('style'); for (var s = 0; s < sub.length; s++) acotarEstilo(p, sub[s]) }
+        }
+      }
+    })
+    p.vigia.observe(p.raiz, { childList: true, subtree: true, characterData: true })
+  }
+
   // ── montar una pieza ──
   function mostrarError(p, e) {
     var msg = String((e && (e.stack || e.message)) || e).split('\n').slice(0, 4).join('\n')
@@ -175,6 +255,7 @@
     if (!p) return
     p.vivo = false
     avisar(p.alDormir)
+    if (p.vigia) { p.vigia.disconnect(); p.vigia = null }
     if (p.raiz && p.raiz.parentNode) p.raiz.parentNode.removeChild(p.raiz)
     if (p.estilo && p.estilo.parentNode) p.estilo.parentNode.removeChild(p.estilo)
   }
@@ -234,6 +315,8 @@
     raiz.style.visibility = 'hidden'
     raiz.innerHTML = m.html || ''
     p.raiz = raiz
+    acotarEstilos(p)
+    vigilarEstilos(p)
     document.body.appendChild(raiz)
     llenarImagenes(raiz)
     aplicarPaso(p)
@@ -308,6 +391,7 @@
     var paso = typeof opciones.paso === 'number' ? opciones.paso : null
     var W = p.ficha.ancho, H = p.ficha.alto
     return p.listo.then(function () {
+      acotarEstilos(p)   // el póster y la viva con las MISMAS reglas (ver «acotar»)
       var raiz = p.raiz
       var origen = [raiz].concat(Array.prototype.slice.call(raiz.querySelectorAll('*')))
       var clon = raiz.cloneNode(true)

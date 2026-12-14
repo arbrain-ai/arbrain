@@ -17,7 +17,7 @@
  * El movimiento es el de la casa (shared/movimiento): entra escalonado una vez, las cifras cuentan una vez, solo late lo vivo,
  * lo que se apaga se pliega.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AppWindow, ArrowUpRight, AudioLines, Bot, BrainCircuit, Check, GitBranch, ChevronRight, CircleAlert, CircleX, Database, Hand, HeartPulse,
@@ -40,6 +40,7 @@ import { RecursosTaller } from './RecursosTaller'
 import { Reordenables } from './Reordenables'
 import { useOrdenTaller } from './orden-taller'
 import { arrastrarFila } from './arrastre-lista'
+import { estimarTexto, modoPestanas, MEDIDAS_PESTANA, type ModoPestanas } from './taller-pestanas-modo'
 import s from './panel.module.css'
 import w from './taller.module.css'
 import tb from './tablero.module.css'
@@ -125,6 +126,11 @@ export function SegmentosTaller({ vista, elegir, data, segmentos: base }: { vist
   const cuenta = (id: SegmentoTaller) => !n ? null : id === 'terminales' ? n.trabajando || null : null
   // Ronda 4: sin puntos rojos por una rutina o un servicio (eso es aviso, vive en el pulso). Solo «Agentes» lleva punto, y solo si algo te espera.
   const alerta = (id: SegmentoTaller) => !n ? undefined : id === 'terminales' && n.espera ? 'oro' : undefined
+  // Nombre entero o solo ícono, nunca «Age… His…» (24 nov 2026, el dueño: «mira como se parte y se rompe»). La barra mide su
+  // ancho y el de cada nombre con la fuente real, y la regla pura (taller-pestanas-modo.ts) decide; la activa siempre se nombra.
+  const textos = segmentos.map(t => { const k = cuenta(t.id); return { nombre: tr(t.etiqueta), cuenta: k == null ? '' : String(k) } })
+  const clave = textos.map(t => `${t.nombre}·${t.cuenta}`).join('|')
+  const modo = useModoPestanas(fila, textos, clave)
   const enfocarSel = (e: React.KeyboardEvent) => requestAnimationFrame(() => (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
   // ← → (y Inicio/Fin) con el foco en las pestañas: el patrón de una lista de pestañas, en la hoja de atajos. Con Alt, la mueve.
   const teclas = (e: React.KeyboardEvent) => {
@@ -140,18 +146,52 @@ export function SegmentosTaller({ vista, elegir, data, segmentos: base }: { vist
     e.preventDefault(); elegir(segmentos[a].id)
     enfocarSel(e)
   }
-  return <div ref={fila} className={w.segmentos} role="tablist" aria-label={tr('Taller')} onKeyDown={teclas}>
+  return <div ref={fila} className={w.segmentos} data-modo={modo} role="tablist" aria-label={tr('Taller')} onKeyDown={teclas}>
     {segmentos.map((t, i) => {
-      const Icono = ICONO_SEGMENTO[t.id], k = cuenta(t.id), a = alerta(t.id)
-      return <button key={t.id} role="tab" aria-selected={vista === t.id} tabIndex={vista === t.id ? 0 : -1} className={w.segmento} onClick={() => elegir(t.id)} title={tr('{etiqueta} · {pregunta} (arrástrala para moverla)', { etiqueta: tr(t.etiqueta), pregunta: tr(t.pregunta) })}
+      const Icono = ICONO_SEGMENTO[t.id], k = cuenta(t.id), a = alerta(t.id), activa = vista === t.id
+      // Solo ícono: el nombre (y cuántos trabajan) viaja en aria-label; el tooltip lo dice con su pregunta.
+      const nombrada = modo === 'nombres' || activa
+      return <button key={t.id} role="tab" aria-selected={activa} tabIndex={activa ? 0 : -1} className={w.segmento} data-solo-icono={nombrada ? undefined : ''} onClick={() => elegir(t.id)} title={tr('{etiqueta} · {pregunta} (arrástrala para moverla)', { etiqueta: tr(t.etiqueta), pregunta: tr(t.pregunta) })}
+        aria-label={nombrada ? undefined : k != null ? tr('{etiqueta}, {n} trabajando', { etiqueta: tr(t.etiqueta), n: k }) : tr(t.etiqueta)}
         aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
         onPointerDown={e => { if (fila.current && e.pointerType !== 'touch') arrastrarFila(e, { lista: fila.current, selector: ':scope > [role="tab"]', desde: i, eje: 'x', alSoltar: d => mover(t.id, d) }) }}>
         <span className={w.segIcono}><Icono size={15} aria-hidden />{a && <i className={w.segAlerta} data-tono={a} aria-label={tr('pide atención')} />}</span>
-        <span className={w.segEtiqueta}>{tr(t.etiqueta)}</span>
-        {k != null && <small className={w.segCuenta}>{k}</small>}
+        {nombrada && <span className={w.segEtiqueta} data-etiqueta>{tr(t.etiqueta)}</span>}
+        {nombrada && k != null && <small className={w.segCuenta}>{k}</small>}
       </button>
     })}
   </div>
+}
+
+/**
+ * Mide la barra y los nombres y devuelve el modo. Antes de medir (primer pintado del servidor) dice `nombres`; la medida
+ * corre en useLayoutEffect, antes de que el ojo vea el cuadro. Vuelve a medir si cambia el ancho, la fuente o los nombres.
+ */
+function useModoPestanas(fila: React.RefObject<HTMLDivElement | null>, textos: { nombre: string; cuenta: string }[], clave: string): ModoPestanas {
+  const [modo, setModo] = useState<ModoPestanas>('nombres')
+  const textosRef = useRef(textos); textosRef.current = textos
+  useLayoutEffect(() => {
+    const el = fila.current
+    if (!el) return
+    let lienzo: CanvasRenderingContext2D | null = null
+    const medir = () => {
+      const tab = el.querySelector<HTMLElement>('[role="tab"]')
+      const cs = tab ? getComputedStyle(tab) : null
+      lienzo ??= document.createElement('canvas').getContext('2d')
+      const texto = (s: string, font?: string) => { if (!lienzo || !font) return estimarTexto(s); lienzo.font = font; return lienzo.measureText(s).width }
+      // La fuente por partes: en WebKit (la app de escritorio) el atajo `font` computado puede venir vacío.
+      const fuente = cs ? `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}` : undefined
+      const fuenteCuenta = cs ? `500 11px ${cs.fontFamily}` : undefined
+      const anchos = textosRef.current.map(t => texto(t.nombre, fuente) + (t.cuenta ? MEDIDAS_PESTANA.huecoNombre + texto(t.cuenta, fuenteCuenta) : 0))
+      setModo(modoPestanas(el.clientWidth, anchos))
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    document.fonts?.ready.then(medir).catch(() => {})
+    return () => ro.disconnect()
+  }, [fila, clave])
+  return modo
 }
 
 // ── Agentes: un solo tablero ──
@@ -166,7 +206,7 @@ const harness = (t: Terminal) => t.proc.toLowerCase() === 'claude' ? 'Claude' : 
 export function AgentesTaller({ data: real, onAbrir, onAbrirInterna }: { data: Trabajos; onAbrir: (id: number) => void; onAbrirInterna: (id: string) => void }) {
   const { datos, demo } = useDatosTaller(real)
   const data = datos ?? real
-  const shells = data.terminales.filter(t => !esAgente(t) && !t.subagente)
+  const shells = (data.terminales ?? []).filter(t => !esAgente(t) && !t.subagente)
   const hay = totalTablero(armarTablero(data)) > 0
   const vacio = textoTallerVacio(esEdicionCliente(), data)
   return <div className={w.vista}>

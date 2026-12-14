@@ -7,6 +7,8 @@
  *
  * Datos: primero lo que la pantalla ya tiene (se pinta al instante) y encima lo del Studio
  * (`GET /api/contenido/ficha-canal?id=UC…`, ESQUEMA §8.4), que trae su historia completa desde `cuartel.db`.
+ * 24 nov 2026 (buscador): cualquier canal de YouTube abre esta misma ficha; si no está en su universo, el Studio la trae
+ * en vivo (`fuente: 'vivo'`, sus últimos 50 videos sin Shorts, ×N sobre lo normal de SU canal) y la ficha lo dice.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -24,14 +26,16 @@ export function FichaDeCanal({ id, lectura, abrir, cerrar }: { id: string; lectu
   const local = useMemo(() => fichaLocal(id, lectura), [id, lectura])
   const [remota, setRemota] = useState<FichaCanal | null>(null)
   const [estado, setEstado] = useState<'leyendo' | 'lista' | 'solo-local'>('leyendo')
+  const [motivo, setMotivo] = useState<string | null>(null)
 
   useEffect(() => {
     let vivo = true
-    setRemota(null); setEstado('leyendo')
-    fetch(`/api/contenido/ficha-canal?id=${encodeURIComponent(id)}`, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
-      .then(async r => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<FichaCanal> })
+    setRemota(null); setEstado('leyendo'); setMotivo(null)
+    // 24 nov 2026 (buscador): un canal fuera de su universo se trae en vivo de YouTube; tarda unos segundos más.
+    fetch(`/api/contenido/ficha-canal?id=${encodeURIComponent(id)}`, { cache: 'no-store', signal: AbortSignal.timeout(40000) })
+      .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j as { error?: string }).error ?? String(r.status)); return j as FichaCanal })
       .then(f => { if (!vivo) return; if (f?.canal?.channel_id) { setRemota(f); setEstado('lista') } else setEstado('solo-local') })
-      .catch(() => { if (vivo) setEstado('solo-local') })
+      .catch(e => { if (vivo) { setEstado('solo-local'); setMotivo(/^\d+$|abort|timed? ?out/i.test((e as Error).message) ? null : (e as Error).message) } })
     return () => { vivo = false }
   }, [id])
 
@@ -62,14 +66,14 @@ export function FichaDeCanal({ id, lectura, abrir, cerrar }: { id: string; lectu
         </div>
         <button className={s.fichaCerrar} onClick={cerrar} aria-label="Cerrar la ficha del canal"><X size={18} /></button>
       </header>
-      {!f ? (estado === 'leyendo' ? <p className={s.pensando}><Loader2 size={13} className={s.gira} /> Leyendo el canal…</p> : <Vacio>No tengo datos de este canal todavía: no está en tu universo ni en lo que trajo el sensor.</Vacio>)
+      {!f ? (estado === 'leyendo' ? <p className={s.pensando}><Loader2 size={13} className={s.gira} /> Leyendo el canal…</p> : <Vacio>{motivo ?? 'No pude traer este canal: no está en tu universo y YouTube no contestó a tiempo. Intenta de nuevo.'}</Vacio>)
         : <div className={s.fichaCuerpo}>
           <dl className={s.fichaCifras}>
             <div><dt>Suscriptores</dt><dd>{compacto(c!.suscriptores)}</dd></div>
             <div><dt>Mediana por video</dt><dd>{compacto(c!.mediana_vistas)}</dd></div>
             <div><dt>Ritmo</dt><dd>{c!.publicados_90d ?? '—'}<small> en 90 d</small></dd></div>
             <div><dt>Vistas / sub</dt><dd>{c!.vistas_por_sub_mediana != null ? `${(c!.vistas_por_sub_mediana * 100).toFixed(1)} %` : '—'}</dd></div>
-            <div><dt>Outliers del año</dt><dd>{remota ? remota.totales.outliers_365d : f.outliers.length}{!remota && <small> vistos aquí</small>}</dd></div>
+            <div><dt>{remota?.fuente === 'vivo' ? 'Outliers recientes' : 'Outliers del año'}</dt><dd>{remota ? remota.totales.outliers_365d : f.outliers.length}{!remota && <small> vistos aquí</small>}</dd></div>
           </dl>
           {temas.length > 0 && <p className={s.fichaTemas}>Habla de <b>{temas.join(' · ')}</b></p>}
           <SuEmbudo id={id} />
@@ -79,7 +83,7 @@ export function FichaDeCanal({ id, lectura, abrir, cerrar }: { id: string; lectu
               : <Vacio>Sin outliers este año: nada suyo ha rendido al doble de lo normal de su canal.</Vacio>}
           </section>
           <section className={s.fichaSeccion}>
-            <h3>Lo último <small>{remota ? `${compacto(remota.totales.largos)} largos en total` : estado === 'leyendo' ? 'trayendo su historia…' : 'de los últimos 60 días'}</small></h3>
+            <h3>Lo último <small>{remota?.fuente === 'vivo' ? `en vivo de YouTube · ${remota.ventana ?? 'sus últimos videos'}${remota.shorts_omitidos ? `, sin ${remota.shorts_omitidos} Shorts` : ''}` : remota ? `${compacto(remota.totales.largos)} largos en total` : estado === 'leyendo' ? 'trayendo su historia…' : 'de los últimos 60 días'}</small></h3>
             {f.ultimos.length ? <ul className={s.filas}>{f.ultimos.slice(0, 12).map((v, i) => <FilaVideo key={v.video_id} v={v} i={i} abrir={ver} sinCanal />)}</ul>
               : <Vacio>No ha publicado un video largo en la ventana que tengo.</Vacio>}
           </section>

@@ -12,7 +12,7 @@
 /** Primeras partes de ruta de `src/app/(main)` (la prueba vigila que no se desfase). */
 export const RUTAS_APP = ['activity', 'bi', 'board', 'calendar', 'casa', 'chat', 'cohorte', 'command-center', 'comments', 'content-funnel',
   'conversations', 'cron', 'draw3', 'equipo', 'estrategia', 'extensiones', 'finanzas', 'historia', 'hoy', 'inicio-v2', 'intel', 'lienzo', 'masterclass',
-  'memoria', 'ml-dashboard', 'negocio', 'objectives', 'ops', 'pantalla', 'perro', 'rutinas', 'salud', 'segundo-cerebro', 'servidores',
+  'memoria', 'ml-dashboard', 'mundo', 'negocio', 'objectives', 'ops', 'pantalla', 'perro', 'rutinas', 'salud', 'segundo-cerebro', 'servidores',
   'settings', 'sistema', 'telefono', 'todotask', 'vision', 'youtube'] as const
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])

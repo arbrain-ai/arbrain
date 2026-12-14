@@ -44,8 +44,9 @@ imprimen): `MC_SERVER_PORT`, `MISSION_CONTROL_ORIGIN`, `ARBRAIN_PASE_AGENTE` (Be
 | Tu negocio | **El pulso**: seis órganos (marketing, venta, mente del comprador, entrega, finanzas y sistemas), cada uno con su número solo si tiene fuente; sin fuente dice «Conecta tu fuente» y qué la conectaría. El canal y el cuello salen de su embudo | `.claude/memory/project/mi-negocio/` (`embudo.json`, `voz-del-cliente.json`, `bi-fuentes.json`); `ayuda {tema:"negocio"}` |
 | Estrategia | Su investigación de mercado en cuatro pestañas: quién compra (segmentos con su número), contra quién (competidores con su imagen pública, audiencia y precio, y la escalera de precios), hacia dónde va (tendencias) y lo que decide (borradores sin firmar). Sin archivo dice «Conecta tu investigación» | `.claude/memory/project/mi-negocio/mercado.json`; `arbrain/docs/mercado/README.md`; `ayuda {tema:"estrategia"}` |
 | Business Intelligence | Le pregunta en español a su negocio y Levy contesta con una gráfica de un catálogo cerrado; corredor de lo normal, la alarma (dolor o placer) y el cuello. Lee sus fuentes: CSV, Excel, Postgres o Supabase | `arbrain/docs/bi/README.md`; `npm --prefix arbrain run bi -- fuentes`; `ayuda {tema:"bi"}` |
+| Finanzas | Su dinero mes a mes, como un espejo: lo que entró, lo que salió y el espacio (entró − salió), con cómo se movió contra el mes anterior, la gráfica por mes y cada mes con sus renglones y su decisión. Lo único que hace el dueño es subir sus estados de cuenta (PDF o CSV) aquí o en el chat; Levy cierra el mes con la habilidad Finanzas. La rutina «Tus finanzas del mes» (día 1) se enciende con un clic. Sin impuestos ni «te queda» | `.claude/memory/project/mi-rumbo/finanzas/` (`AAAA-MM.md`, `estados/`); `ayuda {tema:"finanzas"}` |
 | Extensiones | La tienda del catálogo curado de Arbrain: ver qué trae cada extensión y qué pide (carpetas, red, tareas que corren solas, llaves), instalarla, actualizarla o quitarla, y abrir su panel en una vista aislada. Cada extensión es un plugin de Claude Code en ámbito local: entra en la siguiente conversación. Sus datos viven en el cerebro (`.claude/memory/extensiones/<id>/`); quitarla no los borra. Una con tareas pide el «Sí» del dueño en la tienda | Sección «Extensiones» del «+»; por voz: `claude plugin` con el freno |
-| Panel derecho | Pestañas «+»: Calendario, Lienzo, Tu negocio, Estrategia, Business Intelligence, Archivos (el explorador del cerebro), Extensiones y Taller (Agentes, Rutinas y Memoria); «+ › Guardadas» es el archivero | Este archivo |
+| Panel derecho | Pestañas «+»: Calendario, Lienzo, Tu negocio, Estrategia, Business Intelligence, Finanzas, Archivos (el explorador del cerebro), Extensiones y Taller (Agentes, Rutinas y Memoria); «+ › Guardadas» es el archivero | Este archivo |
 | Memoria | Lo que Levy sabe de ti, en `.claude/memory/` | Skill `memory-manager` |
 | Voz | **Dictar** con el micrófono (su llave gratis de Groq, en Ajustes › Voz) y **Escuchar** en cada respuesta: la lee en voz alta, con su llave de LemonFox si la tiene o con la mejor voz del sistema | Ajustes › Voz |
 | Teléfono | Su Arbrain en el celular por su red privada de Tailscale («Pon mi cerebro en mi teléfono») | Ajustes › Tu cerebro en el teléfono |
@@ -62,7 +63,7 @@ existe (el calendario, una nota en memoria, un lienzo, un despertador en la conv
 
 - `mostrar`: abre una vista viva dentro de la conversación. En esta edición sirven `calendario` (su plan y su
   agenda; alcance día, semana o mes y fecha opcionales), `lienzo` (con `paginaId` y `zona` opcional), `documento`
-  (un archivo del cerebro por ruta relativa), `memoria`, `explorador`, `negocio` (el pulso), `estrategia` (su mercado) y `bi` (sus gráficas). Espera el acuse: si dice «NO confirmado», no
+  (un archivo del cerebro por ruta relativa), `memoria`, `explorador`, `negocio` (el pulso), `estrategia` (su mercado), `bi` (sus gráficas) y `finanzas` (su dinero mes a mes). Espera el acuse: si dice «NO confirmado», no
   afirmes que quedó.
 - `abrir`: lleva al dueño a la sección Lienzo completa cuando la vista se queda corta.
 - `panel`: las pestañas que tiene abiertas AHORA según su app (úsala antes de afirmar qué ve) y el menú «+» de
@@ -74,6 +75,11 @@ existe (el calendario, una nota en memoria, un lienzo, un despertador en la conv
   y él lo pide.
 - `ayuda`: el detalle de cada vista y herramienta a demanda (`tema`: una vista o herramienta; `subagentes` para
   delegar con la herramienta Agent). Consúltala cuando dudes de un campo.
+- `siguiente`: cierra tu turno con su decisión lista para un toque: una caja bajo tu respuesta con la pregunta y
+  2 o 3 botones, uno marcado como tu recomendación. Solo si de verdad queda una decisión suya al final.
+- `pedir_llave`: cuando necesites una llave o secreto suyo (Stripe, Supabase, OpenAI…), nunca le pidas pegarlo en el
+  chat: esta tarjeta con campo oculto lo guarda directo en el `.env` del proyecto (permisos 600) y a ti solo te vuelve
+  «guardada en NOMBRE»; tu código la lee de esa variable.
 
 ## Rutinas programadas
 

@@ -23,7 +23,8 @@ const log = (...a) => console.log('·', ...a)
 for (const [entrada, salida] of [['principal.ts', 'principal.js'], ['panel.ts', 'panel.js']]) {
   execFileSync(ESBUILD, [join(aqui, entrada), '--bundle', '--format=iife', '--platform=browser', `--outfile=${join(dist, salida)}`,
     `--tsconfig=${join(raiz, 'tsconfig.json')}`, `--alias:@/lib/local-first/runtime=${join(aqui, 'runtime-stub.ts')}`,
-    '--define:process.env.NODE_ENV="development"', '--log-level=warning'], { cwd: raiz, stdio: 'inherit' })
+    // La app lee más variables públicas que NODE_ENV (p. ej. NEXT_PUBLIC_ARBRAIN_EDICION): sin `process` en el navegador, el bundle no arrancaba.
+    '--banner:js=var process = { env: { NODE_ENV: "development" } };', '--log-level=warning'], { cwd: raiz, stdio: 'inherit' })
 }
 log('build en', dist)
 
@@ -44,7 +45,7 @@ const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PUERT
 const cerrarTodo = () => { try { chrome.kill('SIGKILL') } catch {} servidor.close() }
 process.on('exit', cerrarTodo)
 // Tope duro: si algo se cuelga, la prueba no se queda para siempre.
-setTimeout(() => { console.log('TIEMPO AGOTADO'); cerrarTodo(); process.exit(2) }, 240_000).unref()
+setTimeout(() => { console.log('TIEMPO AGOTADO'); cerrarTodo(); process.exit(2) }, 420_000).unref() // 6 dic 2026: las pruebas de ventana congelada esperan ~30 s más
 
 async function json(ruta) { for (let i = 0; i < 50; i++) { try { return await (await fetch(`http://127.0.0.1:${PUERTO}${ruta}`)).json() } catch { await dormir(100) } } throw new Error('Chrome no contesta') }
 function conectar(url) {
@@ -60,7 +61,8 @@ const navegador = await conectar(version.webSocketDebuggerUrl)
 const paginas = async () => (await json('/json/list')).filter(t => t.type === 'page')
 const ventanasPanel = async () => (await paginas()).filter(t => t.url.includes('/panel'))
 const pagina = async (filtro) => { for (let i = 0; i < 60; i++) { const t = (await paginas()).find(filtro); if (t) return t; await dormir(100) } return null }
-const evaluar = async (cdp, expr) => { const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + (r.exceptionDetails.exception?.description ?? '')); return r.result.value }
+// Con tope: una página cerrada o pausada nunca contesta, y sin él la prueba se colgaba hasta el tope global.
+const evaluar = async (cdp, expr, ms = 8000) => { const r = await Promise.race([cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }), dormir(ms).then(() => { throw new Error(`la página no contestó en ${ms} ms: ${expr.slice(0, 80)}`) })]); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text + ' ' + (r.exceptionDetails.exception?.description ?? '')); return r.result.value }
 const esperar = async (cdp, expr, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evaluar(cdp, expr).catch(() => false)) return true; await dormir(80) } return false }
 
 async function arrastrar(cdp, de, a, { pasos = 12, soltar = true } = {}) {
@@ -94,7 +96,7 @@ try {
   assert.ok(await esperar(main, 'window.__listo === true'), 'la principal no arrancó')
   const g0 = await evaluar(main, 'window.__estado().ventana')
   log('geometría de la principal', JSON.stringify(g0))
-  assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['tareas', 'vista-1', 'vista-2', 'taller'])
+  assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-0', 'vista-1', 'vista-2', 'taller'])
   await evaluar(main, 'const o = window.open; window.open = (...a) => { (window.__opens ??= []).push(a); return o.apply(window, a) }')
 
   await prueba('un clic sigue siendo clic (no arrastra)', async () => {
@@ -107,11 +109,14 @@ try {
   })
 
   await prueba('reordenar dentro de la tira: Agenda a la primera posición (y se recuerda)', async () => {
-    const p = await centro(main, '[data-clave="vista-1"] button'), q = await centro(main, '[data-clave="tareas"] button')
-    await arrastrar(main, p, { x: q.x - 30, y: q.y + 4 })
-    await dormir(300)
-    assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-1', 'tareas', 'vista-2', 'taller'])
-    assert.equal(await evaluar(main, 'JSON.parse(localStorage.getItem("arbrain.panelDerecho.acomodo")).orden.join()'), 'vista-1,tareas,vista-2')
+    const p = await centro(main, '[data-clave="vista-1"] button'), q = await centro(main, '[data-clave="vista-0"] button')
+    // Se suelta justo dentro del borde izquierdo de la primera («Notas» es más angosta que la vieja «Tareas»: un corrimiento fijo no sirve).
+    const izq = await evaluar(main, 'document.querySelector(\'[data-clave="vista-0"] button\').getBoundingClientRect().left')
+    await arrastrar(main, p, { x: izq + 3, y: q.y + 4 })
+    // El orden cambia al aterrizar el vuelo (~240 ms); con el Studio cargado tarda más que un sueño fijo.
+    await esperar(main, 'window.__estado().tabs.join() === "vista-1,vista-0,vista-2,taller"', 2000)
+    assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-1', 'vista-0', 'vista-2', 'taller'])
+    assert.equal(await evaluar(main, 'JSON.parse(localStorage.getItem("arbrain.panelDerecho.acomodo")).orden.join()'), 'vista-1,vista-0,vista-2')
     assert.deepEqual(await evaluar(main, 'window.__clics'), ['taller'], 'el clic posterior al arrastre debía taparse')
   })
 
@@ -197,25 +202,25 @@ try {
 
   // Todas las páginas de esta prueba ven la geometría de ventana de WKWebView (wkwebview.ts): soltar sobre la tira de otra ventana
   // debe estamparse ahí, no abrir una ventana nueva (7 oct 2026, «Ventana 1» en el otro monitor).
-  await prueba('arrastrar Tareas desde la principal SOBRE LA TIRA de la ventana 1 la inserta antes de Documento (con hueco mientras pasa) y no abre otra ventana', async () => {
+  await prueba('arrastrar Notas desde la principal SOBRE LA TIRA de la ventana 1 la inserta antes de Documento (con hueco mientras pasa) y no abre otra ventana', async () => {
     const destino = await centro(w1, '[data-clave="vista-2"] button')
     const cliente = await traducir(main, w1, { x: destino.x - 25, y: destino.y })
-    const p = await centro(main, '[data-clave="tareas"] button')
+    const p = await centro(main, '[data-clave="vista-0"] button')
     await arrastrar(main, p, cliente, { soltar: false })
     assert.ok(await esperar(w1, 'window.__estado().hueco === 0', 2000), 'la ventana 1 debía abrir hueco en 0: ' + JSON.stringify(await evaluar(w1, 'window.__estado()')))
     await main.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cliente.x, y: cliente.y, button: 'left', buttons: 0, clickCount: 1 })
-    assert.ok(await esperar(w1, 'window.__estado().tabs.join() === "tareas,vista-2"', 3000), 'tira: ' + JSON.stringify(await evaluar(w1, 'window.__estado()')))
-    assert.equal(await evaluar(w1, 'window.__estado().activa'), 'tareas', 'lo soltado queda a la vista')
+    assert.ok(await esperar(w1, 'window.__estado().tabs.join() === "vista-0,vista-2"', 3000), 'tira: ' + JSON.stringify(await evaluar(w1, 'window.__estado()')))
+    assert.equal(await evaluar(w1, 'window.__estado().activa'), 'vista-0', 'lo soltado queda a la vista')
     assert.equal(await evaluar(w1, 'window.__estado().hueco'), null)
     assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-1', 'taller'])
     assert.equal((await ventanasPanel()).length, 1, 'soltar sobre la tira de otra ventana no debía abrir una ventana nueva')
-    assert.deepEqual(await evaluar(main, 'window.__estado().enVentana'), { tareas: 'ventana-1', 'vista-2': 'ventana-1' })
+    assert.deepEqual(await evaluar(main, 'window.__estado().enVentana'), { 'vista-0': 'ventana-1', 'vista-2': 'ventana-1' })
   })
 
   await prueba('reordenar dentro de la ventana 1', async () => {
-    const p = await centro(w1, '[data-clave="tareas"] button'), q = await centro(w1, '[data-clave="vista-2"] button')
+    const p = await centro(w1, '[data-clave="vista-0"] button'), q = await centro(w1, '[data-clave="vista-2"] button')
     await arrastrar(w1, p, { x: q.x + 40, y: q.y })
-    assert.ok(await esperar(w1, 'window.__estado().tabs.join() === "vista-2,tareas"', 2000))
+    assert.ok(await esperar(w1, 'window.__estado().tabs.join() === "vista-2,vista-0"', 2000))
     const orden = (await evaluar(w1, 'window.__estado().orden')).join()
     assert.ok(await esperar(main, `window.__estado().orden.join() === ${JSON.stringify(orden)}`, 2000), 'la principal debía ver el mismo orden que la ventana')
     assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-1', 'taller'])
@@ -227,14 +232,14 @@ try {
     const p = await centro(w1, '[data-clave="vista-2"] button')
     await arrastrar(w1, p, cliente)
     assert.ok(await esperar(main, 'window.__estado().tabs.join() === "vista-2,vista-1,taller"', 3000), 'principal: ' + JSON.stringify(await evaluar(main, 'window.__estado()')))
-    assert.deepEqual(await evaluar(w1, 'window.__estado().tabs'), ['tareas'])
+    assert.deepEqual(await evaluar(w1, 'window.__estado().tabs'), ['vista-0'])
   })
 
   await prueba('la última pestaña de la ventana 1, de vuelta al panel: la ventana se cierra sola', async () => {
     const cliente = await traducir(w1, main, { x: 200, y: 400 }) // sobre el chat de la principal: toda la ventana recibe (al final)
-    const p = await centro(w1, '[data-clave="tareas"] button')
+    const p = await centro(w1, '[data-clave="vista-0"] button')
     await arrastrar(w1, p, cliente)
-    assert.ok(await esperar(main, 'window.__estado().tabs.join() === "vista-2,vista-1,tareas,taller"', 3000), 'principal: ' + JSON.stringify(await evaluar(main, 'window.__estado()')))
+    assert.ok(await esperar(main, 'window.__estado().tabs.join() === "vista-2,vista-1,vista-0,taller"', 3000), 'principal: ' + JSON.stringify(await evaluar(main, 'window.__estado()')))
     assert.deepEqual(await evaluar(main, 'window.__estado().enVentana'), {})
     assert.ok(await cerrada(t => t.url.includes('ventana=1')), 'la ventana 1 debía cerrarse')
   })
@@ -261,6 +266,54 @@ try {
     await dormir(3200)
     assert.deepEqual(await evaluar(main, 'window.__estado().enVentana'), { 'vista-1': 'ventana-1' })
     assert.ok((await ventanasPanel()).some(t => t.url.includes('ventana=1')))
+  })
+
+  // 6 dic 2026 (Daniel: «pase las pestañas a otra vista pero volvieron a aparecer del lado derecho sin que yo lo pidiera»). Chrome
+  // congela una ventana oculta tras otras: deja de latir y no contesta. Eso NO es cerrarla: sus pestañas se quedan donde Daniel las puso.
+  // Congelar: lo simula el canal de la ventana (panel.ts), como Chrome con una ventana oculta.
+  const congelar = (cdp) => evaluar(cdp, 'window.__congelar()')
+  const descongelar = (cdp) => evaluar(cdp, 'window.__descongelar()')
+  await prueba('6 dic: una ventana congelada (Chrome la congela oculta) conserva sus pestañas; Levy mostrando una de ellas no la duplica en el panel', async () => {
+    const v = await pagina(t => t.url.includes('ventana=1'))
+    const wv = await conectar(v.webSocketDebuggerUrl)
+    await wv.send('Runtime.enable')
+    await evaluar(main, 'window.__store.getState().moverAVentana("vista-2", "ventana-1")')
+    assert.ok(await esperar(wv, 'window.__estado().tabs.join() === "vista-1,vista-2"', 3000), 'tira: ' + JSON.stringify(await evaluar(wv, 'window.__estado()')))
+    await congelar(wv)
+    await dormir(20_000) // más que el silencio de 10 s + el latido de 5 s + la pregunta de 2.5 s de antes
+    assert.deepEqual(await evaluar(main, 'window.__estado().enVentana'), { 'vista-1': 'ventana-1', 'vista-2': 'ventana-1' }, 'las pestañas no debían volver al panel principal')
+    assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-0', 'taller'])
+    // Levy vuelve a mostrar el Documento (la misma vista): se enfoca en su ventana, no aparece en el panel de al lado.
+    await evaluar(main, 'window.__store.getState().fijar("levy-otra", { vista: "documento", ruta: "a.md" }, true, { deLevy: true, ventana: "principal" })')
+    await dormir(300)
+    assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-0', 'taller'], 'mostrar no debía duplicarla en el panel')
+    assert.equal(await evaluar(main, 'window.__estado().enVentana["vista-2"]'), 'ventana-1')
+    await descongelar(wv)
+    await dormir(1500)
+    assert.deepEqual(await evaluar(wv, 'window.__estado().tabs'), ['vista-1', 'vista-2'])
+    assert.ok((await ventanasPanel()).some(t => t.url.includes('ventana=1')), 'la ventana debía seguir abierta')
+  })
+
+  await prueba('6 dic: si la principal arranca mientras la ventana está congelada, al despertar la ventana recupera sus pestañas (y no se cierra)', async () => {
+    const v = await pagina(t => t.url.includes('ventana=1'))
+    const wv = await conectar(v.webSocketDebuggerUrl)
+    await wv.send('Runtime.enable')
+    await congelar(wv)
+    await main.send('Page.reload')
+    await dormir(400)
+    assert.ok(await esperar(main, 'window.__listo === true'))
+    // Al arrancar no contesta en 2.5 s: la principal no puede saber si existe y las trae a la columna (así no se pierden)…
+    assert.ok(await esperar(main, 'window.__estado().tabs.includes("vista-1")', 6000), 'al arrancar sin respuesta debían volver: ' + JSON.stringify(await evaluar(main, 'window.__estado()')))
+    // …pero en cuanto la ventana despierta las reclama: vuelven a ella, y ella no se cierra por haberse quedado vacía un instante.
+    await descongelar(wv)
+    assert.ok(await esperar(main, 'JSON.stringify(window.__estado().enVentana) === JSON.stringify({ "vista-1": "ventana-1", "vista-2": "ventana-1" })', 6000), 'la ventana debía recuperar sus pestañas: ' + JSON.stringify(await evaluar(main, 'window.__estado()')))
+    assert.ok(await esperar(wv, 'window.__estado().tabs.join() === "vista-1,vista-2"', 3000), 'tira: ' + JSON.stringify(await evaluar(wv, 'window.__estado()').catch(e => e.message)))
+    await dormir(4500) // más que el plazo de la ventana huérfana (4 s)
+    assert.ok((await ventanasPanel()).some(t => t.url.includes('ventana=1')), 'la ventana no debía cerrarse')
+    assert.deepEqual(await evaluar(main, 'window.__estado().tabs'), ['vista-0', 'taller'])
+    // Para la prueba que sigue, el Documento regresa al panel.
+    await evaluar(main, 'window.__store.getState().moverAVentana("vista-2", "principal")')
+    assert.ok(await esperar(wv, 'window.__estado().tabs.join() === "vista-1"', 3000))
   })
 
   await prueba('al reabrir sin su ventana (el navegador no la reabre sin un clic) sus pestañas vuelven a la columna', async () => {

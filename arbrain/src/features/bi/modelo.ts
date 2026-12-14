@@ -132,10 +132,16 @@ export function aplicar(a: ArchivoBI, acc: Accion): { archivo: ArchivoBI } | { e
 
 export interface Punto { fecha: string; valor: number | null }
 export interface Barra { id: string; etiqueta: string; valor: number }
+/**
+ * Un paso del embudo (6 dic 2026). `valor: null` = sin medir (el sensor no registra): nunca 0. `aparte`: otra fuente que no
+ * sigue a las mismas personas (p. ej. Polar después de la página): se muestra su número, sin porcentaje de paso y fuera de
+ * la cuenta de «llegó al final». `fuente` y `nota` dicen de dónde sale y qué cuenta.
+ */
+export interface PasoEmbudo { id: string; etiqueta: string; valor: number | null; fuente?: string; nota?: string; aparte?: boolean }
 export type Datos =
   | { forma: 'serie'; puntos: Punto[] }
   | { forma: 'barras'; barras: Barra[]; resto?: Barra; total?: number }
-  | { forma: 'embudo'; pasos: Barra[] }
+  | { forma: 'embudo'; pasos: PasoEmbudo[]; nota?: string }
 export interface RespuestaConsulta {
   ok: true; consulta: string; ventana: Ventana; datos: Datos; leidoEn: string
   /** Hasta qué día llega el dato (el último día cerrado). */
@@ -213,8 +219,12 @@ export interface Lectura {
   aprendiendo?: { tiene: number; faltan: number }
   barras?: Barra[]
   resto?: Barra
-  pasos?: { etiqueta: string; valor: number; paso: number | null }[]
+  pasos?: PasoLeido[]
+  /** Embudo: qué cuenta y en qué ventana (lo que antes era solo la escala). */
+  nota?: string
 }
+/** Un paso leído: `paso` es la fracción que pasa desde el paso encadenado anterior (null si no se puede decir). */
+export interface PasoLeido { etiqueta: string; valor: number | null; paso: number | null; fuente?: string; nota?: string; aparte?: boolean }
 
 /** Porcentaje legible: con un decimal debajo de 10 % (1.5 %, no «1 %»). */
 const pct = (n: number) => { const p = n * 100; return tr('{p} %', { p: p > 0 && p < 10 ? (Math.round(p * 10) / 10).toLocaleString(localeIntl()) : Math.round(p) }) }
@@ -225,7 +235,7 @@ const cuanto = (n: number, c: Consulta) => (esDinero(c) ? cifraDe(n, c) : `${cif
 export function leer(c: Consulta, tipo: Tipo, ventana: Ventana, datos: Datos | undefined): Lectura {
   if (!datos) return { estado: 'sin-datos', frase: tr('Sin datos todavía.') }
   if (datos.forma === 'serie') return tipo === 'acumulado' ? leerAcumulado(c, datos.puntos) : leerSerie(c, ventana, datos.puntos)
-  if (datos.forma === 'embudo') return leerEmbudo(c, datos.pasos)
+  if (datos.forma === 'embudo') return leerEmbudo(c, datos.pasos, datos.nota)
   return leerBarras(c, tipo, datos.barras, datos.resto)
 }
 
@@ -335,20 +345,54 @@ function leerBarras(c: Consulta, tipo: Tipo, barras: Barra[], resto?: Barra): Le
   return { estado: 'calma', frase, detalle, cifra: cifraDe(top.valor, c), sub: top.etiqueta, barras: orden, resto, anotacion: { indice: 0, texto: tr('{parte} del total', { parte: parte(top) }) } }
 }
 
-function leerEmbudo(c: Consulta, pasos: Barra[]): Lectura {
-  if (!pasos.length || !pasos[0].valor) return { estado: 'sin-datos', frase: tr('Nadie entró al embudo en esta ventana.'), pasos: pasos.map(p => ({ etiqueta: p.etiqueta, valor: p.valor, paso: null })) }
-  const leidos = pasos.map((p, i) => ({ etiqueta: p.etiqueta, valor: p.valor, paso: i === 0 || !pasos[i - 1].valor ? null : p.valor / pasos[i - 1].valor }))
+/**
+ * El embudo (6 dic 2026, auditoría «pasa 22600 %»): el porcentaje de paso solo se calcula entre pasos encadenados y
+ * medidos, y solo si el de abajo no supera al de arriba (si lo supera, no son las mismas personas: se dice, no se divide).
+ * Un paso sin medir (`valor: null`) no es 0: corta la cuenta y se nombra. Los pasos `aparte` se leen con su número.
+ */
+function leerEmbudo(c: Consulta, pasos: PasoEmbudo[], nota?: string): Lectura {
+  const base = pasos.map(p => ({ etiqueta: p.etiqueta, valor: p.valor, paso: null as number | null, ...(p.fuente ? { fuente: p.fuente } : {}), ...(p.nota ? { nota: p.nota } : {}), ...(p.aparte ? { aparte: true } : {}) }))
+  const primero = pasos[0]
+  if (!primero || primero.aparte || !primero.valor) return { estado: 'sin-datos', frase: primero && primero.valor === null ? tr('El embudo no se mide en esta ventana.') : tr('Nadie entró al embudo en esta ventana.'), pasos: base, ...(nota ? { nota } : {}) }
+  const leidos: PasoLeido[] = base
+  // El último paso encadenado medido: hasta ahí llega la cuenta.
+  let anterior = 0, fin = 0, incoherente = false
+  for (let i = 1; i < leidos.length; i++) {
+    const p = leidos[i]
+    if (p.aparte) continue
+    const a = leidos[anterior]
+    if (p.valor === null) break
+    if (a.valor !== null && a.valor > 0 && p.valor <= a.valor) p.paso = p.valor / a.valor
+    else if (a.valor !== null && p.valor > a.valor) { incoherente = true; p.nota = p.nota ?? tr('Más que el paso anterior: no son las mismas personas.') }
+    anterior = i; fin = i
+  }
   // La caída que frena: el paso con menor tasa de paso (Goldratt: el más estrecho).
-  let iPeor = 1
-  for (let i = 2; i < leidos.length; i++) if ((leidos[i].paso ?? 1) < (leidos[iPeor].paso ?? 1)) iPeor = i
-  const a = leidos[iPeor - 1], b = leidos[iPeor]
-  const fin = leidos[leidos.length - 1]
-  const v = { inicio: cifraDe(leidos[0].valor, c), primero: leidos[0].etiqueta.toLocaleLowerCase('es'), fin: cifraDe(fin.valor, c), ultimo: fin.etiqueta.toLocaleLowerCase('es'), a: a.etiqueta.toLocaleLowerCase('es'), b: b.etiqueta.toLocaleLowerCase('es'), pct: pct(b.paso ?? 0) }
+  const conPaso = leidos.map((p, i) => ({ p, i })).filter(x => x.p.paso !== null)
+  const sinMedir = leidos.filter(p => p.valor === null).map(p => `«${p.etiqueta}»`)
+  const apartes = leidos.filter(p => p.aparte && p.valor !== null)
+  const colaSinMedir = sinMedir.length ? ` ${tr('Sin medir: {pasos}.', { pasos: sinMedir.join(', ') })}` : ''
+  const colaAparte = apartes.length ? ` ${apartes.map(p => tr('Aparte: {etiqueta}, {n}.', { etiqueta: p.etiqueta.toLocaleLowerCase('es'), n: cifraDe(p.valor as number, c) })).join(' ')}` : ''
+  const ultimo = leidos[fin]
+  const v0 = { inicio: cifraDe(primero.valor, c), primero: primero.etiqueta.toLocaleLowerCase('es'), fin: cifraDe(ultimo.valor as number, c), ultimo: ultimo.etiqueta.toLocaleLowerCase('es') }
+  const cifra = fin > 0 && !incoherente ? pct((ultimo.valor as number) / primero.valor) : undefined
+  if (!conPaso.length) {
+    return {
+      estado: 'calma', ...(cifra ? { cifra, sub: tr('de {n} llegó a «{ultimo}»', { n: v0.inicio, ultimo: ultimo.etiqueta }) } : {}), pasos: leidos, ...(nota ? { nota } : {}),
+      detalle: `${incoherente ? tr('Los pasos no siguen a las mismas personas: no se puede decir dónde se cae.') : tr('No hay pasos medidos para comparar.')}${colaSinMedir}`,
+      frase: `${tr('{inicio} {primero}.', { inicio: v0.inicio, primero: v0.primero })}${colaSinMedir}${colaAparte}`,
+    }
+  }
+  let iPeor = conPaso[0].i
+  for (const x of conPaso) if ((x.p.paso as number) < (leidos[iPeor].paso as number)) iPeor = x.i
+  const b = leidos[iPeor]
+  const a = leidos.slice(0, iPeor).filter(p => !p.aparte).at(-1)!
+  const v = { ...v0, a: a.etiqueta.toLocaleLowerCase('es'), b: b.etiqueta.toLocaleLowerCase('es'), pct: pct(b.paso ?? 0) }
   return {
-    estado: 'calma', cifra: pct(fin.valor / leidos[0].valor), sub: tr('de {n} llegó al final', { n: cifraDe(leidos[0].valor, c) }), pasos: leidos,
-    detalle: tr('El paso más estrecho: de «{a}» a «{b}», solo pasa el {pct}.', v),
-    // Con las fuentes del dueño, los pasos se nombran en pasado («Preguntaron», «Compraron»): la frase los dice tal cual.
-    frase: c.familia === 'datos' ? tr('De {inicio} que {primero}, {fin} {ultimo}. El paso más estrecho: de «{a}» a «{b}», solo pasa el {pct}.', v) : tr('De {inicio} que {primero}, {fin} llegaron a {ultimo}. El paso más estrecho: de «{a}» a «{b}», solo pasa el {pct}.', v),
+    estado: 'calma', ...(cifra ? { cifra, sub: tr('de {n} llegó a «{ultimo}»', { n: v0.inicio, ultimo: ultimo.etiqueta }) } : {}), pasos: leidos, ...(nota ? { nota } : {}),
+    detalle: `${tr('El paso más estrecho: de «{a}» a «{b}», solo pasa el {pct}.', v)}${colaSinMedir}`,
+    // Los pasos se nombran en pasado («Preguntaron», «Tocaron comprar»): la frase los dice tal cual (6 dic: «llegaron a
+    // eligieron…» era la frase vieja del autor con etiquetas en pasado).
+    frase: `${tr('De {inicio} que {primero}, {fin} {ultimo}. El paso más estrecho: de «{a}» a «{b}», solo pasa el {pct}.', v)}${colaSinMedir}${colaAparte}`,
     anotacion: { indice: iPeor, texto: tr('aquí se cae · pasa {pct}', v) },
   }
 }

@@ -14,6 +14,9 @@ const LABELS: Record<string, string> = {
   high: trMarca('Alto'),
   xhigh: trMarca('Muy alto'),
   max: trMarca('Máximo'),
+  // Niveles que anuncia Codex para GPT-6.x (11 dic 2026, `model/list`).
+  ultra: trMarca('Ultra'),
+  persistent: trMarca('Persistente'),
 }
 
 /** Nivel en español. Un nivel desconocido se muestra tal cual, capitalizado.

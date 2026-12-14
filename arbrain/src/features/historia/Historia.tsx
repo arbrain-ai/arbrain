@@ -14,7 +14,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, Check, ChevronDown, ChevronRight, CircleDashed, CircleHelp, Clock3, CornerUpLeft, FileCode2, FileText, GitMerge, LayoutPanelLeft, Loader2, Pause, RefreshCw, Sparkles, Undo2, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ChevronRight, CircleDashed, CircleHelp, Clock3, CloudCheck, CloudDownload, CloudOff, CloudUpload, CornerUpLeft, FileCode2, FileText, Split, GitMerge, LayoutPanelLeft, Loader2, Pause, RefreshCw, Sparkles, Undo2, X } from 'lucide-react'
 import { mov, escalon, Cifra } from '@/shared/movimiento'
 import { useFuente, releer } from '@/features/cabina/datos'
 import { useAhora } from '@/features/cabina/useAhora'
@@ -24,6 +24,8 @@ import {
   type Area, type ArchivoDiff, type Bloque, type Carril, type DiffCambio, type Evento, type Hecho, type Historia, type Linea, type Lugar, type PreviaVolver, type Quien, type Tira,
 } from './modelo'
 import { GrafoGit } from './GrafoGit'
+import type { ArchivoSinGuardar, DiffSinGuardar, GrupoSinGuardar, Nube, SinGuardar } from './sin-guardar'
+import { tr, trn } from '@/shared/i18n/tr'
 import { useCarrilPedido } from './carril-pedido'
 import h from './historia.module.css'
 import { zonaDueno } from '@/shared/lib/zona-dueno'
@@ -184,6 +186,16 @@ function ArchivoTexto({ a, i, onVolver, solo }: { a: ArchivoDiff; i: number; onV
   </article>
 }
 
+/** El código tal cual, renglón por renglón: lo añadido con «+», lo quitado con «−». */
+function CodigoPlano({ bloques }: { bloques: Bloque[] }) {
+  return <pre className={h.codigo}>{bloques.flatMap((b, bi) => [
+    <span key={`h${bi}`} className={h.codigoSalto}>renglón {b.desde}</span>,
+    ...b.lineas.flatMap((l, li) => l.tipo === 'cambio'
+      ? [<span key={`${bi}-${li}a`} data-l="menos">{l.antes}</span>, <span key={`${bi}-${li}b`} data-l="mas">{l.despues}</span>]
+      : [<span key={`${bi}-${li}`} data-l={l.tipo}>{l.texto}</span>]),
+  ])}</pre>
+}
+
 function ArchivoCodigo({ sha, a }: { sha: string; a: ArchivoDiff }) {
   const [abierto, setAbierto] = useState(false)
   const d = useFuente<{ bloques: Bloque[]; resumen: string }>(abierto && a.tipo === 'codigo' && !a.protegido ? urlArchivo(sha, a.ruta) : null)
@@ -196,12 +208,7 @@ function ArchivoCodigo({ sha, a }: { sha: string; a: ArchivoDiff }) {
       {a.tipo === 'codigo' && !a.protegido && <ChevronDown size={13} aria-hidden data-girado={abierto || undefined} />}
     </button>
     <div className={mov.pliega} data-plegada={!abierto || undefined}><div>
-      {abierto && (d.data ? <pre className={h.codigo}>{d.data.bloques.flatMap((b, bi) => [
-        <span key={`h${bi}`} className={h.codigoSalto}>renglón {b.desde}</span>,
-        ...b.lineas.flatMap((l, li) => l.tipo === 'cambio'
-          ? [<span key={`${bi}-${li}a`} data-l="menos">{l.antes}</span>, <span key={`${bi}-${li}b`} data-l="mas">{l.despues}</span>]
-          : [<span key={`${bi}-${li}`} data-l={l.tipo}>{l.texto}</span>]),
-      ])}</pre> : d.error ? <p className={h.hueco}>{d.error}</p> : <Cargando texto="Leyendo el código" />)}
+      {abierto && (d.data ? <CodigoPlano bloques={d.data.bloques} /> : d.error ? <p className={h.hueco}>{d.error}</p> : <Cargando texto="Leyendo el código" />)}
     </div></div>
   </li>
 }
@@ -500,6 +507,105 @@ function Trabajos({ x, ahora, sel, onSel }: { x: Carriles | undefined; ahora: nu
   </div>
 }
 
+// ── Sin guardar y la nube (24 nov 2026) ──
+// Daniel: «siento que algo tipo diffs debería estar en el taller». Arriba de la historia: lo que todavía no se guarda, por
+// parte del cerebro, y si tu cerebro principal va al día con la nube. Solo para mirar: aquí no hay botón que guarde, suba
+// ni descarte (eso lo hacen Levy y las rutinas). Lógica pura en sin-guardar.ts; lectura en servidor.ts.
+
+export const URL_SIN_GUARDAR = '/api/historia/sin-guardar'
+const urlDiffSinGuardar = (ruta: string) => `${URL_SIN_GUARDAR}?ruta=${encodeURIComponent(ruta)}`
+
+const ICONO_NUBE = { 'al-dia': CloudCheck, 'sin-subir': CloudUpload, 'por-bajar': CloudDownload, separados: Split, 'sin-nube': CloudOff } as const
+
+/** La nube en dos medidas: la etiqueta corta y la frase que la explica. */
+function textoNube(n: Nube): { corto: string; largo: string } {
+  if (n.estado === 'al-dia') return { corto: tr('Al día con la nube'), largo: tr('Todo lo guardado aquí ya está también en la nube.') }
+  if (n.estado === 'sin-subir') return { corto: trn(n.adelante, '1 sin subir', '{n} sin subir'), largo: trn(n.adelante, 'Hay 1 cambio guardado aquí que la nube todavía no tiene.', 'Hay {n} cambios guardados aquí que la nube todavía no tiene.') }
+  if (n.estado === 'por-bajar') return { corto: trn(n.atras, '1 por bajar', '{n} por bajar'), largo: trn(n.atras, 'La nube tiene 1 cambio que aquí todavía no llega.', 'La nube tiene {n} cambios que aquí todavía no llegan.') }
+  if (n.estado === 'separados') return { corto: tr('Separado de la nube'), largo: tr('Tu cerebro principal y la nube se separaron: {a} sin subir y {b} por bajar. Alguien tiene que juntarlos.', { a: n.adelante, b: n.atras }) }
+  return { corto: tr('Sin copia en la nube'), largo: tr('Este cerebro no tiene copia en la nube con la cual compararse.') }
+}
+
+const NOMBRE_ESTADO_SG: Record<ArchivoSinGuardar['estado'], string | null> = { nuevo: 'nuevo', borrado: 'borrado', movido: 'movido', cambiado: null }
+const POR_AREA = 8
+
+function DiffArchivoSinGuardar({ ruta }: { ruta: string }) {
+  const d = useFuente<DiffSinGuardar>(urlDiffSinGuardar(ruta))
+  if (!d.data) return d.error ? <p className={h.hueco}>{d.error}</p> : <Cargando texto={tr('Leyendo el cambio')} />
+  const x = d.data
+  return <div className={h.sgDiff} data-diff-sg data-tipo={x.tipo}>
+    <p className={h.resumenTexto}>{x.resumen}</p>
+    {x.tipo === 'texto' && x.bloques.length > 0 && <Prosa bloques={x.bloques} maximo={24} />}
+    {x.tipo === 'codigo' && x.bloques.length > 0 && <CodigoPlano bloques={x.bloques} />}
+    {x.recortado && <p className={h.nota}>{tr('Es un cambio largo: se muestra el principio.')}</p>}
+  </div>
+}
+
+function ArchivoSG({ a }: { a: ArchivoSinGuardar }) {
+  const [abierto, setAbierto] = useState(false)
+  const estado = NOMBRE_ESTADO_SG[a.estado]
+  return <li className={h.sgArchivo} data-archivo-sg data-abierto={abierto || undefined}>
+    <button className={h.codigoBoton} aria-expanded={abierto} onClick={() => setAbierto(v => !v)} disabled={a.protegido} title={a.antes ? `${a.antes} → ${a.ruta}` : a.ruta}>
+      {a.tipo === 'texto' ? <FileText size={13} aria-hidden /> : <FileCode2 size={13} aria-hidden />}
+      <span data-tipo={a.tipo}>{a.tipo === 'texto' ? sinExtension(a.ruta) : nombreCorto(a.ruta)}</span>
+      {a.protegido ? <small>{tr('protegido')}</small> : estado && <small data-estado={a.estado}>{tr(estado)}</small>}
+      {!a.protegido && <ChevronDown size={13} aria-hidden data-girado={abierto || undefined} />}
+    </button>
+    <div className={mov.pliega} data-plegada={!abierto || undefined}><div>{abierto && <DiffArchivoSinGuardar ruta={a.ruta} />}</div></div>
+  </li>
+}
+
+function AreaSG({ g }: { g: GrupoSinGuardar }) {
+  const [abierta, setAbierta] = useState(false)
+  const [todos, setTodos] = useState(false)
+  const n = g.archivos.length
+  const visibles = todos ? g.archivos : g.archivos.slice(0, POR_AREA)
+  return <li className={h.sgArea} data-area-sg={g.area} data-n={n} data-abierta={abierta || undefined}>
+    <button className={h.sgAreaBoton} aria-expanded={abierta} onClick={() => setAbierta(v => !v)}>
+      <span className={h.sgAreaNombre}><b>{tr(NOMBRE_AREA[g.area])}</b><small>{tr(NOTA_AREA[g.area])}</small></span>
+      <span className={h.sgAreaCuenta}>{trn(n, '1 archivo', '{n} archivos')}</span>
+      <ChevronDown size={14} aria-hidden data-girado={abierta || undefined} />
+    </button>
+    <div className={mov.pliega} data-plegada={!abierta || undefined}><div>{abierta && <>
+      <ul className={h.codigoLista}>{visibles.map(a => <ArchivoSG key={a.ruta} a={a} />)}</ul>
+      {n > POR_AREA && <button className={h.enlace} data-ver-mas aria-expanded={todos} onClick={() => setTodos(v => !v)}>{todos ? tr('Ver menos') : tr('Ver los {n}', { n })}</button>}
+    </>}</div></div>
+  </li>
+}
+
+/** El bloque de arriba del Taller › Historia: lo que está sin guardar y cómo va tu cerebro principal contra la nube. */
+export function SinGuardarBloque({ ahora }: { ahora: number }) {
+  const d = useFuente<SinGuardar>(URL_SIN_GUARDAR, 30_000)
+  const x = d.data
+  if (!x) return <section className={h.sg} data-sin-guardar>{d.error ? <p className={h.aviso}>{d.error}</p> : <Cargando texto={tr('Leyendo lo que está sin guardar')} />}</section>
+  const nube = x.nube ? textoNube(x.nube) : null
+  const IconoNube = x.nube ? ICONO_NUBE[x.nube.estado] : CircleHelp
+  const detalleNube = [
+    nube?.largo,
+    x.nube?.desde && x.nube.estado !== 'al-dia' ? tr('El primero es de {cuando}.', { cuando: cuandoRelativo(x.nube.desde, ahora) }) : null,
+    x.nube?.leida ? tr('La nube se consultó {cuando}.', { cuando: cuandoRelativo(x.nube.leida, ahora) }) : null,
+  ].filter(Boolean).join(' ')
+  return <section className={h.sg} data-sin-guardar data-sin-guardar-listo data-atencion={x.atencion || undefined} aria-labelledby="historia-sin-guardar">
+    <header className={h.sgCab}>
+      <div className={h.sgTexto}>
+        <p className={h.cejaChica}>{tr('Sin guardar')}</p>
+        <h3 id="historia-sin-guardar" className={h.sgTitulo} data-sin-guardar-titulo>{x.total ? trn(x.total, '1 archivo sin guardar', '{n} archivos sin guardar') : tr('Todo está guardado')}</h3>
+        <p className={h.nota}>
+          {x.total > 0 && x.masViejo ? `${tr('El más antiguo se tocó {cuando}.', { cuando: cuandoRelativo(x.masViejo, ahora) })} ` : ''}
+          {tr('Solo para mirar: guardar y subir lo hacen Levy y las rutinas.')}
+        </p>
+      </div>
+      <span className={h.nube} data-nube={x.nube?.estado ?? 'desconocida'} title={x.nube?.referencia}>
+        <IconoNube size={14} aria-hidden />{nube?.corto ?? tr('Sin dato de la nube')}
+      </span>
+    </header>
+    {detalleNube && <p className={h.sgNube}>{detalleNube}</p>}
+    {x.grupos.length > 0 && <ul className={h.sgAreas}>{x.grupos.map(g => <AreaSG key={g.area} g={g} />)}</ul>}
+    {x.recortado && <p className={h.nota}>{tr('Se listan los primeros {n}; el total sí cuenta todos.', { n: x.grupos.reduce((s, g) => s + g.archivos.length, 0) })}</p>}
+    {x.avisos.length > 0 && <p className={h.nota}>{x.avisos.map(a => tr(a)).join(' ')}</p>}
+  </section>
+}
+
 // ── Volver ──
 
 function DialogoVolver({ pedido, onCerrar }: { pedido: { sha: string; rutas?: string[] }; onCerrar: () => void }) {
@@ -716,6 +822,7 @@ export function HistoriaTaller() {
   const x = lect.data
   const onVolver = (sha: string, rutas?: string[]) => setVolver({ sha, rutas })
   return <div className={h.historia} data-taller-historia>
+    <SinGuardarBloque ahora={ahora} />
     {!x ? (lect.error ? <p className={h.aviso}>{lect.error}</p> : <Cargando texto="Leyendo la historia de tu cerebro" />) : <>
       {x.avisos.length > 0 && <p className={h.aviso}>{x.avisos.join(' ')}</p>}
       <Heroe x={x} c={car.data} ahora={ahora} />

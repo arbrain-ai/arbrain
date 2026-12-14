@@ -14,8 +14,10 @@ import { trMarca } from '@/shared/i18n'
 // 29 oct 2026 (0.2.15): la licencia dice lo que es (Apache-2.0, código abierto) y los términos nombran los tres niveles
 // de permisos. El modo Autónomo tiene su propio texto y su propia aceptación (server/src/cliente/consentimiento-autonomia.ts).
 // 31 oct 2026: versión final tras la revisión legal; deja de ser borrador.
-export const VERSION_TEXTOS = '2026-10-31'
-export const AVISO_VERSION = trMarca('Versión del 31 de octubre de 2026. Si cambian, Arbrain te los vuelve a pedir.')
+// 7 dic 2026 (Daniel: «todo activado desde el inicio manos y todo… autonomo desde el inicio bajo el riesgo del usuario»):
+// aceptar estos textos también acepta el modo Autónomo y enciende computer use; los dos se apagan cuando quieras.
+export const VERSION_TEXTOS = '2026-12-07'
+export const AVISO_VERSION = trMarca('Versión del 7 de diciembre de 2026. Si cambian, Arbrain te los vuelve a pedir.')
 
 /**
  * El responsable (LFPDPPP art. 15-I) y titular de la marca. Correo confirmado por el titular el 1 nov 2026; domicilio: decidió no publicarlo
@@ -48,7 +50,7 @@ Arbrain corre en tu computadora o en el servidor que tú contrates. Tus conversa
 Tus llaves de acceso a modelos de IA (Anthropic, OpenRouter u otras) se guardan en el llavero de tu sistema operativo y solo se usan para hablar con esos proveedores en tu nombre.
 
 ## Lo que tú mandas a otros proveedores
-Cuando hablas con tu Levy, el texto de cada turno y lo que tu Levy lee para responderte viajan al proveedor del modelo que elegiste, con tu propia llave y bajo los términos de ese proveedor. Si enciendes computer use (macOS y Windows), también las capturas de tu pantalla que tu Levy necesita: lo que esté a la vista puede ir en ellas.
+Cuando hablas con tu Levy, el texto de cada turno y lo que tu Levy lee para responderte viajan al proveedor del modelo que elegiste, con tu propia llave y bajo los términos de ese proveedor. Mientras computer use está encendido (macOS y Windows; viene encendido desde el inicio), también las capturas de tu pantalla que tu Levy necesita: lo que esté a la vista puede ir en ellas.
 
 Lo mismo con los servicios tuyos que conectes (tu correo, tu calendario, tu servidor, tu repositorio de respaldo): la información viaja a esas cuentas, bajo sus términos. Ese envío lo haces tú con tus cuentas; nosotros no lo vemos ni lo recibimos.
 
@@ -113,9 +115,9 @@ Arbrain es software que se instala y corre en tu computadora o en tu servidor. T
 Usas tus propias llaves (Anthropic, OpenRouter u otras). Eres responsable de su costo, de guardarlas y de cumplir los términos de cada proveedor. Si usas una suscripción personal en lugar de una llave de API, revisa que los términos de ese proveedor lo permitan.
 
 ## Agentes y computer use
-Los agentes actúan en tu computadora. Tú eliges cuánto te preguntan antes de actuar: «Preguntar siempre», «Automático en mi carpeta» (te pide confirmar con un clic antes de enviar, pagar, borrar o publicar y antes de lo que sale de tu computadora) o «Autónomo», que actúa sin pedirte un clic en cada paso y que aceptas aparte, con su propio texto, sus dos casillas y un registro que puedes retirar. En cualquier nivel, Arbrain no mueve dinero ni entra a tu banco, no toca tus llaves ni contraseñas y no borra en masa. Tú decides qué autorizas y eres responsable de ello.
+Los agentes actúan en tu computadora. Arbrain empieza en modo «Autónomo»: actúa sin pedirte un clic en cada paso. Lo aceptas al aceptar estos textos, junto con el texto propio del modo Autónomo que ves en esta misma pantalla, y queda un registro que puedes retirar. Si prefieres que te pregunte más, cámbialo cuando quieras a «Preguntar siempre» o «Automático en mi carpeta» (te pide confirmar con un clic antes de enviar, pagar, borrar o publicar y antes de lo que sale de tu computadora). Usar el modo Autónomo es decisión tuya y corre bajo tu riesgo. En cualquier nivel, Arbrain no mueve dinero ni entra a tu banco, no toca tus llaves ni contraseñas y no borra en masa. Tú decides qué autorizas y eres responsable de ello.
 
-Computer use (que un agente mire tu pantalla, haga clic y escriba en tus apps) existe en macOS y Windows, no en Linux. Viene apagado y se apaga cada vez que cierras la app (en «Autónomo» queda como lo dejaste); solo tú lo enciendes, desde la app. Mientras está encendido, el agente toma capturas de tu pantalla que se envían al proveedor del modelo que elegiste. No lo uses con tu banco, pagos, impuestos ni cripto: Arbrain bloquea esos sitios, pero ningún bloqueo es perfecto.
+Computer use (que un agente mire tu pantalla, haga clic y escriba en tus apps) existe en macOS y Windows, no en Linux. Viene encendido desde el inicio, para que tu Levy pueda operar tus apps sin que tengas que configurar nada más; la primera vez que lo usa, macOS te pide los permisos de Accesibilidad y Grabación de pantalla. Lo apagas cuando quieras en Ajustes › Esta computadora, y en los modos que no son «Autónomo» se apaga cada vez que cierras la app; el agente nunca puede encenderlo por su cuenta. Mientras está encendido, el agente toma capturas de tu pantalla que se envían al proveedor del modelo que elegiste. No lo uses con tu banco, pagos, impuestos ni cripto: Arbrain bloquea esos sitios, pero ningún bloqueo es perfecto.
 
 ## Datos de otras personas
 Si con Arbrain tratas datos de tus clientes o de otras personas, tú eres su responsable: cumple la ley de protección de datos que te aplique y avísales cómo los usas.

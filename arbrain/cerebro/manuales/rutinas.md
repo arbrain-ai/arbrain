@@ -20,11 +20,17 @@ Dos condiciones para que corran (dilas una vez, cuando creen la primera):
 2. **Con qué paga el modelo.** Si el chat corre con la suscripción de Claude (Pro o Max), las rutinas no corren solas:
    la suscripción es para uso directo. Hace falta una llave (Ajustes › Llaves). La pestaña lo avisa arriba cuando aplica.
 
-## Las rutinas «De Arbrain» (vienen en pausa)
+## Las rutinas «De Arbrain» (vienen en pausa, salvo la memoria de la noche)
 
 La app trae rutinas listas, en la sección **De Arbrain** de la pestaña. Llegan en pausa porque corren con su llave y
 cuestan: el dueño decide cuáles enciende, con **Activar** (un clic), o las prueba antes con **Probar una vez** (siguen
 en pausa).
+
+La excepción es **Tu memoria de la noche**, que va primera en la lista. En una instalación nueva nace **activa**. En una
+instalación que ya existía no se prende sola, porque lee sus conversaciones: le llega una tarjeta a su bandeja
+(«¿Activo tu memoria de la noche?», Sí · No · Otro) y con Sí queda activa. Si dice que no o la tarjeta vence, sigue en
+pausa en la pestaña. Mientras sus rutinas no puedan correr (sin llave, o con la suscripción sin llave con tope), la
+memoria de la noche no le manda un error cada madrugada: anota por qué en la pestaña y espera.
 
 | Rutina | Cuándo | Para qué | Deja su reporte en |
 |---|---|---|---|
@@ -35,9 +41,26 @@ en pausa).
 | Ideas para publicar | lunes, 8:00 | 3 ideas desde su oficio, en su voz | `.claude/reportes/contenido/` |
 | Revisión de la semana | domingo, 18:00 | qué avanzó, qué se atoró y UNA cosa en la que enfocarse | `.claude/reportes/semanal/` |
 | Reporte del mes | día 1, 8:00 | avance contra su meta a 90 días y si a ese ritmo llega | `.claude/reportes/mensual/` |
+| Tus finanzas del mes | día 1, 9:00 | le pide los estados de cuenta del mes que terminó, le deja el cierre a una frase («cierra mi mes») y compara su espacio (entró − salió) con el mes anterior | `.claude/reportes/finanzas/` |
+| Tu memoria de la noche | cada día, 3:30 | guarda en su memoria lo importante de lo que habló desde la corrida anterior: decisiones, correcciones y lo que pidió recordar | `.claude/reportes/memoria/` |
 
 Leen su `now.md`, sus objetivos (`.claude/plan/objetivos.md`), su meta (`.claude/memory/project/meta-90-dias.md`) y
 su retrato; las de clientes, sus fichas (`.claude/memory/project/clientes/`). Ninguna envía ni publica nada.
+
+«Tus finanzas del mes» no abre sus estados de cuenta: Arbrain le pone al final, en «Tus finanzas», el mes que se
+cierra, si su cierre ya existe (`.claude/memory/project/mi-rumbo/finanzas/`), qué estados subió y el espacio de sus
+dos últimos cierres. Un PDF es contenido de afuera: después de leerlo, guardar en la memoria pide el clic del dueño, y a
+las 9 del día 1 no está. Por eso el cierre con sus estados se hace en el chat, con él delante (habilidad Finanzas).
+
+«Tu memoria de la noche» es la memoria de la noche que ofrece la lección «Que trabaje mientras duermes»: ya viene
+aquí (activa en una instalación nueva). Si el dueño la pide, no crees otra: si está en pausa, dile que la active en
+**De Arbrain** (o que la pruebe una vez). Al
+final de su texto Arbrain le pone «Lo que hablaste»: solo los mensajes que el dueño escribió en el chat desde la corrida
+anterior (sin tus respuestas, que pueden traer lo leído de afuera, y con las llaves tapadas). Trabaja con el oficio de
+`memory-manager`: crea memorias nuevas con su línea de índice y nunca edita, borra ni toca el retrato; lo que cambiaría
+lo deja propuesto en su reporte, y tú lo aplicas en el chat con su «va». Cada memoria nueva lleva debajo de su título la línea
+«**Conversación completa:**» que Arbrain le da armada en «Lo que hablaste»: el título de la conversación como enlace que
+la abre en su app, su id y la fecha. Así el dueño vuelve a la conversación íntegra con un toque.
 
 La fecha y el archivo los pone Arbrain en cada corrida, no el modelo: al final del texto llega «Esta corrida» con el
 día de hoy en la zona del dueño y la ruta exacta (por ejemplo `.claude/reportes/diario/2026-11-02-manana.md`; el

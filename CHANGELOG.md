@@ -4,6 +4,125 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.32 · 14 dic 2026 · Elige tu modelo en un solo panel, notas de voz, documentos como en Notion y tu llamada de venta
+
+Esta versión junta todo lo que iba a salir en la v0.2.31 (que no llegó a publicarse) con lo nuevo de diciembre.
+
+**Qué trae**
+- **Un solo panel para elegir con qué trabaja Levy.** Al tocar el modelo en el chat ves a la izquierda tus proveedores
+  (tu suscripción de Claude, OpenRouter y «Sin filtro»), en medio sus modelos con buscador y
+  estrellas para tus favoritos, y a la derecha el esfuerzo. Cada proveedor dice si está conectado y qué te falta si no.
+  Si eliges uno de otro proveedor con la conversación ya empezada, te avisa que se abre una nueva.
+- **Codex como motor del chat, con la guardia de Arbrain.** En el selector aparece tu cuenta de ChatGPT junto a Claude.
+  Todo comando, cambio de archivo o permiso que pida Codex pasa por la misma guardia que Claude: lo seguro dentro de tu
+  cerebro corre; tus llaves y los datos de la app se niegan, también desde el sistema; borrar, la red y escribir fuera
+  de tu cerebro piden tu confirmación con el comando literal. Codex corre sin red, sin tus MCP de Codex ni sus apps y
+  plugins. Una búsqueda web marca la conversación como de afuera, y «Pausar todo» también lo frena.
+- **Notas de voz en el chat.** En el «+» del chat (también en el teléfono) elige «Nota de voz o audio»: la grabadora del
+  iPhone, un audio de WhatsApp o cualquier m4a, mp3, wav u ogg, de hasta 4 horas. Arbrain lo transcribe solo y Levy
+  recibe el texto completo; mientras tanto la caja dice cuánto lleva. Usa tu llave de Groq, la misma del dictado.
+- **Tus documentos se editan como en Notion.** Un .md que abres desde el chat ya no es texto crudo: escribes sobre la
+  hoja, con «/» para títulos, listas, casillas, tablas, citas e imágenes, y se guarda solo. «Markdown» te deja ver el
+  archivo tal cual. Cuando Levy propone cambios los ves como sugerencias que aceptas o rechazas una por una, cada
+  documento guarda su historial, puedes comentar una frase, plegar secciones, enlazar otro documento con [[ ]] y
+  exportar a Word o PDF. «Teleprompter» (en «Más») te lo pasa grande y avanzando solo.
+- **Lienzo: diagramas vivos.** Levy puede dibujarte en tu Lienzo un diagrama de nodos y flechas con su dato contra su
+  meta y un clic a cada lugar. Tu Radiografía ya arma el mapa de tu cliente así, con el enlace de cada etapa. El bloque
+  de embudo pinta «sin medir» como hueco, nunca como 0.
+- **Tu llamada de venta como un proceso, no como persuasión.** Dile a Levy «arma mi guion de ventas» y arma en tu Lienzo
+  la hoja de tu llamada: las diez estaciones en orden con sus minutos (antes, conexión, marco, punto A, punto B,
+  chequeo, pitch, dudas, precio y cobro), las preguntas en cajas unidas por flechas y, bajo cada estación, un semáforo:
+  en verde avanzas; en rojo regresas o reagendas. Al costado, lo que anotas literal, cómo encontrar la estrella polar
+  (el dolor real por el que te compra), las tres únicas objeciones y lo que nunca se hace.
+- **Con tu oferta y tu avatar, no con una plantilla.** Levy lee lo que ya armaste con «oferta» y con «Marketing» (tu
+  avatar, sus fases, sus dolores y las objeciones que has oído) y te pregunta solo lo que falta. Las preguntas salen en
+  las palabras de tu cliente, con una columna por cada perfil si tu avatar tiene dos momentos (el que empieza y el que
+  ya tiene algo), y el pitch se arma con tus pilares, tu prueba, tu garantía y tu precio.
+- **El precio va al final y se cobra en la llamada.** La hoja lo deja a la vista: el número entero, una vez, y te
+  callas; si falta quien decide o no encontraste el dolor, reagendas sin decir el precio.
+- **Revisa tus llamadas.** Pégale a Levy la transcripción de una llamada y la recorre estación por estación contra tu
+  guion: dónde te saltaste una, si dijiste el precio antes, qué objeción quedó viva. Una mejora a la vez, y al guion.
+  Lo que no tienes todavía (tu prueba, tu garantía, tu precio) se queda como hueco a la vista: Levy no inventa casos
+  ni cifras. Lo que muevas o edites a mano en el Lienzo se respeta cuando Levy lo actualiza.
+- **Finanzas, tu dinero mes a mes.** Nueva sección «Finanzas» (también en el «+» del panel): por mes, lo que entró, lo
+  que salió y tu espacio (entró − salió), comparado con el mes anterior, con la gráfica y cada mes con su decisión. Lo
+  único que haces es subir tus estados de cuenta (PDF o CSV) ahí o en el chat; Levy cierra el mes contigo («cierra mi
+  mes») en cinco minutos. Sin impuestos ni recomendaciones de inversión. Una rutina nueva, «Tus finanzas del mes»,
+  te los pide el día 1.
+- **«Conóceme»: una hora para que Levy te conozca.** Dile «conóceme» y Levy te entrevista una pregunta a la vez (por
+  voz, si quieres), con pausas y el avance guardado: de dónde vienes, a dónde vas, tus metas y cómo decides. Arma
+  contigo tu retrato y no lo firma sin tu «va». Empieza por dejar tu Arbrain a tu gusto: lo que Levy puede ajustar lo
+  ajusta, y lo que solo puedes encender tú te lo dice en una línea con dónde está.
+- **Tus memorias estrella.** Cuando una respuesta te vuele la cabeza o te alinee, dile a Levy que la guarde: queda
+  íntegra, con su fecha y por qué importa, y te la vuelve a mostrar cuando la pidas.
+- **«Tu memoria de la noche», rutina nueva:** a las 3:30 guarda en tu memoria lo importante de lo que hablaste ese día,
+  y cada memoria enlaza su conversación: tócala y se abre dentro de Arbrain. Solo agrega memorias nuevas; lo que
+  cambiaría algo que ya existe te lo propone en su reporte. En una instalación nueva nace encendida y va primera en
+  Taller › Rutinas; si ya tenías Arbrain, te llega una sola vez la tarjeta «¿Activo tu memoria de la noche?» (cuando tus
+  rutinas ya pueden correr).
+- **Bienvenida en 3 pasos:** tu nombre, privacidad y tus llaves, y listo. Lo demás empieza con valores por omisión que
+  puedes cambiar en Ajustes, y el primer día Levy te ofrece ajustar cómo trabaja contigo.
+- **Tus llaves, seguras.** Cuando Levy necesita una llave (Stripe, Supabase u otra), te muestra una tarjeta con el campo
+  oculto y «Guardar de forma segura»: la llave va directo al archivo de tu proyecto y ya no queda en la conversación,
+  en tu memoria ni en los registros.
+- **El chat te deja la decisión a un toque.** Cuando Levy termina algo que necesita tu decisión, cierra con una caja: la
+  pregunta, hasta tres opciones y la que recomienda (con el mensaje vacío, ⌘↵ o Ctrl+↵ la acepta).
+- **«Te necesita»,** arriba de Fijadas en la barra: las conversaciones que esperan tu respuesta o que terminaron y no has
+  visto, de cualquier día. Al verlas vuelven solas a su día. La barra ahora dice «+ Crear».
+- **Aviso del sistema cuando Levy termina, falla o te pregunta,** con la ventana de Arbrain en segundo plano. Uno por
+  conversación, sin llenarte de avisos.
+- **Uso (⌘U, Ctrl+U en Windows):** un botón al pie de la barra con los límites de tu suscripción (la ventana de 5 horas
+  y la semanal, con cuándo se reinician). Si el proveedor no da el dato, dice «sin dato», nunca cero.
+- **Un calendario más limpio.** La semana llena la pantalla sin scroll a cualquier tamaño, los días caben en una
+  línea, y los reportes de la semana y del mes quedan detrás del engrane › «Mostrar reportes». Los hábitos de hoy
+  viven en la vista H, donde también marcas tu objetivo del día.
+- **Tu cerebro en el teléfono, sin volver a entrar.** La sesión ya no vence mientras uses el teléfono. Al instalar,
+  «Activar avisos» te deja las notificaciones listas con una de prueba. En Ajustes › Teléfono ves si tu conexión de
+  Tailscale caduca y cómo dejarla sin caducar, y puedes cerrar la sesión en todos tus teléfonos y navegadores si
+  pierdes uno.
+- **En el teléfono, todo tiene salida.** Un archivo o una presentación que abres desde el chat se ve dentro de Arbrain
+  con «Volver» arriba (o deslizando desde el borde). Los videos se ven con el reproductor de Arbrain: barra, tiempo,
+  velocidad y pantalla completa al girar.
+- **El chat del iPhone aguanta sin señal:** una respuesta cortada por la red ya no tumba la pantalla, y «Recargar» sin
+  red ya no te deja en blanco.
+- **Taller › Agentes:** cada agente muestra un punto con el número de agentes que él mismo lanzó (tócalo para verlos);
+  las filas ya no se enciman a ningún ancho y las pestañas del Taller muestran su nombre completo o solo su ícono,
+  nunca cortado.
+- **Pantalla completa sin espacio muerto:** la cabecera es más baja, el documento arranca pegado a las pestañas y los
+  visores (HTML, PDF, Word, tablas) llegan hasta abajo. En Mac, las pestañas suben a la franja de los botones de la
+  ventana, como en Chrome.
+- **Ver tu cerebro › Campos:** además de tus memorias, tus campos del conocimiento como un cerebro vivo (2D y 3D), cada
+  uno alimentado por las memorias que le tocan. Si todavía no los tienes, la vista te dice cómo pedírselos a Levy.
+- **Tu agente con cara (habilidad god-animation):** dale a Levy una imagen de tu agente y la hace hablar con la voz de tu
+  video, con la boca a tiempo. Todo corre en tu computadora; antes de instalar te dice cuánto tarda y cuánto ocupa.
+- **Lo privado no sale.** Un hábito que marcas como privado ya no aparece de ninguna forma en lo que compartes con
+  arbrain.ai: ni su nombre ni cuántos días lo cumpliste.
+- **Una vista que falla ya no te deja un aviso naranja en el chat:** queda plegada en «Razonamiento».
+- **El panel ya no tiene pestaña Tareas:** tus tareas viven en el Día del Calendario.
+- **Calendario:** un evento de una serie que mueves a otra hora ya no desaparece.
+- **Instalaciones nuevas, listas desde el primer arranque:** al aceptar la privacidad, Levy queda en modo Autónomo y con
+  computer use encendido (bajo tu riesgo; lo cambias cuando quieras). Si ya tenías Arbrain, tu nivel se respeta.
+- **Seguridad:** el motor de la web sube a Next.js 16.5.1 (parche de siete avisos moderados).
+
+**Qué tienes que hacer**
+- Actualizar: dile a Levy «actualiza mi Arbrain». No pierdes nada tuyo.
+- Al abrir, Arbrain te pide aceptar otra vez la privacidad (versión del 7 de diciembre: ahora dice que las instalaciones
+  nuevas empiezan en Autónomo y con computer use encendido). Tu nivel actual se respeta y lo cambias en ese mismo
+  paso o en Ajustes › Permisos y seguridad; computer use se enciende o apaga en Ajustes › Esta computadora.
+- Para usar Codex necesitas el CLI de Codex en tu computadora y tu sesión de ChatGPT: si falta, el selector te muestra
+  «Iniciar sesión» con el comando `codex login`.
+- Para las notas de voz necesitas tu llave de Groq en Ajustes › Voz (la misma del dictado). Los audios de más de 24 MB
+  necesitan ffmpeg en tu computadora: si no lo tienes, Arbrain te lo dice.
+- Dile a Levy «arma mi guion de ventas». Si todavía no tienes tu oferta, empieza por «arma mi oferta»: sin oferta no
+  hay pitch ni precio. Antes de cada llamada, abre la página «La llamada de venta» en otra pantalla y síguela de
+  arriba abajo.
+- Dile «conóceme» cuando tengas una hora tranquila.
+- «Tu memoria de la noche»: si ya tenías Arbrain, toca «Sí» en la tarjeta «¿Activo tu memoria de la noche?». «Tus finanzas
+  del mes» viene en pausa: en **Taller › Rutinas** toca **Activar** (o **Probar una vez**). Para que las rutinas corran
+  solas hace falta una llave con tope en Ajustes › Llaves.
+- Para tus finanzas: abre la sección Finanzas y sube los estados de cuenta del mes que terminó.
+- Recomendado si usas tu cerebro en el teléfono: en Ajustes › Teléfono, deja tu conexión de Tailscale sin caducar.
+
 ## v0.2.30 · 21 nov 2026 · La Radiografía de tu cliente, su mapa vivo, nueve habilidades nuevas y la tienda de Extensiones
 
 **Qué trae**

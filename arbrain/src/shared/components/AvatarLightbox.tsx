@@ -2,6 +2,8 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { tr } from '@/shared/i18n'
+import { useSalidaVisor } from '@/shared/hooks/useSalidaVisor'
 
 interface Props {
   src: string
@@ -10,21 +12,24 @@ interface Props {
 }
 
 export function AvatarLightbox({ src, alt, onClose }: Props) {
+  // El atrás del sistema cierra el visor (30 nov 2026, lib/salida-visor.ts).
+  const cerrar = useSalidaVisor(onClose)
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [onClose])
+  }, [cerrar])
 
   return createPortal(
     <div
       className="fixed inset-0 z-[9998] bg-black/85 backdrop-blur-md flex items-center justify-center"
-      onClick={onClose}
+      onClick={cerrar}
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {/* Close button */}
       <button
-        onClick={onClose}
+        onClick={cerrar}
+        aria-label={tr('Cerrar')}
         className="absolute top-4 right-4 p-2.5 rounded-full bg-card-active border border-border-accent text-foreground/70 hover:text-foreground hover:bg-card-active transition-all"
         style={{ marginTop: 'env(safe-area-inset-top)' }}
       >

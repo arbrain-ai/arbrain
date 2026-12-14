@@ -7,7 +7,7 @@
   border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card);
 }
 :global(.dark) .word { --w-escritorio: color-mix(in srgb, var(--l-gris-0, #050507) 70%, var(--card)); }
-.word[data-grande] { height: calc((100vh - 170px) / var(--ui-zoom, 1)); min-height: 420px; }
+.word[data-grande] { height: var(--alto-visor, calc((100vh - 170px) / var(--ui-zoom, 1))); min-height: 420px; }
 
 .barra { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--card) 94%, var(--foreground) 6%); min-width: 0; }
 .busqueda.busqueda { margin-left: auto; }

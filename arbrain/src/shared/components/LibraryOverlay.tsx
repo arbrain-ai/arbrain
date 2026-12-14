@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { X, FolderOpen, ChevronLeft, ScrollText, Waypoints } from 'lucide-react'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { useIsMobile, useIsCoarsePointer } from '@/shared/hooks/useMediaQuery'
+import { useSalidaVisor } from '@/shared/hooks/useSalidaVisor'
 import { DocsBrowser } from '@/features/library/DocsBrowser'
 import { EpubReader } from '@/features/library/EpubReader'
 import type { LibFile } from '@/features/library/server'
@@ -203,6 +204,9 @@ export function LibraryOverlay() {
 
   const [dragX, setDragX] = useState(0)
   const start = useRef<{ x: number; y: number } | null>(null)
+  // En el teléfono la biblioteca tapa toda la app: el atrás del sistema (Android, PWA) la cierra en vez de sacar de la
+  // app (30 nov 2026, lib/salida-visor.ts). Cerrarla no borra lo que leías: se oculta y conserva libro y posición.
+  useSalidaVisor(closeLibrary, open && isMobile)
 
   const goBack = useCallback(() => {
     if (doc) setDoc(null)
@@ -322,18 +326,19 @@ export function LibraryOverlay() {
         />
       )}
 
-      {/* Botón flotante de volver — SOLO desktop (fine pointer). En móvil y tablet
-          (táctil) sobra: ya se vuelve arrastrando desde el borde izquierdo, y el botón
-          robaba espacio/distraía (pedido del dueño, 14 jul 2026). */}
-      {inReader && !isTouch && (
+      {/* Botón de volver sobre el libro o el documento. 14 jul 2026 se quitó en táctil (bastaba el gesto del borde);
+          30 nov 2026 vuelve también en el teléfono, compacto: un gesto invisible no es una salida (el dueño quedó atrapado
+          en una presentación sin forma de salir). En táctil es solo la flecha, 44 px, sin texto. */}
+      {inReader && (
         <button
           onClick={goBack}
-          className="absolute z-[80] left-3 flex items-center gap-1 rounded-full bg-black/45 backdrop-blur-md text-white/90 pl-2 pr-3 py-1.5 text-[12px] font-medium active:scale-95"
+          className={`absolute z-[80] left-3 flex items-center justify-center gap-1 rounded-full bg-black/45 backdrop-blur-md text-white/90 font-medium active:scale-95 ${isTouch ? 'size-11' : 'pl-2 pr-3 py-1.5 text-[12px]'}`}
           style={{ top: 'calc(env(safe-area-inset-top) + 10px)' }}
           aria-label="Volver"
+          data-testid="biblioteca-volver"
         >
-          <ChevronLeft size={16} />
-          Biblioteca
+          <ChevronLeft size={isTouch ? 22 : 16} />
+          {!isTouch && 'Biblioteca'}
         </button>
       )}
 

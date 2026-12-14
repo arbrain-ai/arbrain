@@ -18,14 +18,27 @@ import { motorApiEncendido, rutaDeCuenta, rutasApi } from './modelos/registro.js
 import { entornoDeRuta, homeDeRuta, prepararHome } from './modelos/codex-proveedor.js'
 import type { SSEEvent, OpsSource, SessionOverrides } from './agent.js'
 import { esEdicionCliente, textoMotorApiApagado } from './edicion.js'
-import { CUENTA_ALTERNA_NO_DISPONIBLE, dirCodexAlterna } from './cuentas-alternas.js'
+import { CUENTA_ALTERNA_NO_DISPONIBLE, dirCodexAlterna, dirCodexPrincipal } from './cuentas-alternas.js'
 import { tr, trMarca } from './i18n/tr.js'
+import { APROBACION_CODEX_CLIENTE, configCodexCliente, GuardiaCodex, METODOS_APROBACION } from './cliente/guardia-codex.js'
+import { contextoGuardia } from './guardia-agentes.js'
+import { MENSAJE_PAUSA, pausado, registrarEnCurso } from './cliente/pausa.js'
 
-/** Edición cliente (AUDITORIA I4): Codex escribe solo en el workspace. La instalación de Daniel, acceso total como siempre. */
-const sandboxCodex = () => (esEdicionCliente() ? 'workspace-write' : 'danger-full-access') as 'workspace-write' | 'danger-full-access'
-
-/** Edición cliente: Codex no corre (no pasa por la guardia de los agentes). */
-export const MENSAJE_CODEX_CLIENTE = trMarca('Codex no está disponible en esta edición: la guardia de Arbrain (tu confirmación, secretos negados, contenido de afuera tratado como datos) solo cubre a Claude.')
+/**
+ * Política de ejecución del hilo. Instalación de Daniel: acceso total y sin preguntar, como siempre. Edición cliente
+ * (14 dic 2026, `cliente/guardia-codex.ts`): perfil de permisos propio (sin red, escribe solo en el cerebro, llaves
+ * negadas), `untrusted` (lo que no es una lectura segura pide permiso y lo decide la guardia de Arbrain), sin MCP del
+ * config.toml del alumno ni apps/plugins/hooks de Codex. El perfil manda sobre `sandbox`, así que no se envía.
+ */
+export function ejecucionCodex(account?: string | null): { sandbox?: 'danger-full-access'; approvalPolicy: 'never' | typeof APROBACION_CODEX_CLIENTE; approvalsReviewer?: 'user'; config?: Record<string, unknown> } {
+  if (!esEdicionCliente()) return { sandbox: 'danger-full-access', approvalPolicy: 'never' }
+  return { approvalPolicy: APROBACION_CODEX_CLIENTE, approvalsReviewer: 'user', config: configCodexCliente(contextoGuardia({ cwd: PROJECT_ROOT }), codexHomeFor(account), PROJECT_ROOT) }
+}
+const conEjecucion = (account: string, config: Record<string, unknown> | undefined) => {
+  const e = ejecucionCodex(account)
+  const todo = { ...(config ?? {}), ...(e.config ?? {}) }
+  return { ...(e.sandbox ? { sandbox: e.sandbox } : {}), approvalPolicy: e.approvalPolicy, ...(e.approvalsReviewer ? { approvalsReviewer: e.approvalsReviewer } : {}), ...(Object.keys(todo).length ? { config: todo } : {}) }
+}
 
 /** Identificador del espacio en el chat (chat_sessions.account, body.account). */
 export const CODEX_ACCOUNT = 'codex'
@@ -54,7 +67,8 @@ export function isCodexAccount(account?: string | null): boolean {
 }
 
 /** CODEX_HOME del espacio: 'yt' → su carpeta alterna; espacio por API → ~/.codex-<espacio>;
- *  'codex'/undefined → ~/.codex (respetando un CODEX_HOME heredado del entorno). */
+ *  'codex'/undefined → la carpeta principal de la instalación (`codex_principal`, aparte de la app de ChatGPT) o
+ *  ~/.codex; un CODEX_HOME heredado del entorno manda sobre ambas. */
 export function codexHomeFor(account?: string | null): string {
   const ruta = rutaDeCuenta(account)
   if (ruta) return homeDeRuta(ruta)
@@ -64,7 +78,7 @@ export function codexHomeFor(account?: string | null): string {
     if (!yt) throw new Error(tr(CUENTA_ALTERNA_NO_DISPONIBLE))
     return yt
   }
-  return DEFAULT_CODEX_HOME
+  return process.env['CODEX_HOME'] ? DEFAULT_CODEX_HOME : dirCodexPrincipal() ?? DEFAULT_CODEX_HOME
 }
 
 /** `model_provider` del hilo: 'openai' en las cuentas ChatGPT; el id del registro en un espacio por API. */
@@ -188,7 +202,7 @@ export function codexRuntime(): CodexRuntimePool {
 /** Bifurca el hilo Codex de una conversación (menú «⋯ → Bifurcar», 1 oct 2026): devuelve el id del hilo nuevo,
  *  con toda la historia del original. Mismos parámetros de ejecución que un turno normal de esa cuenta. */
 export async function forkCodexThread(threadId: string, account: string): Promise<string> {
-  if (esEdicionCliente()) throw new Error(tr(MENSAJE_CODEX_CLIENTE))
+  if (esEdicionCliente() && pausado()) throw new Error(tr(MENSAJE_PAUSA))
   const pool = codexRuntime()
   const model = codexCurrentModel(account)
   const runtimeModel = await pool.validateSelection(account, { model, effort: configEffort(codexHomeFor(account)) })
@@ -196,7 +210,7 @@ export async function forkCodexThread(threadId: string, account: string): Promis
   const config = codexContextConfig(runtimeModel)
   const lock = `${account}:${threadId}`
   if (activeNativeThreads.has(lock)) throw new Error('Esta conversación aún tiene un turno activo. Espera su finalización.')
-  return forkNativeThread(client, threadId, { cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), sandbox: sandboxCodex(), approvalPolicy: 'never', ...(config ? { config } : {}) })
+  return forkNativeThread(client, threadId, { cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), ...conEjecucion(account, config) })
 }
 
 const pendingNativeQuestions = new Map<string, { answer: (answers: Record<string, string> | null) => boolean }>()
@@ -225,9 +239,9 @@ export async function* runCodexStream(
   selection?: CodexSelection,
   live?: LiveToolbox,
 ): AsyncGenerator<SSEEvent> {
-  // Seguridad noche 21 oct (carril 2): en la edición cliente Codex correría con `approvalPolicy: 'never'` y sin la guardia
-  // de Arbrain (confirmación humana, secretos negados, contenido de afuera = datos). Hasta que tenga su propia guardia, no corre.
-  if (esEdicionCliente()) { yield { type: 'error', message: tr(MENSAJE_CODEX_CLIENTE) }; return }
+  // Edición cliente (14 dic 2026): Codex corre bajo la guardia de Arbrain (`cliente/guardia-codex.ts`). «Pausar todo» lo frena.
+  const cliente = esEdicionCliente()
+  if (cliente && pausado()) { yield { type: 'error', message: tr(MENSAJE_PAUSA) }; return }
   const pool = codexRuntime()
   const home = codexHomeFor(account)
   const model = selection ? selection.model : codexCurrentModel(account, overrides?.model)
@@ -241,6 +255,15 @@ export async function* runCodexStream(
   if (lock) activeNativeThreads.add(lock)
   const unanswered = new Map<string, () => void>()
   let mutationPending = false
+  // Cliente: la pausa interrumpe el turno (como en Claude); la señal de quien llama sigue mandando.
+  const local = cliente ? new AbortController() : undefined
+  const quitarDeEnCurso = local ? registrarEnCurso(local) : undefined
+  const alAbortar = () => local?.abort()
+  const externa = signal
+  // Editar un mensaje bifurca el hilo: la copia hereda la marca de contaminada del original (como `heredaDe` en Claude).
+  const hiloOriginal = threadId
+  if (local) { if (externa?.aborted) local.abort(); else externa?.addEventListener('abort', alAbortar, { once: true }); signal = local.signal }
+  let offGuardia: (() => void) | undefined
   try {
     if (signal?.aborted) throw new Error('Interrumpido antes de enviar.')
     const runtimeModel = await pool.validateSelection(account, { model, effort: effortLevel, ...(selection ? { serviceTier: selection.serviceTier } : {}) })
@@ -249,7 +272,7 @@ export async function* runCodexStream(
     // Preserve the existing daemon's explicit execution policy. Permissions UI is
     // a separate contract; no hidden approval or account fallback is introduced here.
     const config = codexContextConfig(runtimeModel)
-    const params = { ...(!threadId ? { dynamicTools: [...cabinaDynamicTools(), ...(live ? live.dynamicTools() : [])] } : {}), cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), sandbox: sandboxCodex(), approvalPolicy: 'never', ...(config ? { config } : {}) }
+    const params = { ...(!threadId ? { dynamicTools: [...cabinaDynamicTools(), ...(live ? live.dynamicTools() : [])] } : {}), cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), ...conEjecucion(account, config) }
     let session: { thread: { id: string; status?: { type: string } }; model: string }
     if (edit) {
       if (!threadId) throw new Error('No existe una conversación nativa para esta edición.')
@@ -276,6 +299,13 @@ export async function* runCodexStream(
     if (signal?.aborted) throw new Error('Interrumpido antes de enviar.')
     opsLogger.log('session_start', source, { model: session.model, engine: 'codex-app-server' }, threadId)
     const projection = new CodexSseProjection(session.model, startedAt, effortLevel ?? null)
+    // Guardia del cliente: ve las notificaciones del hilo antes que sus peticiones (los fileChange de `item/started`).
+    const guardia = cliente ? new GuardiaCodex(threadId, PROJECT_ROOT, undefined, edit && hiloOriginal ? { heredaDe: hiloOriginal } : {}) : undefined
+    if (guardia) {
+      const hilo = threadId
+      offGuardia = client.onNotification(n => { if (n.params.threadId === hilo) guardia.observar(n) })
+      await guardia.alEnviar(message)
+    }
     const input: unknown[] = [{ type: 'text', text: message }]
     for (const imagePath of imagePaths) {
       if (!existsSync(imagePath)) throw new Error('Una imagen adjunta ya no está disponible en el servidor.')
@@ -289,8 +319,20 @@ export async function* runCodexStream(
         for (const projected of projection.apply(event.update)) yield projected
       } else {
         const request = event.request
-        if (request.method === 'item/tool/call' && typeof request.params.tool === 'string' && request.params.tool.startsWith('cabina_')) {
-          const result = await ejecutarCabina(request.params.tool.slice('cabina_'.length), request.params.arguments)
+        if (guardia && METODOS_APROBACION.has(request.method)) {
+          const r = await guardia.aprobar(request, signal)
+          client.respond(request.id, r.respuesta)
+          const literal = r.llamadas.map(l => String(l.input.command ?? l.input.file_path ?? l.herramienta)).join(' · ').slice(0, 500)
+          opsLogger.log(r.ok ? 'tool_start' : 'tool_error', source, { engine: 'codex-app-server', guardia: r.ok ? 'permitido' : 'negado', metodo: request.method, literal }, threadId)
+          if (!r.ok) yield { type: 'native_update', update: { type: 'warning', message: tr('La guardia de Arbrain no dejó correr: {literal}', { literal: literal || request.method }) } }
+          // `decline` no lleva texto: el motivo le llega al modelo como indicación dentro del mismo turno.
+          if (!r.ok && r.razon && event.request.params.turnId && !signal?.aborted) {
+            void client.request('turn/steer', { threadId, expectedTurnId: event.request.params.turnId, input: [{ type: 'text', text: r.razon }] }).catch(() => { /* el turno pudo terminar */ })
+          }
+        } else if (request.method === 'item/tool/call' && typeof request.params.tool === 'string' && request.params.tool.startsWith('cabina_')) {
+          const accion = request.params.tool.slice('cabina_'.length)
+          const v = guardia ? await guardia.herramienta(accion, request.params.arguments, signal) : { ok: true as const }
+          const result = v.ok ? await ejecutarCabina(accion, request.params.arguments) : { text: v.razon, error: true }
           if (!signal?.aborted) client.respond(request.id, { contentItems: [{ type: 'inputText', text: result.text }], success: !result.error })
         } else if (request.method === 'item/tool/call' && request.params.tool === 'live_workspace' && live) {
           const result = await live.call(request.params.arguments as LiveInput)
@@ -325,5 +367,8 @@ export async function* runCodexStream(
   } finally {
     if (lock) activeNativeThreads.delete(lock)
     for (const cancel of unanswered.values()) cancel()
+    offGuardia?.()
+    quitarDeEnCurso?.()
+    externa?.removeEventListener('abort', alAbortar)
   }
 }

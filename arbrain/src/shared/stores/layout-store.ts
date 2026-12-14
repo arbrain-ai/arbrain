@@ -23,6 +23,10 @@ interface LayoutState {
   /** Ruta en la que estaba Daniel si abrir a Levy flotante tuvo que volver al chat; Volver regresa ahí. */
   rutaPrevia: string | null
   setRutaPrevia: (ruta: string | null) => void
+  /** Barra de título fundida (13 dic 2026): en la pantalla completa del escritorio macOS la barra nativa es transparente y
+   *  sus tres botones viven en la tira de pestañas. Solo es true cuando el shell lo confirmó (PantallaCompleta). */
+  barraFundida: boolean
+  setBarraFundida: (on: boolean) => void
   toggleRightSidebar: () => void
   setSelectedView: (view: ViewType) => void
   toggleConversationsDrawer: () => void
@@ -56,6 +60,8 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   setLevyFlotante: (on) => set({ levyFlotante: on }),
   rutaPrevia: null,
   setRutaPrevia: (ruta) => set({ rutaPrevia: ruta }),
+  barraFundida: false,
+  setBarraFundida: (on) => set({ barraFundida: on }),
   toggleConversationsDrawer: () => set((s) => ({ conversationsDrawerOpen: !s.conversationsDrawerOpen })),
   closeConversationsDrawer: () => set({ conversationsDrawerOpen: false }),
   toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),

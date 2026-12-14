@@ -37,7 +37,12 @@ export function mensajeRetomar(c: Confirmacion): string | null {
     if (c.estado === 'permitida') return [
       `La persona dijo SÍ en su bandeja de Arbrain a la decisión ${c.id}: «${que}».`,
       `Hazlo ahora, tal cual lo propusiste. Su Sí vale como su pedido explícito sobre ESE texto: si es con las manos, pasa \`decision: "${c.id}"\` a encargar (o \`confirmacion: "bandeja:${c.id}"\` a actuar/web_actuar) y no le pidas otra frase. Vale ${minutos} min y solo para esta categoría (${c.categoria}).${coment}`,
-      'Después cuéntale en una línea cómo quedó.',
+      'Después cuéntale en una línea cómo quedó y ciérrala con su evidencia: `cli.ts cerrar ' + c.id + ' --hecho «commit, enlace o ruta»` (un sí sin cerrar sale en su resumen de decisiones).',
+    ].join('\n')
+    // 14 dic 2026: un sí que llegó tarde (en el chat, con la tarjeta ya vencida) no caduca, pero tampoco autoriza manos solo.
+    if (c.estado === 'sin_ejecutar') return [
+      `La persona dijo SÍ a la decisión ${c.id}: «${que}».${coment}`,
+      'Llegó después de su plazo: si sigue aplicando, hazlo llevando su cita textual a las manos (el sí ya no las autoriza solo); si ya no aplica, ciérrala con `cli.ts cerrar ' + c.id + ' --obsoleta «motivo»`. Al hacerla: `cli.ts cerrar ' + c.id + ' --hecho «evidencia»`.',
     ].join('\n')
     if (c.respuesta === 'otro') return `La persona eligió OTRO en su bandeja de Arbrain para la decisión ${c.id} («${que}»): «${c.comentario ?? ''}». No hagas lo que propusiste; haz lo que te pidió. Si eso es irreversible (contactar, pagar, borrar, publicar), súbelo otra vez a la bandeja con el texto nuevo.`
     if (c.estado === 'rechazada') return `La persona dijo NO en su bandeja de Arbrain a la decisión ${c.id}: «${que}».${coment} No lo hagas ni busques otra vía.`

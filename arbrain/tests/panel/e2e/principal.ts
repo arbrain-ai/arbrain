@@ -9,6 +9,8 @@ import { montar } from './maqueta'
 const w = window as unknown as Record<string, unknown>
 usePanelFijadas.getState().cargar()
 if (!usePanelFijadas.getState().fijadas.length) {
+  // La pestaña Tareas se retiró el 3 dic 2026: su papel en la prueba (una pestaña más, la primera) lo hace «Notas».
+  usePanelFijadas.getState().fijar('vista-0', { vista: 'documento', ruta: 'notas.md' } as never, false)
   usePanelFijadas.getState().fijar('vista-1', { vista: 'calendario' } as never, false)
   usePanelFijadas.getState().fijar('vista-2', { vista: 'documento', ruta: 'a.md' } as never, false)
 }

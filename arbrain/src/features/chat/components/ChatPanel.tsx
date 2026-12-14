@@ -16,6 +16,7 @@ import { DespertadoresAviso } from './DespertadoresAviso'
 import { ChatDraftStatus } from './ChatDraftStatus'
 import {ImageAttachmentCard} from './ImageAttachmentCard'
 import { TextAttachmentTray, UserMessageText } from './TextAttachmentCard'
+import { ACCEPT_AUDIO, adjuntosDeAudio, esArchivoDeAudio, subirYTranscribirAudio, textoFase, type FaseAudio } from '../lib/audio-adjunto'
 import { copyableUserText, decodeTextAttachments, encodeTextAttachments, isLongText, pastedTextFile, presentUserText, textAttachmentError, textMessageTitle, type TextAttachment } from '../lib/text-attachments'
 import { clipboardImages, localImagePath, readPastedImage } from '../lib/image-paste'
 import { esArchivoDeImagen, prepararImagen } from '../lib/image-prepare'
@@ -65,12 +66,19 @@ import { CommandPalette, iconoDeComando } from './CommandPalette'
 import { comandoDeMensaje, filtrarComandos, pideArgumentos, textoRelleno } from '../lib/command-catalog'
 import { useCommandCatalog } from '../hooks/useCommandCatalog'
 import { useCommandStore } from '../stores/command-store'
-import { ModelPicker } from './ModelPicker'
+import { SelectorModelos } from './SelectorModelos'
+import { IconoProveedor } from './IconoProveedor'
+import { useProveedores } from '../stores/proveedores-store'
+import { espacioDeInicio, modeloDelEspacio, proveedorDelEspacio, recuerdaModelo, type ModeloProveedor, type Proveedor } from '../lib/proveedores'
+import { effortLabel } from '../lib/effort-labels'
+import { nombreProveedor } from '../lib/proveedores'
+
+const MAC_TECLADO = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const MAC_ATAJO = MAC_TECLADO ? '⌘⇧M' : 'Ctrl+Shift+M'
 import { PopoverAnclado } from '@/shared/components/PopoverAnclado'
 import { PuntoAutonomo } from '@/features/seguridad/components/PermisosEnModelo'
-import { cabeEnConversacion, esModeloActual, type ModeloCatalogo } from '@/features/modelo/catalogo-modelos'
 import { esEspacioClaude } from '@/shared/lib/espacios-chat'
-import { EffortSlider, stopLabel, type EffortStop } from './EffortSlider'
+import { type EffortStop } from './EffortSlider'
 import { CompactSeparator } from './CompactSeparator'
 import { DateSeparator } from './DateSeparator'
 import { BurbujaUsuario, CopyBtn, NotasInyectadas, PieUsuario } from './MensajeUsuario'
@@ -98,6 +106,11 @@ import { fueAMano, olvidarAMano } from '../lib/no-leida-a-mano'
 import { botonDelComposer, destinoDelEnvio, detenerArmado, GRACIA_DETENER_MS, repiteTurnoEnCurso } from '../lib/envio-chat'
 import { ColaMensajes } from './ColaMensajes'
 import { QuestionCards } from './QuestionCard'
+import { CajaSiguiente } from './CajaSiguiente'
+import { TarjetaLlave } from './TarjetaLlave'
+import { tarjetasLlaveDe } from '../lib/tarjeta-llave'
+import { SaludServidorAviso } from './SaludServidorAviso'
+import { cajaSiguienteDe, recomendadaDe } from '../lib/caja-siguiente'
 import { TarjetasDelTurno } from './TarjetaComando'
 import { ColaDelHilo } from '@/features/permisos/components/ColaDeAprobaciones'
 import { HabitChecklist } from '@/features/sistema/components/HabitChecklist'
@@ -208,7 +221,7 @@ function DocumentoPendiente({ nombre, bytes, onRemove }: { nombre: string; bytes
 }
 
 // «+» del composer: un menú con las dos formas de adjuntar.
-function MenuAdjuntar({ disabled, onFotos, onDocumentos, onConsejo }: { disabled: boolean; onFotos: () => void; onDocumentos: () => void; onConsejo?: () => void }) {
+function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: { disabled: boolean; onFotos: () => void; onDocumentos: () => void; onAudio: () => void; onConsejo?: () => void }) {
   const [abierto, setAbierto] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
@@ -231,7 +244,7 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onConsejo }: { disabled
         onClick={() => setAbierto(v => !v)}
         disabled={disabled}
         title={tr('Adjuntar')}
-        aria-label={tr('Adjuntar fotos o documentos')}
+        aria-label={tr('Adjuntar fotos, documentos o audio')}
         aria-haspopup="menu"
         aria-expanded={abierto}
         className="icon-btn shrink-0 !size-11 md:!size-[var(--tam-control)] !rounded-full disabled:opacity-30"
@@ -247,6 +260,11 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onConsejo }: { disabled
           <button type="button" role="menuitem" className={opcion} onClick={() => elegir(onDocumentos)}>
             <FileText size={16} className="shrink-0 text-primary" />
             <span className="flex flex-col"><span>{tr('Documentos')}</span><span className="text-[11px] text-muted">{tr('PDF, Word, Excel, CSV, texto')}</span></span>
+          </button>
+          {/* Notas de voz (11 dic 2026): el audio se sube y se transcribe solo; Levy recibe el texto. */}
+          <button type="button" role="menuitem" className={opcion} onClick={() => elegir(onAudio)}>
+            <Mic size={16} className="shrink-0 text-primary" />
+            <span className="flex flex-col"><span>{tr('Nota de voz o audio')}</span><span className="text-[11px] text-muted">{tr('m4a, mp3, wav, ogg · se transcribe solo')}</span></span>
           </button>
           {onConsejo && (
             <button type="button" role="menuitem" className={`${opcion} border-t border-border-subtle`} onClick={() => elegir(onConsejo)}>
@@ -284,12 +302,15 @@ interface MessageBubbleProps {
   connection?: 'online' | 'offline' | 'reconnecting'
   /** editar este mensaje de user — rebobina la conversación a ese punto */
   onEdit?: (msg: ChatMessage) => void
+  /** La conversación abierta: la tarjeta de llave segura le dice al servidor dónde está el pedido. */
+  conversacion?: string | null
 }
 
-export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false, onAnswerQuestion, retryText, onRetry, onEdit, connection = 'online' }: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false, onAnswerQuestion, retryText, onRetry, onEdit, connection = 'online', conversacion }: MessageBubbleProps) {
   const isUser = msg.role === 'user'
   const isVoiceNote = isUser && !!msg.audioUrl
   const hasAssistantAudio = !isUser && !!msg.audioUrl
+  const tarjetasLlave = useMemo(() => tarjetasLlaveDe(msg), [msg])
 
   // Detect slash commands
   const catalogoComandos = useCommandStore((s) => s.catalogo)
@@ -484,6 +505,9 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
 
         {/* Botón Play (27 oct 2026, edición cliente): lo que Levy necesita que apruebes, en el hilo del turno vivo. */}
         {EDICION_CLIENTE && msg.streaming && <TarjetasDelTurno />}
+
+        {/* Llave segura (24 nov 2026): Levy pidió una llave con pedir_llave; el valor va directo al .env, nunca al chat. */}
+        {tarjetasLlave.map(t => <TarjetaLlave key={t.toolId} tarjeta={t} conversacion={conversacion} />)}
 
         {/* Pregunta interactiva (AskUserQuestion): botones tocables */}
         {msg.questionPrompts && msg.questionPrompts.length > 0 && onAnswerQuestion && (
@@ -719,12 +743,16 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // El selector de modelo se ancla a su chip (1 nov 2026): mide el aire alrededor y nunca sale de la ventana.
   const modelChipRef = useRef<HTMLButtonElement>(null)
   // Anclas de los demás popovers de la barra (1 nov 2026): cada uno se pega a lo que lo abre (PopoverAnclado).
-  const effortChipRef = useRef<HTMLButtonElement>(null)
   const contextoChipRef = useRef<HTMLButtonElement>(null)
   const composerCajaRef = useRef<HTMLDivElement>(null)
-  // Popover del slider de esfuerzo (escala unificada low→ultracode), anclado al
-  // chip del composer. Lo abre el chip y el comando /effort.
-  const [showEffortSlider, setShowEffortSlider] = useState(false)
+  // Selector al estilo T3 Code (11 dic 2026): el esfuerzo vive en la columna del selector de modelos. /effort y ⌘⇧E
+  // lo abren con el foco en los niveles; ya no hay un popover de esfuerzo aparte.
+  const [enfoqueSelector, setEnfoqueSelector] = useState<'modelo' | 'esfuerzo'>('modelo')
+  const setShowEffortSlider = useCallback((abrir: boolean) => {
+    if (!abrir) return
+    setEnfoqueSelector('esfuerzo')
+    setShowModelPicker(true)
+  }, [])
   // Detalle del indicador de contexto de la barra de escribir (2 oct 2026).
   const [showContexto, setShowContexto] = useState(false)
 
@@ -881,7 +909,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // Tour de bienvenida (1 nov 2026): mientras el recorrido está abierto, los pedidos de bienvenida esperan a que termine.
   const [tourEnCurso, setTourEnCurso] = useState(false)
-  const { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, removeMessages, suggestions, answerQuestion } = useChat({
+  const { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, removeMessages, suggestions, answerQuestion } = useChat({
     sessionId: activeSession?.id,
     liveWorkspace: liveMode,
     onSave: handleSave,
@@ -993,6 +1021,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   useEffect(() => { messagesRef.current = messages }, [messages])
   const suggestionsRef = useRef<string[]>([])
   useEffect(() => { suggestionsRef.current = suggestions }, [suggestions])
+  // Caja de siguiente paso (23 nov 2026): la que Levy escribió con `siguiente` en el último turno, si la hay.
+  const cajaSiguiente = useMemo(() => cajaSiguienteDe(messages[messages.length - 1]), [messages])
 
   // (El seed de modelo/esfuerzo vive en useChat, keyed por la sesión abierta:
   // los overrides son POR CONVERSACIÓN — chat_overrides en el daemon.)
@@ -1001,6 +1031,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const overlayRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const docInputRef = useRef<HTMLInputElement>(null)
+  const audioInputRef = useRef<HTMLInputElement>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const messagesContentRef = useRef<HTMLDivElement>(null)
   const chatAreaRef = useRef<HTMLDivElement>(null)
@@ -1073,6 +1104,9 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const [uploadingImage, setUploadingImage] = useState(false)
   // Imágenes que se están leyendo/reduciendo en el navegador antes de entrar al borrador. El envío espera a que terminen.
   const [preparingImages, setPreparingImages] = useState(0)
+  // Notas de voz subiéndose o transcribiéndose (11 dic 2026). `clave`: el borrador donde caerá su texto.
+  const [audiosEnCurso, setAudiosEnCurso] = useState<{ id: number; clave: string; nombre: string; fase: FaseAudio }[]>([])
+  const audiosPendientesRef = useRef(new Set<Promise<void>>())
   const preparacionRef = useRef<Promise<void>>(Promise.resolve())
   const preparandoRef = useRef(0)
   const [chatError, setChatError] = useState<string | null>(null)
@@ -1968,7 +2002,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     void openSessionById(targetId)
   }, [openSessionById, restoreMessages, refreshActiveSession, setHasMore])
 
-  const modeloPendienteRef = useRef<string | null>(null)
+  const modeloPendienteRef = useRef<{ espacio: string; modelo: string } | null>(null)
   const recordarUsoRef = useRef<(cuenta: string) => void>(() => {})
   const handleNewChat = useCallback(async (opts?: { conservarCuenta?: boolean }) => {
     // La conversación que dejo se guarda: abrir una nueva no debe costarme volver
@@ -1977,10 +2011,15 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // Configuración → Modelo (2 oct 2026): la conversación nueva nace en el motor elegido. Sin
     // preferencia («Como está») no se toca el espacio activo. Cambiar de pestaña conserva su cuenta.
     // 3 oct 2026: nace con el ÚLTIMO modelo que Daniel usó; uno deshabilitado jamás (cae al primer encendido).
-    if (opts?.conservarCuenta !== true) {
+    // 11 dic 2026: con los proveedores leídos, el último proveedor usado manda aunque sea ChatGPT (el catálogo viejo
+    // solo conocía Claude y OpenRouter); su modelo y esfuerzo los pone el daemon al crear la conversación.
+    const recordado = opts?.conservarCuenta !== true ? espacioDeInicio(useProveedores.getState().proveedores, usePreferenciaMotor.getState().preferencia) : null
+    if (recordado) {
+      if (recordado !== useAccountStore.getState().account) setAccount(toChatAccount(recordado))
+    } else if (opts?.conservarCuenta !== true) {
       const inicio = inicioDeChatNuevo(useCatalogoModelos.getState().catalogo, usePreferenciaMotor.getState().preferencia)
       if (inicio.cuenta && inicio.cuenta !== useAccountStore.getState().account) {
-        if (inicio.cayo && inicio.modelo && esEspacioClaude(inicio.cuenta)) modeloPendienteRef.current = inicio.modelo
+        if (inicio.cayo && inicio.modelo && esEspacioClaude(inicio.cuenta)) modeloPendienteRef.current = { espacio: inicio.cuenta, modelo: inicio.modelo }
         setAccount(toChatAccount(inicio.cuenta))
       }
     }
@@ -2046,19 +2085,49 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     preparacionRef.current = trabajo
   }, [showChatError])
 
+  // Nota de voz (11 dic 2026): se sube y se transcribe en el servidor (lib/audio-adjunto.ts); su texto entra como adjunto
+  // de texto al borrador donde se adjuntó, con nombre y duración. Enviar mientras se transcribe espera al texto.
+  const attachAudios = useCallback((files: File[]) => {
+    for (const file of files) {
+      const key = composerKeyRef.current, scope = draftScope.current, id = Date.now() + Math.random()
+      const nombre = file.name || tr('audio')
+      const fase = (f: FaseAudio) => setAudiosEnCurso(l => l.map(a => a.id === id ? { ...a, fase: f } : a))
+      setAudiosEnCurso(l => [...l, { id, clave: key, nombre, fase: { fase: 'subiendo', progreso: 0 } }])
+      const trabajo = (async () => {
+        try {
+          const r = await subirYTranscribirAudio(file, { onFase: fase })
+          const nuevos = adjuntosDeAudio(r)
+          let error: string | null = null
+          composerDrafts.update(key, EMPTY_CHAT_DRAFT, cur => { const lista = [...cur.textFiles, ...nuevos]; error = textAttachmentError(lista); return error ? cur : { ...cur, textFiles: lista } })
+          if (error) showChatError(tr('No cupo la transcripción de «{nombre}»: {error}', { nombre, error }), 15000)
+          else if (draftScope.current === scope) textareaRef.current?.focus()
+        } catch (e) {
+          showChatError(tr('No pude transcribir «{nombre}»: {error}', { nombre, error: e instanceof Error ? e.message : tr('error desconocido') }), 15000)
+        } finally { setAudiosEnCurso(l => l.filter(a => a.id !== id)) }
+      })()
+      audiosPendientesRef.current.add(trabajo)
+      void trabajo.finally(() => audiosPendientesRef.current.delete(trabajo))
+    }
+  }, [showChatError])
+
   const handleImageSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     // Copy FileList to array BEFORE resetting value — iOS Safari clears the
     // live FileList reference when e.target.value is reset
     const files = Array.from(e.target.files || [])
     e.target.value = ''
     if (files.length === 0) return
-    attachImages(files)
-  }, [attachImages])
+    const audios = files.filter(f => esArchivoDeAudio(f) && !esArchivoDeImagen(f) && !esDocumentoAceptado(f))
+    if (audios.length) attachAudios(audios)
+    const resto = files.filter(f => !audios.includes(f))
+    if (resto.length) attachImages(resto)
+  }, [attachImages, attachAudios])
 
   // Paste images from clipboard (Cmd+V / Ctrl+V / mobile paste)
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const images = clipboardImages(e.clipboardData)
     const docs = Array.from(e.clipboardData.files ?? []).filter(esDocumentoAceptado)
+    const audios = Array.from(e.clipboardData.files ?? []).filter(f => esArchivoDeAudio(f) && !esDocumentoAceptado(f))
+    if(audios.length) { e.preventDefault(); attachAudios(audios); if (!images.length && !docs.length) return }
     if(images.length || docs.length) { e.preventDefault(); attachImages([...images, ...docs]); return }
     const content = e.clipboardData.getData('text/plain')
     const path = localImagePath(content)
@@ -2078,7 +2147,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const el = e.currentTarget
     setInput(el.value.slice(0, el.selectionStart) + el.value.slice(el.selectionEnd))
     requestAnimationFrame(autoResizeTextarea)
-  }, [attachImages, textFiles, autoResizeTextarea])
+  }, [attachImages, attachAudios, textFiles, autoResizeTextarea])
 
   const removePendingImage = useCallback((index: number) => {
     setImageFiles(prev=>prev.filter((_,i)=>i!==index))
@@ -2166,6 +2235,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (!desdeCola && !composerDraft.ready) return
     // Imágenes que aún se leen/reducen: el envío espera a que entren al borrador (nunca sale sin ellas).
     if (!desdeCola && preparandoRef.current > 0) await preparacionRef.current
+    // Una nota de voz que aún se transcribe tampoco se queda atrás: su texto sale con este mensaje.
+    if (!desdeCola && audiosPendientesRef.current.size > 0) await Promise.allSettled([...audiosPendientesRef.current])
     // El borrador VIVO, no el del render: un segundo Enter o un doble clic antes de
     // repintar ya ve la caja vacía y no manda el mismo mensaje otra vez.
     const outgoingKey = composerKey, outgoingScope = draftScope.current
@@ -2379,6 +2450,15 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       editarDeFila()
       return
     }
+    // ⌘↵ / Ctrl+↵ con el composer vacío acepta la opción recomendada de la caja de siguiente paso.
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !input.trim() && !loading) {
+      const recomendada = recomendadaDe(cajaSiguiente)
+      if (recomendada) {
+        e.preventDefault()
+        handleSend(recomendada.mensaje)
+        return
+      }
+    }
     const isMobile = window.innerWidth < 768
     if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
       e.preventDefault()
@@ -2489,35 +2569,58 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       createConversation: activeSessionRef.current?.pendingCreation, ...(sessionPromise && { sessionPromise }) })
   }
 
+  // El último comando de modelo en vuelo: el esfuerzo y la velocidad esperan a que el daemon lo aplique, porque se
+  // validan contra el modelo de la conversación (un nivel de GPT-6.3 Astra no existe en el modelo anterior).
+  const modeloEnVueloRef = useRef<Promise<unknown>>(Promise.resolve())
   const enviarModelo = (modelValue: string) => {
     // Cambio mid-conversación (como Claude iOS): el daemon aplica el modelo al
     // próximo mensaje del mismo hilo — sin confirm() nativo.
     anchorPendingRef.current = true
     const sessionPromise = ensureCommandSession(`/model ${modelValue}`)
-    sendMessage(`/model ${modelValue}`, { chatSessionId: activeSessionRef.current?.id,
+    const vuelo = sendMessage(`/model ${modelValue}`, { chatSessionId: activeSessionRef.current?.id,
       createConversation: activeSessionRef.current?.pendingCreation, ...(sessionPromise && { sessionPromise }) })
+    modeloEnVueloRef.current = Promise.resolve(vuelo).catch(() => {})
   }
 
-  // Selector único (2 oct 2026): Claude cambia de modelo dentro de la conversación; un modelo de otro motor abre
-  // una conversación nueva en su espacio (la fila del selector lo anuncia). El modelo de Claude elegido desde otro
-  // motor se aplica cuando la conversación nueva ya está en el espacio de Claude (efecto de abajo).
-  const handleModelSelect = (m: ModeloCatalogo) => {
-    setShowModelPicker(false)
-    if (cabeEnConversacion(m, account)) {
-      if (m.via === 'suscripcion' && m.modelo && !esModeloActual(m, account, currentModel)) enviarModelo(m.modelo)
+  // Selector al estilo T3 Code (11 dic 2026). Mismo proveedor: el modelo cambia dentro de la conversación. Otro
+  // proveedor (otra cuenta u otro arnés): los hilos no se mueven entre transcripts, así que se abre una conversación
+  // NUEVA en su espacio y el modelo elegido se aplica al nacer (el panel lo anuncia antes de elegir).
+  const handleProveedorModelo = (p: Proveedor, m: ModeloProveedor) => {
+    if (!m.espacio) return
+    if (m.espacio === account) {
+      // Un espacio de un solo modelo (OpenRouter, sin filtro) no tiene /model que mandar.
+      if (p.cuenta === m.espacio && m.id !== currentModel) enviarModelo(m.id)
       return
     }
-    modeloPendienteRef.current = m.via === 'suscripcion' ? m.modelo : null
-    setAccount(toChatAccount(m.cuenta))
+    modeloPendienteRef.current = p.cuenta === m.espacio ? { espacio: m.espacio, modelo: m.id } : null
+    setAccount(toChatAccount(m.espacio))
     void handleNewChat({ conservarCuenta: true })
   }
   useEffect(() => {
     const pendiente = modeloPendienteRef.current
-    if (!pendiente || !esEspacioClaude(account)) return
+    if (!pendiente || pendiente.espacio !== account) return
     modeloPendienteRef.current = null
-    enviarModelo(pendiente)
+    enviarModelo(pendiente.modelo)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account])
+
+  const handleEsfuerzoSelector = async (nivel: string) => {
+    await modeloEnVueloRef.current
+    await handleEffortStopSelect(nivel as EffortStop).catch((e: unknown) => setChatError(e instanceof Error ? e.message : tr('No se pudo cambiar el esfuerzo.')))
+  }
+  const handleVelocidadSelector = async (rapido: boolean) => {
+    await modeloEnVueloRef.current
+    const created = activeSessionRef.current
+    if (created?.id && !created.pendingCreation) {
+      await changeEffort({ fast: rapido }, created.id).catch((e: unknown) => setChatError(e instanceof Error ? e.message : tr('No se pudo cambiar la velocidad.')))
+      return
+    }
+    anchorPendingRef.current = true
+    const command = `/fast ${rapido ? 'on' : 'off'}`
+    const sessionPromise = ensureCommandSession(command)
+    await sendMessage(command, { chatSessionId: activeSessionRef.current?.id,
+      createConversation: activeSessionRef.current?.pendingCreation, ...(sessionPromise && { sessionPromise }) })
+  }
 
   const handleVoiceNote = useCallback((transcription: string, audioUrl: string) => {
     // Si al terminar de dictar Levy ya trabaja (salió la fila, otra pestaña), la nota
@@ -2669,23 +2772,51 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   }, [loading, stopStreaming, handleCancelEdit])  // sin handleRewindRef ni paletteQuery en deps (ref pattern)
 
   // La preferencia de modelo de las conversaciones nuevas (Configuración → Modelo) se lee una vez.
-  useEffect(() => { void usePreferenciaMotor.getState().cargar(); void useCatalogoModelos.getState().cargar() }, [])
+  useEffect(() => { void usePreferenciaMotor.getState().cargar(); void useCatalogoModelos.getState().cargar(); void useProveedores.getState().cargar() }, [])
 
   // 3 oct 2026: al abrir sin conversación, el espacio guardado en este equipo (localStorage) no manda: manda el
   // último modelo usado (servidor, igual en todos los dispositivos) y, si está apagado, el primero encendido.
   const catalogoModelos = useCatalogoModelos((s) => s.catalogo)
   const preferenciaUso = usePreferenciaMotor((s) => s.preferencia)
   const estadoPreferencia = usePreferenciaMotor((s) => s.estado)
+  const proveedores = useProveedores((s) => s.proveedores)
+  const estadoProveedores = useProveedores((s) => s.estado)
   const inicioAplicado = useRef(false)
   useEffect(() => {
-    if (inicioAplicado.current || !catalogoModelos || estadoPreferencia === 'cargando') return
+    if (inicioAplicado.current || !catalogoModelos || estadoPreferencia === 'cargando' || estadoProveedores === 'cargando') return
     if (activeSession || messages.length > 0) { inicioAplicado.current = true; return }
     inicioAplicado.current = true
+    const recordado = espacioDeInicio(proveedores, preferenciaUso)
+    if (recordado) { if (recordado !== account) setAccount(toChatAccount(recordado)); return }
     const inicio = inicioDeChatNuevo(catalogoModelos, preferenciaUso)
     if (inicio.cuenta && inicio.cuenta !== account) {
       setAccount(toChatAccount(inicio.cuenta))
     } else if (!inicio.cuenta && !espacioVigente(catalogoModelos, account)) setAccount('default')
-  }, [catalogoModelos, preferenciaUso, estadoPreferencia, activeSession, messages.length, account, setAccount])
+  }, [catalogoModelos, preferenciaUso, estadoPreferencia, proveedores, estadoProveedores, activeSession, messages.length, account, setAccount])
+
+  // El chip al estilo T3 Code: proveedor (marca), modelo y esfuerzo, todo con datos vivos de /proveedores.
+  const proveedorActivo = useMemo(() => proveedorDelEspacio(proveedores ?? [], account), [proveedores, account])
+  const textoChip = useMemo(() => {
+    const vivo = modeloDelEspacio(proveedorActivo, account, currentModel)
+    const modelo = account === 'abliterated' ? 'DeepSeek abliterated · sin filtro' : vivo?.nombre ?? modelDisplayName(currentModel) ?? tr('Modelo')
+    const esfuerzo = account === 'abliterated' ? null : currentEffort ? `${effortLabel(currentEffort)}${ultracode ? ' · Ultracode' : ''}${fast ? ' · ⚡' : ''}` : ultracode ? 'Ultracode' : null
+    const proveedor = proveedorActivo ? nombreProveedor(proveedorActivo) : CHAT_TABS.find(t => t.id === account)?.label ?? account
+    return { modelo, esfuerzo, completo: [proveedor, modelo, esfuerzo].filter(Boolean).join(' · ') }
+  }, [proveedorActivo, account, currentModel, currentEffort, ultracode, fast])
+
+  // ⌘⇧M abre el selector y ⌘⇧E lo abre en los niveles de esfuerzo (atajos de T3 Code).
+  useEffect(() => {
+    const tecla = (e: globalThis.KeyboardEvent) => {
+      if (!(MAC_TECLADO ? e.metaKey : e.ctrlKey) || !e.shiftKey || e.altKey || e.repeat) return
+      if (e.code !== 'KeyM' && e.code !== 'KeyE') return
+      e.preventDefault()
+      if (e.code === 'KeyE') { setEnfoqueSelector('esfuerzo'); setShowModelPicker(true); return }
+      setEnfoqueSelector('modelo')
+      setShowModelPicker(v => !v)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [])
 
   // Último uso: cada mensaje enviado recuerda motor, modelo y esfuerzo en el servidor (mismo almacén que
   // Configuración → Modelo), para que el chat nuevo en cualquier dispositivo nazca igual.
@@ -2694,7 +2825,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const recordarUso = useCallback((cuenta: string) => {
     // Sin filtro nunca se recuerda: una conversación nueva no nace en el modelo abliterated (3 nov 2026).
     if (cuenta === 'abliterated') return
-    const claude = esEspacioClaude(cuenta)
+    // El modelo se recuerda en todo espacio con varios modelos (Claude y, desde el 11 dic 2026, ChatGPT).
+    const claude = esEspacioClaude(cuenta) || recuerdaModelo(useProveedores.getState().proveedores, cuenta)
     const uso = { motor: cuenta, modelo: claude ? (currentModel ?? null) : null, esfuerzo: currentEffort ?? null }
     const clave = JSON.stringify(uso)
     if (clave === ultimoUsoGuardado.current) return
@@ -3123,6 +3255,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
           onRetry={retryText ? onRetryCb : undefined}
           onEdit={msg.role === 'user' && (msg.metadata as { source?: string } | undefined)?.source !== 'cron' ? handleStartEdit : undefined}
           connection={msg.streaming ? connection : undefined}
+          conversacion={activeSession?.id ?? null}
         />
       )
       items.push(
@@ -3145,7 +3278,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       prevRole = msg.role
     }
     return items
-  }, [messages, answerQuestion, onRetryCb, highlightMsgId, handleStartEdit, connection])
+  }, [messages, answerQuestion, onRetryCb, highlightMsgId, handleStartEdit, connection, activeSession?.id])
   // Los mensajes que ya se pintaron dejan de costar layout mientras están lejos de la pantalla (useFueraDeVista).
   useFueraDeVista(messagesContentRef, messagesList)
   // Vigía del hilo (12 oct 2026, ver lib/hilo-vigia.ts): al abrir o restaurar una conversación, si a los 1.5 s hay
@@ -3331,6 +3464,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
             <BotonReintentar className="ml-2 border-amber-300/40 text-amber-100 hover:bg-amber-500/20" />
           </div>
         )}
+        {/* Salud del servidor (24 nov 2026): solo si una causa necesita el toque del dueño, con un botón. */}
+        {connection === 'online' && <SaludServidorAviso refrescar={loading} />}
         {/* Espacio yt (6 sep 2026): mismo motor Codex, la segunda cuenta de OpenAI. */}
         {connection === 'online' && account === 'yt' && (
           <div className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-1.5 bg-cyan-500/10 border-b border-cyan-500/20 text-[11px] text-cyan-300">
@@ -3430,9 +3565,12 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 {/* Tour de bienvenida: los mandos del recorrido de Levy (Siguiente, Muéstramelo, Pausar, Saltar). Una sola vez. */}
                 {EDICION_CLIENTE && !loading && <BarraTour sesionId={activeSession?.id ?? null} onMensaje={alCapituloTour} onEnCurso={setTourEnCurso} />}
 
+                {/* Caja de siguiente paso que escribió Levy (23 nov 2026): cuando existe, reemplaza las chips del SDK. */}
+                {!loading && cajaSiguiente && <CajaSiguiente caja={cajaSiguiente} onElegir={(m) => handleSend(m)} />}
+
                 {/* Follow-up suggestions (promptSuggestions del SDK) — chips
                     tocables bajo el último mensaje, solo cuando el turno terminó. */}
-                {!loading && suggestions.length > 0 && (
+                {!loading && !cajaSiguiente && suggestions.length > 0 && (
                   <div aria-hidden className="flex flex-wrap gap-1.5 pt-2">
                     {suggestions.map((s) => (
                       <button
@@ -3498,6 +3636,14 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
           onChange={handleImageSelect}
           className="hidden"
         />
+        <input
+          ref={audioInputRef}
+          type="file"
+          accept={ACCEPT_AUDIO}
+          multiple
+          onChange={handleImageSelect}
+          className="hidden"
+        />
 
         {/* TTS reads data-tts-content only; composer controls remain accessible. */}
         <DespertadoresAviso conversationId={activeSession?.id} account={activeSession?.account ?? account} refrescar={loading} />
@@ -3517,27 +3663,20 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 />
               )}
               {showModelPicker && (
-                <ModelPicker
-                  onSelect={handleModelSelect}
-                  onClose={() => setShowModelPicker(false)}
-                  account={account}
-                  modeloActual={currentModel}
-                  conversacionConMensajes={messages.length > 0}
-                  cuentas={CHAT_TABS.filter(t => t.id !== 'crons')}
-                  onCuenta={(c) => { setShowModelPicker(false); handleTabChange(c) }}
+                <SelectorModelos
                   ancla={modelChipRef}
-                />
-              )}
-              {showEffortSlider && (
-                <EffortSlider
-                  effort={currentEffort}
+                  onClose={() => { setShowModelPicker(false); setEnfoqueSelector('modelo') }}
+                  espacio={account}
+                  modeloActual={currentModel}
+                  esfuerzoActual={currentEffort}
+                  rapido={fast}
                   ultracode={ultracode}
-                  account={account}
-                  sessionId={activeSession?.pendingCreation ? null : activeSession?.id}
-                  model={currentModel}
-                  onSelect={handleEffortStopSelect}
-                  onClose={() => setShowEffortSlider(false)}
-                  ancla={effortChipRef}
+                  conversacionConMensajes={messages.length > 0}
+                  enfocar={enfoqueSelector}
+                  onModelo={handleProveedorModelo}
+                  onEsfuerzo={(n) => void handleEsfuerzoSelector(n)}
+                  onVelocidad={(r) => void handleVelocidadSelector(r)}
+                  onUltracode={(on) => void handleEsfuerzoSelector(on ? 'ultracode-on' : 'ultracode-off')}
                 />
               )}
               {showContexto && contextoConversacion && (
@@ -3604,7 +3743,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
               {/* Adjuntos, texto y controles comparten una sola caja en móvil y desktop. */}
               <div ref={composerCajaRef} className={`msg-composer ${composerUI.frame}`}>
-                {(textFiles.length>0||pendingImages.length>0||imagenesSubidas.length>0||preparingImages>0)&&<div className={composerUI.attachments}>
+                {(textFiles.length>0||pendingImages.length>0||imagenesSubidas.length>0||preparingImages>0||audiosEnCurso.some(a=>a.clave===composerKey))&&<div className={composerUI.attachments}>
               <TextAttachmentTray files={textFiles} onRemove={i => setTextFiles(old => old.filter((_, j) => i !== j))} onChange={(i, content) => setTextFiles(old => old.map((f, j) => i === j ? { ...f, content } : f))}/>
               {/* Los que regresaron de la fila (ya subidos) van primero: así salen. */}
               {imagenesSubidas.map((url,i)=>{const quitar=()=>setImagenesSubidas(prev=>prev.filter((_,j)=>j!==i)); return esUrlDeDocumento(url)
@@ -3615,6 +3754,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 : <ImageAttachmentCard compact key={i} file={{name:img.file.name,content:img.previewUrl}} onRemove={()=>removePendingImage(i)}/>)}
               {preparingImages>0&&<span role="status" className="text-xs text-muted self-center">{trn(preparingImages, 'Preparando archivo…', 'Preparando archivos…')}</span>}
               {uploadingImage&&<span role="status" className="text-xs text-muted self-center">{tr('Subiendo archivos…')}</span>}
+              {audiosEnCurso.filter(a=>a.clave===composerKey).map(a=><span key={a.id} role="status" data-audio-en-curso className="inline-flex items-center gap-1.5 text-xs text-muted self-center"><Mic size={13} className="shrink-0 text-primary animate-pulse"/>{textoFase(a.nombre, a.fase)}</span>)}
                 </div>}
                 {/* Controles fijos debajo del texto. */}
                 <div className={composerUI.controls}>
@@ -3624,44 +3764,30 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                     disabled={(loading && !micConTurno) || loadingSession || uploadingImage}
                     onFotos={() => fileInputRef.current?.click()}
                     onDocumentos={() => docInputRef.current?.click()}
+                    onAudio={() => audioInputRef.current?.click()}
                     onConsejo={onConsejo}
                   />
 
-                  {/* Chip de MODELO: abre (y cierra) el ModelPicker anclado a él; el header móvil abre el mismo. */}
+                  {/* Chip de MODELO al estilo T3 Code (11 dic 2026): proveedor, modelo y esfuerzo en un solo control. Abre y
+                      cierra el selector anclado a él (⌘⇧M); el header móvil abre el mismo. */}
                   <button
                     ref={modelChipRef}
-                    onClick={() => setShowModelPicker((v) => !v)}
+                    onClick={() => { setEnfoqueSelector('modelo'); setShowModelPicker((v) => !v) }}
                     aria-haspopup="dialog"
-                    aria-label={EDICION_CLIENTE ? tr('Modelo, permisos y Pausar todo') : 'Cambiar modelo y cuenta'}
+                    aria-label={EDICION_CLIENTE ? tr('Modelo, permisos y Pausar todo') : tr('Proveedor, modelo y esfuerzo: {actual}', { actual: textoChip.completo })}
                     aria-expanded={showModelPicker}
-                    title={EDICION_CLIENTE ? tr('Modelo, Autónomo o Preguntar, y Pausar todo') : 'Cambiar modelo y cuenta'}
-                    className={account === 'abliterated' ? `${composerUI.model} ${composerUI.sinFiltro}` : composerUI.model}
+                    title={EDICION_CLIENTE ? tr('Modelo, Autónomo o Preguntar, y Pausar todo') : `${textoChip.completo} · ${MAC_ATAJO}`}
+                    className={account === 'abliterated' ? `${composerUI.model} ${composerUI.sinFiltro}` : ultracode ? `${composerUI.model} ${composerUI.ultracode}` : composerUI.model}
                     data-sin-filtro={account === 'abliterated' || undefined}
+                    data-selector-chip
                   >
                     {/* Autónomo (30 oct 2026): un punto discreto; el modo y «Pausar todo» se cambian en este menú. */}
                     {EDICION_CLIENTE && <PuntoAutonomo />}
-                    <span className="text-[length:var(--tam-texto-control)] font-medium truncate">
-                      {account === 'abliterated' ? 'DeepSeek abliterated · sin filtro' : <>{modelDisplayName(currentModel) ?? tr('Modelo')} · {CHAT_TABS.find(t => t.id === account)?.label ?? account}</>}
-                    </span>
+                    {proveedorActivo && <IconoProveedor proveedor={proveedorActivo} tamano={14} />}
+                    <span className="text-[length:var(--tam-texto-control)] font-medium truncate">{textoChip.modelo}</span>
+                    {textoChip.esfuerzo && <span className="shrink-0 text-[length:var(--tam-texto-control)] text-muted">{textoChip.esfuerzo}</span>}
                     <ChevronDown size={11} className="shrink-0 text-muted/70" />
                   </button>
-
-                  {/* Esfuerzo y orquestación son controles separados. Sin filtro no recibe esfuerzo: su servidor lo fija. */}
-                  {account !== 'abliterated' && <button
-                    ref={effortChipRef}
-                    data-effort-chip
-                    onClick={() => setShowEffortSlider((v) => !v)}
-                    aria-label={tr('Nivel de esfuerzo')}
-                    aria-expanded={showEffortSlider}
-                    title={tr('Configurar razonamiento')}
-                    className={`shrink-0 flex items-center min-h-11 min-w-11 md:min-h-[var(--tam-control)] md:min-w-0 rounded-full px-3.5 border text-[length:var(--tam-texto-control)] font-medium transition-colors select-none ${
-                      ultracode
-                        ? 'bg-brand/10 border-brand/40 text-brand-ink'
-                        : 'bg-card border-border text-foreground/70 hover:text-foreground hover:bg-card-hover'
-                    }`}
-                  >
-                    {stopLabel(currentEffort, ultracode)}
-                  </button>}
 
                   {/* Contexto de ESTA conversación: anillo + «8 %»; detalle al tocar. */}
                   <ContextoChip ref={contextoChipRef} contexto={contextoConversacion} open={showContexto} onToggle={() => setShowContexto(v => !v)} />

@@ -35,7 +35,8 @@ test('mantener presionado: quieto y con tiempo; moverse es desplazar', () => {
 test('el nombre del centro de la cabecera: el de la pestaña', () => {
   const f = (id: string, input: Record<string, unknown>) => ({ id, input, en: 0 }) as unknown as Fijada
   const fijadas = [f('vista-1', { vista: 'calendario' }), f('vista-2', { vista: 'documento', ruta: 'notas/plan.md' })]
-  assert.equal(nombreDeClave('tareas', fijadas), 'Tareas')
+  // Tareas se retiró el 3 dic 2026: su clave ya no es de la casa.
+  assert.equal(nombreDeClave('tareas', fijadas), 'Pestaña')
   assert.equal(nombreDeClave('taller', fijadas), 'Taller')
   assert.equal(nombreDeClave('vista-1', fijadas), 'Calendario')
   assert.equal(nombreDeClave('vista-9', fijadas), 'Pestaña')

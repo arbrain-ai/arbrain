@@ -10,7 +10,10 @@ import { PanelEmbudo } from '@/features/negocio/PanelEmbudo'
 import { ElPulso } from '@/features/negocio/ElPulso'
 import { esEdicionCliente } from '@/lib/edicion'
 import pv from '@/features/negocio/pulso.module.css'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, BrainCircuit } from 'lucide-react'
+import { CerebroVivo } from '@/features/sistema-nervioso/CerebroVivo'
+import { LLAVE_CEREBRO_VIVO, LLAVE_PANEL_ANTERIOR, ponerAjuste, useAjuste } from '@/features/sistema-nervioso/ajustes'
+import { PanelCerebro } from '@/features/panel-cerebro/PanelCerebro'
 import { URL_EMBUDO, type RespuestaEmbudo } from '@/features/negocio/embudo'
 import s from '../cabina.module.css'
 import l from '@/features/rutinas/loops.module.css'
@@ -41,6 +44,8 @@ function revision(f: Fuente) {
 export function VistaNegocio({ seccion, grande }: { seccion?: SeccionNegocio; grande?: boolean }) {
   const lectura = useFuente<RespuestaEmbudo>(URL_EMBUDO), sistema = lectura.data
   const [parte, setParte] = useState<'pulso' | 'etapas'>(seccion === 'embudo' ? 'etapas' : 'pulso')
+  const panelAnterior = useAjuste(LLAVE_PANEL_ANTERIOR)
+  const cerebroVivo = useAjuste(LLAVE_CEREBRO_VIVO)
   // Habilidades › «Ver en tu negocio» pide una etapa: se ve en las etapas (PanelEmbudo toma el pedido y enfoca).
   useEffect(() => {
     try { if (localStorage.getItem(LLAVE_ETAPA_NEGOCIO)) setParte('etapas') } catch { /* sin almacenamiento */ }
@@ -50,7 +55,15 @@ export function VistaNegocio({ seccion, grande }: { seccion?: SeccionNegocio; gr
   if (!sistema && !lectura.error) return <div className={s.cargando} aria-busy="true">{tr('Abriendo tu negocio…')}</div>
   // En la edición del alumno no existe el libro del autor: apagado (ARBRAIN_PANEL_NEGOCIO=0), lo dice y ya.
   if (!sistema?.activo) return esEdicionCliente() ? <p className={s.aviso}>{tr('Tu negocio está apagado en esta instalación (ARBRAIN_PANEL_NEGOCIO=0).')}</p> : <LibroNegocio seccion={seccion} grande={grande} />
-  if (parte === 'pulso') return <ElPulso embudo={sistema.embudo} launchd={sistema.launchd} grande={grande} inicio={seccion === 'avatar' ? 'comprador' : seccion === 'canal-levy' ? 'canal-levy' : undefined} verEtapas={() => setParte('etapas')} />
+  // El panel del cerebro (30 nov 2026): en la instalación original, Tu negocio abre el negocio entero desde afuera (El pulso
+  // y el lienzo completo, uno solo). El cerebro vivo queda como favorito detrás de su ajuste y El pulso de antes detrás del
+  // suyo; El pulso se sigue abriendo cuando Levy pide una sección concreta (avatar, embudo, canal de Levy) o Habilidades
+  // pide una etapa.
+  if (!esEdicionCliente() && !panelAnterior && !seccion && parte === 'pulso') return cerebroVivo ? <CerebroVivo grande={grande} /> : <PanelCerebro grande={grande} />
+  const alCerebro = !esEdicionCliente() && panelAnterior
+    ? <button type="button" className={pv.volver} onClick={() => ponerAjuste(LLAVE_PANEL_ANTERIOR, false)} style={{ alignSelf: 'flex-start', marginBottom: 10 }} data-testid="volver-al-cerebro"><BrainCircuit size={14} aria-hidden />Volver al cerebro</button>
+    : null
+  if (parte === 'pulso') return <>{alCerebro}<ElPulso embudo={sistema.embudo} launchd={sistema.launchd} grande={grande} inicio={seccion === 'avatar' ? 'comprador' : seccion === 'canal-levy' ? 'canal-levy' : undefined} verEtapas={() => setParte('etapas')} /></>
   return <div className={l.loops}>
     <button type="button" className={pv.volver} onClick={() => setParte('pulso')} style={{ alignSelf: 'flex-start' }}><ArrowLeft size={14} aria-hidden />{tr('El pulso')}</button>
     <PanelEmbudo datos={sistema} grande={grande} />

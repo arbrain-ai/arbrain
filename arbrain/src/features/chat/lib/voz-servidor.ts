@@ -49,6 +49,9 @@ export function formatoDelLector(hostname: string, opusExacto: boolean): Formato
   return !local && opusExacto ? 'opus' : 'wav'
 }
 
+/** Cómo se pide un tramo: el lector del chat usa `/api/chat/tts`; el lector flotante, el puente de su app nativa. */
+export type PedirVoz = (texto: string, velocidad: number, formato: FormatoAudio, signal?: AbortSignal, prioridad?: boolean) => Promise<Response>
+
 /** Cuánto tardó cada tramo, para la bitácora del lector (lector-registro.ts). ms. */
 export interface MedidaTramo {
   formato: string
@@ -138,7 +141,7 @@ export class VozServidor {
   private sondeoOpus: Promise<boolean> | null = null
   private offline: BaseAudioContext | null = null
 
-  constructor(private pedir: (texto: string, velocidad: number, formato: FormatoAudio, signal?: AbortSignal, prioridad?: boolean) => Promise<Response>) {
+  constructor(private pedir: PedirVoz) {
     // La sonda corre ya: al primer «Escuchar» el formato está decidido (decodificar 753 bytes, ~10 ms).
     if (this.soportado && typeof location !== 'undefined' && formatoDelLector(location.hostname, true) === 'opus')
       setTimeout(() => { void this.formato() }, 0)

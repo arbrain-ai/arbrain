@@ -12,12 +12,15 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { alcanceDeAssets, rutaPermitida, tipoDocumento, type TipoDocumento } from '@/features/cabina/documento/ruta'
+import { alcanceDeAssets, destinoPermitido, soloLectura, tipoDocumento, type TipoDocumento } from '@/features/cabina/documento/ruta'
 import { secretoDeFirma } from '@/lib/secreto-firma'
 
 // Raíces y validación con disco viven en documento-disco.ts (sin `server-only`, para que la descarga se pruebe con la MISMA
 // validación, 12 nov 2026); aquí se re-exportan para quien ya las importaba de este módulo.
 export { ErrorDocumento, raices, resolverEnDisco } from './documento-disco'
+// Historial y versiones por git (7 dic 2026) viven en documento-git.ts, también sin `server-only`, para probarlos en node.
+export { esRefCommit, historialGit, versionEn, type CommitDocumento } from './documento-git'
+import { versionEn } from './documento-git'
 import { ErrorDocumento, raices } from './documento-disco'
 import { tr } from '@/shared/i18n'
 import { rutaAUrl } from '@/lib/ruta-portable'
@@ -33,6 +36,8 @@ export async function leerTexto(real: string) {
 
 /** Guarda solo si el disco sigue igual a lo que se leyó; si cambió, no pisa. */
 export async function guardarTexto(real: string, texto: string, base: string) {
+  // Un disco externo del dueño se muestra, no se escribe (3 dic 2026); la ruta PUT ya lo frena, esto es el candado de fondo.
+  if (soloLectura(real)) throw new ErrorDocumento(tr('Vive en un disco externo: se muestra, pero no se edita desde el panel.'), 403)
   const actual = await readFile(real)
   if (huella(actual) !== base) return { conflicto: true as const }
   if (Buffer.byteLength(texto) > MAX_TEXTO) throw new ErrorDocumento(tr('Demasiado texto para guardar desde el panel.'), 413)
@@ -43,10 +48,7 @@ export async function guardarTexto(real: string, texto: string, base: string) {
 
 /** La versión del último commit, para los cambios marcados. null = el archivo no está en git. */
 export function versionHead(real: string): Promise<string | null> {
-  const dir = path.dirname(real)
-  return new Promise(resolve => {
-    execFile('git', ['-C', dir, 'show', `HEAD:./${path.basename(real)}`], { maxBuffer: 4 * MAX_TEXTO, timeout: 8000 }, (err, out) => resolve(err ? null : out))
-  })
+  return versionEn(real, 'HEAD')
 }
 
 // ── Firma de assets ──
@@ -126,7 +128,7 @@ export async function listarCarpeta(real: string): Promise<{ items: ItemCarpeta[
       const abs = path.join(dir, nombre)
       let fin: string
       try { fin = await realpath(abs) } catch { continue }
-      if (rutaPermitida(fin, r) && rutaPermitida(fin, { ...r, repo: repoReal })) continue
+      if (destinoPermitido(fin, r) && destinoPermitido(fin, { ...r, repo: repoReal })) continue
       const info = await stat(fin).catch(() => null)
       if (!info) continue
       if (info.isDirectory()) { if (nivel + 1 < PROFUNDIDAD) await recorrer(fin, nivel + 1); continue }
@@ -158,7 +160,7 @@ export async function hermanasImagen(real: string): Promise<{ nombre: string; ru
   const out: { nombre: string; ruta: string }[] = []
   for (const n of nombres) {
     const fin = await realpath(path.join(dir, n)).catch(() => null)
-    if (fin && !(rutaPermitida(fin, r) && rutaPermitida(fin, { ...r, repo: repoReal }))) out.push({ nombre: n, ruta: fin })
+    if (fin && !(destinoPermitido(fin, r) && destinoPermitido(fin, { ...r, repo: repoReal }))) out.push({ nombre: n, ruta: fin })
   }
   return out
 }

@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { DIAS_VISTA, TRAMO, type DiasVista } from './semana-horas'
 
 /**
@@ -37,6 +37,10 @@ export interface Ajustes {
   /** La rutina a futuro en Día y Semana (26 oct 2026, Daniel: «no quiero ver mi rutina a futuro, ya me la sé»). Apagada por defecto:
    *  lo que ya empezó se ve; lo que falta de la rutina, no (rutinas.ts, `rutinaOculta`). */
   rutinaFutura: boolean
+  /** Los botones de reportes y revisiones al pie (Reporte semanal, Reporte mensual, Plan del mes, Revisión del domingo; 30 nov 2026,
+   *  el dueño: «son botones que nunca utilizo»). Apagado por defecto: los reportes se siguen generando y acumulando; esto solo los
+   *  esconde del calendario, y con él apagado la revisión del domingo tampoco se abre sola. */
+  mostrarReportes: boolean
 }
 /**
  * Versión de lo guardado. La 2 (10 oct 2026) trajo «Auto»: antes no existía y quien eligió 7 en el teléfono lo hizo porque no había
@@ -55,7 +59,7 @@ export const SEMANAS_MES = [0, 2, 4, 6] as const
 export type SemanasMes = typeof SEMANAS_MES[number]
 
 export const AJUSTES_BASE: Ajustes = { dias: null, vistaSemana: 'horas', enfoque: false, desde: TRAMO.desde, hasta: TRAMO.hasta, densidad: 'comoda',
-  finDeSemana: true, rechazados: false, zona: false, mesVista: 'cuadricula', mesSemanas: 0, abreObjetivo: false, abreTodoElDia: false, semanaPerfecta: true, rutinaFutura: false }
+  finDeSemana: true, rechazados: false, zona: false, mesVista: 'cuadricula', mesSemanas: 0, abreObjetivo: false, abreTodoElDia: false, semanaPerfecta: true, rutinaFutura: false, mostrarReportes: false }
 
 /** Lo que había antes del engrane, en sus llaves sueltas: se respeta al migrar. */
 export interface Legado { dias?: string | null; vista?: string | null; enfoque?: string | null; rejillaMes?: string | null }
@@ -77,7 +81,7 @@ export function leerAjustes(crudo: string | null, legado: Legado = {}): Ajustes 
   const desde = entero(g.desde, 0, 23), hasta = entero(g.hasta, 1, 24)
   if (desde !== null && hasta !== null && hasta - desde >= 4) { a.desde = desde; a.hasta = hasta }
   if (g.densidad === 'compacta' || g.densidad === 'comoda') a.densidad = g.densidad
-  for (const k of ['finDeSemana', 'rechazados', 'zona', 'abreObjetivo', 'abreTodoElDia', 'semanaPerfecta', 'rutinaFutura'] as const) if (typeof g[k] === 'boolean') a[k] = g[k] as boolean
+  for (const k of ['finDeSemana', 'rechazados', 'zona', 'abreObjetivo', 'abreTodoElDia', 'semanaPerfecta', 'rutinaFutura', 'mostrarReportes'] as const) if (typeof g[k] === 'boolean') a[k] = g[k] as boolean
   if (version >= VERSION_MES && (g.mesVista === 'cuadricula' || g.mesVista === 'recorrido')) a.mesVista = g.mesVista
   if ((SEMANAS_MES as readonly unknown[]).includes(g.mesSemanas)) a.mesSemanas = g.mesSemanas as SemanasMes
   return a
@@ -95,6 +99,15 @@ export const rechazado = (e: { attendees?: { self: boolean; response: string }[]
 
 export const claveAjustes = (donde: string) => `arbrain:planning:ajustes:${donde}`
 
+/**
+ * Lo que ya no se elige (30 nov 2026, el dueño: «muchas cosas se mezclan… vamos a enfocarnos en el 80/20… confío en tu criterio»).
+ * El engrane dejó de mostrar estos ajustes y el calendario los usa fijos, sin importar lo guardado (que se conserva intacto):
+ * Semana en horas, Mes como calendario de un mes, Enfoque siempre, fines de semana siempre, días a la vista por el ancho (la
+ * Semana ya llena el alto sola), el tramo 05–22 que la hora escala, densidad cómoda y sin la zona en la esquina.
+ */
+export const AJUSTES_FIJOS = { dias: null, vistaSemana: 'horas', enfoque: true, finDeSemana: true, desde: TRAMO.desde, hasta: TRAMO.hasta,
+  densidad: 'comoda', zona: false, mesVista: 'cuadricula', mesSemanas: 0 } as const satisfies Partial<Ajustes>
+
 export function useAjustes(donde: string): [Ajustes, (cambio: Partial<Ajustes>) => void] {
   const [ajustes, setAjustes] = useState<Ajustes>(() => {
     try {
@@ -108,5 +121,6 @@ export function useAjustes(donde: string): [Ajustes, (cambio: Partial<Ajustes>) 
     try { localStorage.setItem(claveAjustes(donde), JSON.stringify({ ...n, v: VERSION_AJUSTES })) } catch { /* sin almacenamiento: vale para esta sesión */ }
     return n
   }), [donde])
-  return [ajustes, poner]
+  const vigentes = useMemo(() => ({ ...ajustes, ...AJUSTES_FIJOS }), [ajustes])
+  return [vigentes, poner]
 }

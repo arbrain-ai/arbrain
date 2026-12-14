@@ -13,6 +13,9 @@ siempre cargada, y apunta a los archivos donde vive el detalle. Esta guía es pa
 - La primera línea de `RETRATO.md` dice `arbrain:retrato pendiente` o `arbrain:retrato borrador`.
 - Acaba de llegar su expediente (`user/expediente.md`, `project/meta-90-dias.md`).
 - El dueño dice «conóceme», «revisa mi retrato», «¿qué sabes de mí?», «eso ya no es así».
+- Para llenarlo conversando, la sesión **«conóceme»** (una hora, una pregunta a la vez, con la configuración guiada de
+  su Arbrain como primer bloque) vive en la habilidad de memoria: `.claude/skills/memory-manager/references/conoceme.md`.
+  Este manual sigue siendo la fuente del formato.
 - Firmó algo, te corrigió o cambió su meta: la línea del retrato se actualiza en el mismo turno que su archivo.
 
 ## Paso 1. De dónde sale
@@ -40,6 +43,18 @@ repiten. Siete secciones, en este orden:
 | Qué odia que Levy haga | Sus correcciones, cada una con su fecha y su enlace a `feedback/`. |
 | Lo firmado | Lo que decidió en firme: cifra exacta y fecha. Se ejecuta, no se reabre. |
 | Abierto | Lo que todavía no decide. No se da por resuelto en ningún sentido. |
+
+Secciones opcionales, después de «Abierto» y solo cuando hay material (las suele traer la sesión «conóceme»; cada una
+en pocas líneas, con el detalle en su archivo):
+
+| Sección | Qué lleva |
+|---|---|
+| Sus estrellas | Las ideas que lo alinearon, una línea cada una con su enlace a `estrella/`. |
+| Gustos que cambian respuestas | Lo que lo hace sentirse vivo y su estilo (visual, textos, tono). |
+| Sombras, con cuidado | Patrones que él mismo nombró y cómo quiere que se los recuerdes. Describen, no diagnostican. |
+| Vigencia | Antes y hoy, con fecha: lo que creía o decidía y ya cambió. Manda la columna «hoy». |
+| Qué no suponer | Lo que no quiere que des por hecho de él. |
+| Mapa | Tema → archivo de detalle, para abrir antes de opinar a fondo. |
 
 Reglas de escritura:
 

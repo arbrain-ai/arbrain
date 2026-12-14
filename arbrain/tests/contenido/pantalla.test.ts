@@ -126,6 +126,16 @@ test('el detector no lo encabeza el ruido: pesa multiplicador, vistas absolutas,
   assert.ok(fuerzaFresca(xs[2], AHORA) < fuerzaFresca(xs[1], AHORA))
 })
 
+test('el radar no es museo: lo de esta semana encabeza sobre un ×100+ de hace tres semanas (5 dic 2026)', () => {
+  // El caso real del 5 dic: AI Engineer ×277 con 2.3 M vistas del 14 nov arriba de OpenAI ×34 de ayer.
+  const xs = [
+    video('museo', { vistas: 2_291_994, publicado: hace(21), outlier: { puntaje: 277, esperado: 8_000, metodo: 'maduro', confianza: 'alta' } }),
+    video('ayer', { vistas: 634_362, publicado: hace(1), outlier: { puntaje: 34, esperado: 18_769, metodo: 'curva_canal', confianza: 'alta' } }),
+    video('martes', { vistas: 21_154, publicado: hace(3), outlier: { puntaje: 56, esperado: 380, metodo: 'curva_canal', confianza: 'media' } }),
+  ]
+  assert.deepEqual(ordenarOutliers(xs, AHORA).map(v => v.video_id), ['ayer', 'martes', 'museo'])
+})
+
 test('el botón del oro dice el tramo: cuánto dura y desde dónde', () => {
   assert.equal(tramoOro({ inicio_s: 3660, fin_s: 3960, etiqueta: '1:01:00', verificado: true }), '5 min desde 1:01:00')
   assert.equal(tramoOro({ inicio_s: 448, verificado: true }), '2 min desde 7:28')

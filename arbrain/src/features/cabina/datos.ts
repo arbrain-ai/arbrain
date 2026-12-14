@@ -37,7 +37,11 @@ async function leer(url: string) {
         return
       }
       const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(100_000) })
-      const body = await r.json().catch(() => ({}))
+      // 25 nov 2026 (iPhone sin señal): los encabezados llegan con 200 y el cuerpo se corta a medio camino. Antes ese
+      // cuerpo ilegible se volvía `{}` y se guardaba como lectura buena (`e.terminales.filter` tumbaba el chat, 31 veces
+      // desde el 29 oct). Un cuerpo que no es un objeto JSON es un error de lectura y la última lectura buena se queda.
+      const body = await r.json().catch(() => undefined)
+      if (r.ok && (body === null || typeof body !== 'object')) throw new Error(tr('La respuesta llegó incompleta.'))
       if (!r.ok || body?.ok === false) throw new Error(body?.error ?? tr('La fuente respondió {estado}.', { estado: r.status }))
       entradas.set(url, { data: body, cargando: false, leidoEn: Date.now(), viejo: false, version: entrada(url).version + 1 })
     } catch (err) {

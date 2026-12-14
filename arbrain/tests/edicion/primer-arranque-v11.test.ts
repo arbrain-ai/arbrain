@@ -83,14 +83,15 @@ test('3 · errores del splash: qué pasó y qué hacer, con el texto técnico in
   assert.match(html, /textContent = t\.detalle/, 'el detalle se pinta como texto, nunca como HTML')
 })
 
-test('4 · el paso de monitoreo solo aparece si el build tiene a dónde enviar', () => {
-  // 0.2.15: el paso de autonomía siempre está (computer use vive dentro, solo donde existe).
-  assert.deepEqual(pasosVisibles(false), ['bienvenida', 'legal', 'llaves', 'autonomia', 'donde', 'listo'])
-  assert.deepEqual(pasosVisibles(true), ['bienvenida', 'legal', 'llaves', 'autonomia', 'monitoreo', 'donde', 'listo'])
+test('4 · el monitoreo ya no es paso: queda apagado y «Listo» lo nombra solo si el build tiene a dónde enviar', () => {
+  // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): antes era un paso con destino configurado; ahora nunca.
+  assert.deepEqual(pasosVisibles(false), ['bienvenida', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(true), ['bienvenida', 'legal', 'llaves', 'listo'])
   assert.deepEqual(pasosVisibles(true, true), [...PASOS], 'con computer use (macOS y Windows, 0.1.2) la lista no cambia')
   const c = fuente('src/features/primer-arranque/components/PrimerArranque.tsx')
   assert.match(c, /endpoint_configurado === true/)
-  assert.match(c, /paso === 'monitoreo' && conMonitoreo\) await fijarConsentimiento/)
+  assert.ok(!/fijarConsentimiento/.test(c), 'la bienvenida no enciende ni apaga el monitoreo')
+  assert.match(c, /\.\.\.\(conMonitoreo \? \[monitoreo \? tr\('compartes tu avance \(solo cifras\)'\) : tr\('monitoreo apagado'\)\] : \[\]\)/)
   // Ajustes › Privacidad conserva el ajuste.
   assert.match(fuente('src/features/configuracion/components/ModalAjustes.tsx'), /<SeccionPrivacidad \/>/)
   assert.match(fuente('src/features/primer-arranque/components/SeccionPrivacidad.tsx'), /<PanelMonitoreo/)

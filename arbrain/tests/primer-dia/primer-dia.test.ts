@@ -8,12 +8,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { validarEmbudo, ETAPAS, type Embudo } from '../../src/features/negocio/embudo'
 import {
+  AJUSTES_POR_OMISION, FRASE_AJUSTES,
   debeOfrecer, ESTADO_VACIO, estadoPrimerDia, evaluar, HABILIDADES_DE_ARBRAIN, habilidadesPropias, leerEmbudo, mensajeOferta, mensajePaso,
   MINIMO_FICHA, PASOS, primerDiaEncendido, RUTA_EMBUDO, RUTA_GUIA, RUTA_NEGOCIO, RUTA_OFERTA, RUTA_OFERTA_COMPLETA, type Senales,
 } from '../../src/features/primer-dia/modelo'
 import { EJEMPLO_EMBUDO, textoGuia } from '../../src/features/primer-dia/guia'
 import { leerSenales, rutinasDe, sembrarGuia } from '../../src/features/primer-dia/servidor'
 import { apiPermitidaEnCliente } from '../../src/lib/edicion'
+import { CAMINOS } from '../../src/features/primer-arranque/lib/caminos'
 
 const VACIO: Senales = { negocio: null, oferta: null, embudo: { estado: 'falta' }, rutinas: { activas: [], manana: 'pausada' }, skillsEnDisco: [] }
 const embudoCon = (skills: string[]): Embudo => {
@@ -126,6 +128,13 @@ test('el pedido a Levy nombra el paso y la guía, y lleva los errores del embudo
   const o = mensajeOferta('Zutana')
   assert.match(o, /^Zutana, ya conoces la app/)
   for (const p of PASOS) assert.ok(o.includes(p.titulo), p.id)
+  // 24 nov 2026 (firmado: «lo demás con valor por omisión y Levy lo ofrece el primer día»): el mensaje lo ofrece con una
+  // frase, y la guía de su Levy sabe qué hacer con ella (dónde se cambia cada cosa y los prompts de los tres caminos).
+  assert.ok(o.includes(AJUSTES_POR_OMISION) && AJUSTES_POR_OMISION.includes(`«${FRASE_AJUSTES}»`))
+  const g = textoGuia()
+  assert.ok(g.includes(`## Lo que quedó por omisión en la bienvenida («${FRASE_AJUSTES}»)`))
+  for (const r of ['Ajustes › Permisos y seguridad', 'Ajustes › Esta computadora', 'Ajustes › Privacidad', 'Ajustes › Tu cerebro en el teléfono']) assert.ok(g.includes(r), r)
+  for (const c of Object.values(CAMINOS)) assert.ok(g.includes(c.prompt), c.id)
 })
 
 test('se ofrece una sola vez, después del recorrido, y nunca si se ocultó', () => {

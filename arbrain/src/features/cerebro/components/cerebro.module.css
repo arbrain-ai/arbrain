@@ -35,6 +35,9 @@
 .lienzo { position: relative; height: clamp(380px, 64vh, 760px); border-radius: 14px; border: 1px solid var(--border); background: var(--background); overflow: hidden; }
 .vista[data-grande] .lienzo { height: max(460px, calc(100vh - 230px)); }
 .lienzo[data-vista='3d'] { background: #09090b; border-color: #26262c; }
+/* Campos (6 dic 2026): oscuro en las dos vistas y los dos temas; la pista se lee sobre la noche. */
+.lienzo[data-modo='campos'] { background: #060609; border-color: #26262c; }
+.lienzo[data-modo='campos'] .pista { color: #a1a1aa; }
 .lienzo canvas { display: block; touch-action: none; }
 .estado { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 13px; color: var(--muted); }
 .aviso { position: absolute; left: 16px; right: 16px; top: 16px; margin: 0; padding: 8px 11px; border-radius: 9px; font-size: 12.5px; line-height: 1.4; color: var(--foreground); background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--border); }

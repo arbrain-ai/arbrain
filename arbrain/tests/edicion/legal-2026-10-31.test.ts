@@ -11,8 +11,8 @@ const fuente = (r: string) => readFileSync(new URL(`../../${r}`, import.meta.url
 const huella = () => createHash('sha256').update(`${VERSION_TEXTOS}\n${DOCUMENTOS_LEGALES.map(d => `${d.titulo}\n${d.resumen}\n${d.cuerpo}`).join('\n\n')}`).digest('hex')
 
 test('la huella de los textos está fijada a su versión: cambiar una palabra exige subir VERSION_TEXTOS', () => {
-  assert.equal(VERSION_TEXTOS, '2026-10-31')
-  assert.equal(huella(), '36d8120b09435792945cf26a085358fb800d5f6daa25276211d97c6eca8df2ed', 'cambiaste un texto legal: sube VERSION_TEXTOS y actualiza esta huella')
+  assert.equal(VERSION_TEXTOS, '2026-12-07')
+  assert.equal(huella(), '1755c2245f24f6513d943b7250c5ede7c694165569e7aa2a8cf23292540417f1', 'cambiaste un texto legal: sube VERSION_TEXTOS y actualiza esta huella')
 })
 
 test('sin borrador ni huecos: ni [COMPLETAR], ni «revisión legal», ni el aviso amarillo', () => {

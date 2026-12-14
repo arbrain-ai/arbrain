@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
-import { Bookmark, BookmarkCheck, Hammer, ListChecks, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, Hammer, X } from 'lucide-react'
 import { aFijo, zoomUI } from '@/shared/lib/zoom-ui'
 import { clavesDe, guardable, usePanelFijadas, type Fijada } from './fijadas'
 import { desplazamientos } from './arrastre-geom'
@@ -18,7 +18,7 @@ import { destinoEnFila, indiceParaReordenar, velocidadAutoScroll } from './fila-
 import { useGuardado } from './archivero'
 import { IconoVista, MenuSecciones } from './Secciones'
 import { nombrePestana } from './nombre-pestana'
-import { TALLER, TAREAS } from './pestanas-fuera'
+import { TALLER } from './pestanas-fuera'
 import { LARGA_MOVIMIENTO, LARGA_MS, useVistaTelefono, verPestanaEnTelefono, volverALevy } from './telefono-pestanas'
 import s from './panel.module.css'
 import f from './fila-pestanas.module.css'
@@ -135,8 +135,8 @@ export function FilaPestanas() {
     <nav ref={tiraRef} className={f.tira} role="tablist" aria-label={tr('Pestañas abiertas')}>
       {claves.map(clave => {
         const fijada = fijadas.find(x => x.id === clave)
-        if (clave !== TAREAS && clave !== TALLER && !fijada) return null
-        const nombre = clave === TAREAS ? tr('Tareas') : clave === TALLER ? tr('Taller') : nombrePestana(fijada!)
+        if (clave !== TALLER && !fijada) return null
+        const nombre = clave === TALLER ? tr('Taller') : nombrePestana(fijada!)
         const anclada = ancladas.includes(clave)
         // 6 oct 2026 (Daniel: «no hay forma de cerrar los paneles desde el móvil, se acumulan»): la pestaña a la vista lleva
         // una × sutil; al cerrarla se ve la vecina (sin pestañas, de vuelta al chat). Las demás: tocarlas primero o mantener.
@@ -145,7 +145,7 @@ export function FilaPestanas() {
           aria-selected={activa === clave} aria-label={anclada ? tr('{nombre} (fijada)', { nombre }) : undefined}
           onPointerDown={alBajar(clave)} onPointerMove={alMover} onPointerUp={alSoltar(clave)} onPointerCancel={alAnular} onPointerLeave={alSalir}
           onClick={alTocar(clave)} onContextMenu={e => e.preventDefault()}>
-          {clave === TAREAS ? <ListChecks size={14} aria-hidden /> : clave === TALLER ? <Hammer size={13} aria-hidden /> : <IconoVista vista={fijada!.input.vista} size={13} />}
+          {clave === TALLER ? <Hammer size={13} aria-hidden /> : <IconoVista vista={fijada!.input.vista} size={13} />}
           <span>{nombre}</span>
         </button>
         {conX && <button className={f.cerrar} aria-label={tr('Cerrar {nombre}', { nombre })} title={tr('Cerrar')}

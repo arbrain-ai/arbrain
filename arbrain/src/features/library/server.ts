@@ -55,6 +55,8 @@ const FOLDER_LABELS: Record<string, string> = {
   '10-ficcion-sistemas': 'Ficción & Sistemas',
   '11-biografias': 'Biografías',
   '12-epistemologia-frontera': 'Epistemología & Frontera',
+  '13-historia-del-negocio': 'Historia del negocio',
+  '14-desarrollo-personal': 'Desarrollo personal',
 }
 
 // Los fundamentales que Daniel cita a diario -> se muestran primero.

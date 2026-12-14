@@ -36,6 +36,9 @@ const ROUTE_PERMISSIONS: Record<string, UserRole[]> = {
   '/youtube': ['owner'],
   '/segundo-cerebro': ['owner'],
   '/extensiones': ['owner'],
+  '/mundo': ['owner'],
+  // El marcador del modelo del mundo (2 dic 2026): explícito aunque el prefijo /mundo ya lo cubra.
+  '/mundo/marcador': ['owner'],
 }
 
 export function canAccessRoute(ruta: string, role: UserRole): boolean {

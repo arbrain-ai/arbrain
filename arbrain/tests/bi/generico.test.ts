@@ -163,7 +163,7 @@ test('el motor sobre el café de ejemplo: series, barras, embudo y la caída del
   assert.ok(canal.datos.forma === 'barras' && canal.datos.resto?.etiqueta === 'Sin dato en la fuente', 'lo que no dice su canal va aparte')
   const embudo = await ejecutarGenerico(raiz, 'embudo', 30, { ahora })
   assert.ok(embudo.datos.forma === 'embudo')
-  const [a, b, c] = embudo.datos.pasos.map(p => p.valor)
+  const [a, b, c] = embudo.datos.pasos.map(p => p.valor ?? -1)
   assert.ok(a > b && b > c && c > 0)
   assert.match(leer(consultaEn(cat, 'embudo')!, 'embudo', 30, embudo.datos).frase, /^De \d+ que preguntaron, \d+ compraron\. El paso más estrecho/)
   const gastos = await ejecutarGenerico(raiz, 'gastos', 30, { ahora })
