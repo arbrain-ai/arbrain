@@ -35,9 +35,9 @@ export const esPorDefecto = (orden: string[], porDefecto: string[]) => orden.joi
 
 /**
  * Las secciones del «+», en el orden de siempre. Las MISMAS ids que arbrain/server/src/cabina/panel-ajustes.ts → SECCIONES
- * (un test compara las dos listas). `tareas` y `taller` son «casas» del panel; las demás, vistas.
+ * (un test compara las dos listas). `taller` es la «casa» del panel; las demás, vistas. `tareas` salió el 3 dic 2026 (vive en el Día).
  */
-export const SECCIONES_MENU = ['calendario', 'tareas', 'cohorte', 'lienzo', 'negocio', 'estrategia', 'bi', 'reporte', 'centro', 'equipo', 'salud', 'contenido', 'finanzas', 'explorador', 'extensiones', 'taller']
+export const SECCIONES_MENU = ['calendario', 'cohorte', 'lienzo', 'negocio', 'estrategia', 'bi', 'reporte', 'centro', 'equipo', 'salud', 'contenido', 'finanzas', 'explorador', 'extensiones', 'taller', 'mundo', 'marcador']
 /** Equipo y «Lo que llegó» nacen fuera del «+» (6 oct 2026): el organigrama vive en Ajustes › Panel y los reportes ya llegan a su hilo. Se vuelven a mostrar desde Ajustes. */
 export const OCULTAS_POR_DEFECTO = ['equipo', 'reporte']
 

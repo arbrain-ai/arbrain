@@ -64,5 +64,5 @@ test('la miniatura va bajo el cursor sobre la barra, sin re-renderizar el visor'
 test('la ruta firmada del video sirve las miniaturas con el mismo token y los mismos permisos (después de ellos)', () => {
   const i = ruta.indexOf("searchParams.get('miniaturas')")
   assert.ok(i > 0, 'falta el manejo de ?miniaturas')
-  for (const guarda of ['verificar(token)', 'rutaPermitida(real', 'estadoDirecto()', 'info?.isFile()']) assert.ok(ruta.indexOf(guarda) > 0 && ruta.indexOf(guarda) < i, `${guarda} debe ir antes de servir miniaturas`)
+  for (const guarda of ['verificar(token)', 'destinoPermitido(real', 'estadoDirecto()', 'info?.isFile()']) assert.ok(ruta.indexOf(guarda) > 0 && ruta.indexOf(guarda) < i, `${guarda} debe ir antes de servir miniaturas`)
 })

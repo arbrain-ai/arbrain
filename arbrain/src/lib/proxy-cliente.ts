@@ -18,9 +18,9 @@
  * contraseña de la persona) y `/sin-sesion` muestra el formulario de entrada. Sigue solo en loopback (`hostDeLaApp`).
  */
 import { NextResponse, type NextRequest } from 'next/server'
-import { isDesktopAuthBypassRequest, sameSecret } from '@/lib/desktop-auth'
+import { DESKTOP_SESSION_COOKIE, isDesktopAuthBypassRequest, sameSecret, tokenSesionServidor } from '@/lib/desktop-auth'
 import { apiPermitidaEnCliente, paginaPermitidaEnCliente } from '@/lib/edicion'
-import { esModoServidor } from '@/lib/modo-servidor'
+import { cookieSesion, esModoServidor, renuevaSesion } from '@/lib/modo-servidor'
 import { llegaPorTelefono } from '@/features/telefono/host-telefono'
 import { tr, trMarca } from '@/shared/i18n'
 
@@ -120,9 +120,21 @@ export function proxyCliente(request: NextRequest) {
     authorization: request.headers.get('authorization'),
     host: request.headers.get('host'),
   }, telefono ? 'https:' : request.nextUrl.protocol)) return NextResponse.json({ error: tr('Origen no autorizado.') }, { status: 403, headers: NOCACHE })
-  const conSesion = isDesktopAuthBypassRequest(request) || bearerDelDaemon(ruta, request.headers.get('authorization'))
+  const porCookie = isDesktopAuthBypassRequest(request)
+  const conSesion = porCookie || bearerDelDaemon(ruta, request.headers.get('authorization'))
   const decision = decidirCliente(ruta, conSesion)
-  if (decision.tipo === 'pasa') return NextResponse.next({ request })
+  if (decision.tipo === 'pasa') {
+    const res = NextResponse.next({ request })
+    // Sesión deslizante (27 nov 2026): cada vez que se abre una página con sesión, la cookie vuelve a durar 400 días. El
+    // valor no cambia (el token derivado); solo se corre el vencimiento. Cerrarla: Ajustes › Teléfono › «Cerrar sesión en todos».
+    const token = porCookie && esModoServidor() ? tokenSesionServidor() : null
+    if (token && renuevaSesion({
+      metodo: request.method, ruta, conSesion: porCookie,
+      secFetchMode: request.headers.get('sec-fetch-mode'), secFetchDest: request.headers.get('sec-fetch-dest'),
+      rsc: request.headers.get('rsc'), accept: request.headers.get('accept'),
+    })) res.headers.append('Set-Cookie', cookieSesion(DESKTOP_SESSION_COOKIE, token, telefono))
+    return res
+  }
   if (decision.tipo === 'json') return NextResponse.json({ error: tr(decision.error) }, { status: decision.status, headers: NOCACHE })
   const url = new URL(decision.a, request.url)
   return NextResponse.redirect(url)

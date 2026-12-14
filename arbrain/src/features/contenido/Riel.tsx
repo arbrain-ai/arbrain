@@ -11,7 +11,7 @@
  */
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Bookmark, Clapperboard, Clock, Download, Home, Inbox, Lightbulb, Menu, PanelLeftClose, PanelLeftOpen, Radar, Swords } from 'lucide-react'
+import { Bookmark, Clapperboard, Search, Clock, Download, Home, Inbox, Lightbulb, Menu, PanelLeftClose, PanelLeftOpen, Radar, Swords } from 'lucide-react'
 import { tr, trMarca } from '@/shared/i18n'
 import { useMios } from './useMios'
 import { useDescargas } from './useDescargas'
@@ -20,7 +20,7 @@ import s from './cuartel.module.css'
 import type { SeccionContenido } from './secciones'
 export type { SeccionContenido } from './secciones'
 
-const ARRIBA: [SeccionContenido, string, typeof Home][] = [['aprender', trMarca('Inicio'), Home], ['radar', trMarca('Radar'), Radar], ['competidores', trMarca('Competidores'), Swords], ['ideas', trMarca('Ideas'), Lightbulb], ['canal', trMarca('Tu canal'), Clapperboard]]
+const ARRIBA: [SeccionContenido, string, typeof Home][] = [['aprender', trMarca('Inicio'), Home], ['buscar', trMarca('Buscar'), Search], ['radar', trMarca('Radar'), Radar], ['competidores', trMarca('Competidores'), Swords], ['ideas', trMarca('Ideas'), Lightbulb], ['canal', trMarca('Tu canal'), Clapperboard]]
 const TUYO: [SeccionContenido, string, typeof Home][] = [['despues', trMarca('Ver después'), Clock], ['guardados', trMarca('Guardados'), Bookmark], ['descargas', trMarca('Descargas'), Download], ['inbox', trMarca('Comentarios'), Inbox]]
 const LLAVE = 'contenido:riel-plegado'
 

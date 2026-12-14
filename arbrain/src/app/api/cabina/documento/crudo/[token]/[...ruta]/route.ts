@@ -1,7 +1,7 @@
 import { flujoArchivo } from '@/lib/flujo-archivo'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { raices, verificar } from '@/lib/cabina/documento-server'
-import { rutaPermitida } from '@/features/cabina/documento/ruta'
+import { destinoPermitido } from '@/features/cabina/documento/ruta'
 import { inyectarTema } from '@/features/cabina/documento/tema-html'
 import { cspCrudo } from '@/features/cabina/documento/csp-crudo'
 import { rutaSensibleDirecto, velarHtml } from '@/lib/modo-directo/reglas'
@@ -41,7 +41,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   let real: string
   try { real = await realpath(pedida) } catch { return no(404, tr('No existe.')) }
   const r = raices()
-  if (rutaPermitida(real, r) && rutaPermitida(real, { ...r, repo: await realpath(r.repo).catch(() => r.repo) })) return no(403, tr('No permitido.'))
+  if (destinoPermitido(real, r) && destinoPermitido(real, { ...r, repo: await realpath(r.repo).catch(() => r.repo) })) return no(403, tr('No permitido.'))
   // Modo directo (7 nov 2026): lo sensible no sale y el texto de los .html se enmascara (el iframe queda fuera del velo de la app).
   const directo = await estadoDirecto()
   if (directo.prendido && (rutaSensibleDirecto(pedida) || rutaSensibleDirecto(real))) return no(423, tr('Oculto por modo directo.'))

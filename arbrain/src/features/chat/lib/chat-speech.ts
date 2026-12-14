@@ -234,7 +234,7 @@ import { sonda } from './tts-probe'
 import { URL_RE, filtrarBloques, type BloqueLector } from './lector-filtro'
 import { MARCA_PROPIO, SELECTOR_BLOQUES, contieneFirmas, firmaDeTexto, tramosPropios, type NodoLector } from './lector-bloques'
 import { MemoriaLector, huellaDeTexto, resolverPosicion, type PosicionLector } from './lector-posicion'
-import { FallaVoz, VozServidor, type AudioTramo } from './voz-servidor'
+import { FallaVoz, VozServidor, type AudioTramo, type PedirVoz } from './voz-servidor'
 import { registrarLector } from './lector-registro'
 import { palabraEn, tiemposDeMarcas } from './marcas-voz'
 import { tiemposDelAudio } from './tiempos-estimados'
@@ -663,19 +663,7 @@ class ChatSpeechController {
 
   private collectBlocks() {
     if (!this.container) return
-    // Un <li> con sub-lista no es hoja: su prosa propia se envuelve en un <span> para que
-    // también se lea (ver lector-bloques.ts). Idempotente: no re-envuelve lo ya envuelto.
-    for (const c of Array.from(this.container.querySelectorAll(SELECTOR_BLOQUES))) {
-      for (const tramo of tramosPropios(c as unknown as NodoLector)) {
-        const nodos = tramo as unknown as ChildNode[]
-        if (nodos.length === 1 && (nodos[0] as HTMLElement).hasAttribute?.(MARCA_PROPIO)) continue
-        const span = document.createElement('span')
-        span.setAttribute(MARCA_PROPIO, '')
-        nodos[0].parentNode?.insertBefore(span, nodos[0])
-        for (const n of nodos) span.appendChild(n)
-      }
-    }
-    this.blocks = bloquesLegibles(this.container)
+    this.blocks = bloquesQueSeLeen(this.container)
     if (this.resumen) this.blocks = this.recortaResumen(this.blocks)
     this.clearTaps()
     this.blocks.forEach((el, i) => {
@@ -1256,13 +1244,19 @@ class ChatSpeechController {
   // el tramo se reintenta (ESPERAS_REINTENTO_MS); si sigue sin llegar, sigue la voz del navegador desde esa palabra y la
   // del servidor vuelve en el párrafo siguiente en cuanto responde (31 oct 2026).
   private voz = new VozServidor((texto, velocidad, formato, signal, prioridad) =>
-    fetch('/api/chat/tts', {
+    this.viaVoz ? this.viaVoz(texto, velocidad, formato, signal, prioridad) : fetch('/api/chat/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: texto, lector: true, velocidad, ...(formato === 'opus' ? { formato } : {}), ...(prioridad ? { prioridad } : {}) }),
       signal,
     }),
   )
+  /** Otra vía al mismo /tts (lector flotante, 9 dic 2026: su ventana nativa no tiene sesión web y le pasa la voz del
+   *  agent-server por su puente). null = `/api/chat/tts`, la de siempre. */
+  private viaVoz: PedirVoz | null = null
+  usarViaDeVoz(via: PedirVoz | null) {
+    this.viaVoz = via
+  }
   /** Hay un tramo sonando (o a punto) por la voz del servidor. */
   private enAudio = false
   private rafAudio = 0
@@ -1935,6 +1929,25 @@ class ChatSpeechController {
     this.indiceEspejo = new Map()
     this.emit()
   }
+}
+
+/**
+ * Los bloques que el lector lee de un mensaje pintado, en orden (filtros de fuentes, tablas y código incluidos). Un <li>
+ * con sub-lista no es hoja: su prosa propia se envuelve antes en un <span> para que también se lea (ver lector-bloques.ts;
+ * idempotente). Exportado para el lector flotante (9 dic 2026), que lee el mismo texto sobre la ventana de Claude.
+ */
+export function bloquesQueSeLeen(container: HTMLElement): HTMLElement[] {
+  for (const c of Array.from(container.querySelectorAll(SELECTOR_BLOQUES))) {
+    for (const tramo of tramosPropios(c as unknown as NodoLector)) {
+      const nodos = tramo as unknown as ChildNode[]
+      if (nodos.length === 1 && (nodos[0] as HTMLElement).hasAttribute?.(MARCA_PROPIO)) continue
+      const span = document.createElement('span')
+      span.setAttribute(MARCA_PROPIO, '')
+      nodos[0].parentNode?.insertBefore(span, nodos[0])
+      for (const n of nodos) span.appendChild(n)
+    }
+  }
+  return bloquesLegibles(container)
 }
 
 /** Bloques hoja que se leen, en orden. Fuentes del final, tablas y párrafos que solo eran una URL no se oyen ni

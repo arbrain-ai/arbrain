@@ -13,7 +13,6 @@ import { useRouter } from 'next/navigation'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { esTelefonoAhora, useIsMobile } from '@/shared/hooks/useMediaQuery'
 import { usePanelFijadas, clavesDe } from './fijadas'
-import { TAREAS } from './pestanas-fuera'
 import { nombreDeClave } from './nombre-pestana'
 import { esReapertura, seQuedaAlReabrir, vistaTelefono, type VistaTelefono } from './telefono-logica'
 import { esMensajeDeToque, rutaDeToque, toqueReciente, type MensajeSW } from '@/features/notifications/lib/toque-aviso'
@@ -74,11 +73,10 @@ export function abrirHoyEnTelefono() {
 
 /**
  * En el teléfono no hay pestaña Tareas (10 oct 2026, Daniel: «sigo viendo la vista de tareas cuando ya la había ocultado,
- * todo lo hemos unificado en la vista del calendario»): las tareas viven en el Día del calendario.
- * 14 oct 2026: el panel es UNO para todos los aparatos (compartido.ts), así que el teléfono ya no CIERRA Tareas (la cerraría
- * también en el escritorio): solo no la enseña.
+ * todo lo hemos unificado en la vista del calendario»): las tareas viven en el Día del calendario. Desde el 3 dic 2026 tampoco
+ * existe en el escritorio (pestanas-fuera.ts › TAREAS), así que las claves del teléfono son las mismas de la cabecera.
  */
-export const clavesTelefono = (orden: string[], taller: boolean) => clavesDe({ orden, taller }).filter(c => c !== TAREAS)
+export const clavesTelefono = (orden: string[], taller: boolean) => clavesDe({ orden, taller })
 export function tocarAgente(ruta: string, push: (url: string) => void) {
   volverALevy()
   if (ruta !== '/chat') push('/chat')

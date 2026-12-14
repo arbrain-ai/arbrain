@@ -9,7 +9,7 @@ import { deriveSessionState, type SessionDotState } from '../lib/session-status'
 import { suscribirTurnosActivos, versionTurnosActivos } from '../lib/turnos-activos'
 import { textMessageTitle } from '../lib/text-attachments'
 import { cuentaDe, cuentaReciente } from '../lib/recientes-cuentas'
-import { agruparPorDia, horaDelUltimo, huecoEn, MIME_CONVERSACION, ordenarFijadas, reacomodar, pideDecision, resumenRutinas, sacarReportes, separarFijadas, sueltaCambia, unirListas, type GrupoDia, type ZonaRecientes } from '../lib/recientes-lista'
+import { agruparPorDia, horaDelUltimo, huecoEn, MIME_CONVERSACION, ordenarFijadas, reacomodar, pideDecision, resumenRutinas, sacarReportes, separarFijadas, separarTeNecesita, sueltaCambia, unirListas, type GrupoDia, type ZonaRecientes } from '../lib/recientes-lista'
 import { diaAbierto, filasVisibles } from '../lib/recientes-plegado'
 import { DOT_STYLE, DOT_TITLE, IndicadorConversacion } from './IndicadorConversacion'
 import { EditorTitulo } from './EditorTitulo'
@@ -66,7 +66,7 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
   const router = useRouter()
   const enChat = pathname === '/chat'
   // Turnos en curso del journal del daemon (los sondea useChatHistory): repinta el semáforo cuando cambian.
-  useSyncExternalStore(suscribirTurnosActivos, versionTurnosActivos, () => 0)
+  const versionTurnos = useSyncExternalStore(suscribirTurnosActivos, versionTurnosActivos, () => 0)
 
   const control = useRef<AbortController | null>(null)
   const ultimoPedido = useRef(0)
@@ -154,13 +154,16 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
     }
   }, [pedir])
 
-  const { fijadas, grupos, reportes } = useMemo(() => {
+  const { fijadas, grupos, reportes, teNecesita } = useMemo(() => {
+    void versionTurnos // el estado de cada fila sale del journal: al moverse, se vuelve a separar
     const unidas = unirListas([...fijadasTraidas, ...traidas], publicadas)
     const { fijadas: todasFijadas, resto } = separarFijadas(unidas)
     // «Reportes» (el hilo viejo de los crons) pasa de Fijadas a la carpeta «Rutinas» como historial.
     const { fijadas, reportes } = sacarReportes(ordenarFijadas(todasFijadas))
-    return { fijadas, reportes, grupos: agruparPorDia(resto, ahora) }
-  }, [fijadasTraidas, traidas, publicadas, ahora])
+    // «Te necesita» (24 nov 2026): lo que espera tu respuesta o no has visto, de cualquier día, sale de los días.
+    const { teNecesita, resto: sinEspera } = separarTeNecesita(resto, (s) => deriveSessionState(s))
+    return { fijadas, reportes, teNecesita, grupos: agruparPorDia(sinEspera, ahora) }
+  }, [fijadasTraidas, traidas, publicadas, ahora, versionTurnos])
 
   // Los dos hilos de la carpeta, en su orden: «Reportes» (el hilo de siempre, fijado, que trae la barra aparte) e
   // «Información»; el que aún no llegó de la API sale sin datos y apagado.
@@ -197,7 +200,7 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
   }, [ordenFijadas])
 
   // Mientras no haya nada que pintar ni intento de carga, sin cabecera vacía.
-  if (!cargada && grupos.length === 0 && fijadas.length === 0) return null
+  if (!cargada && grupos.length === 0 && fijadas.length === 0 && teNecesita.length === 0) return null
 
   const abrir = (id: string) => {
     onElegir()
@@ -213,7 +216,7 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
   const idsFijadas = fijadas.map((s) => s.id)
   // Hueco que se ve: ninguno si soltar ahí deja todo igual (la fila junto a sí misma).
   const huecoVisible = arrastrada && hueco !== null && reacomodar(idsFijadas, arrastrada.id, hueco) ? hueco : null
-  const fila = (s: ChatSession, i?: number) => (
+  const fila = (s: ChatSession, i?: number, conHora = false) => (
     <FilaReciente
       key={s.id}
       s={s}
@@ -224,7 +227,7 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
       onAbrir={abrir}
       onArrastre={(x) => { setArrastrada(x); if (!x) { setSobre(null); setHueco(null) } }}
       tactil={tactil}
-      hora={tactil ? horaDe(s, ahora) : undefined}
+      hora={tactil || conHora ? horaDe(s, ahora) : undefined}
     />
   )
 
@@ -291,6 +294,14 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
   return (
     <div className={`px-3 pb-4 ${tactil ? 'pt-1' : 'pt-0.5'}`}>
 
+      {/* «Te necesita» (24 nov 2026, referente T3 Code): arriba de todo, sin plegar, de cualquier día; vacío, no se pinta. */}
+      {teNecesita.length > 0 && (
+        <section className="mb-1" aria-label={tr('Te necesita')} data-testid="grupo-te-necesita">
+          <EncabezadoSeccion etiqueta={tr('Te necesita')} cuenta={teNecesita.length} tactil={tactil} />
+          <div className="space-y-0.5">{teNecesita.map((s) => fila(s, undefined, true))}</div>
+        </section>
+      )}
+
       {/* v3 (10 oct 2026): la sección «Rutinas» sale de la barra; sus hilos siguen en Taller › Rutinas y en el buscador. */}
       {RUTINAS_EN_BARRA && RUTINAS_ARRIBA && carpeta}
 
@@ -306,12 +317,12 @@ export function RecientesNav({ onElegir, tactil = false }: { onElegir: () => voi
 
       {falla && (
         <p role="status" data-recientes-falla className={`px-2.5 py-2 text-muted/70 ${tactil ? 'text-[13px]' : 'text-[length:var(--tam-texto-meta)]'}`}>
-          {grupos.length === 0 && fijadas.length === 0
+          {grupos.length === 0 && fijadas.length === 0 && teNecesita.length === 0
             ? tr('No pude cargar tus conversaciones: {error}. Reintentando solo…', { error: tr(falla) })
             : tr('No pude actualizar la lista: {error}. Reintentando solo…', { error: tr(falla) })}
         </p>
       )}
-      {!falla && grupos.length === 0 && fijadas.length === 0 && (
+      {!falla && grupos.length === 0 && fijadas.length === 0 && teNecesita.length === 0 && (
         <p className={`px-2.5 py-2 text-muted/70 ${tactil ? 'text-[13px]' : 'text-[length:var(--tam-texto-meta)]'}`}>{tr('Sin conversaciones en los últimos tres días')}</p>
       )}
 
@@ -372,7 +383,12 @@ function EncabezadoSeccion({ etiqueta, cuenta, resumen, abierto, onAlternar, tac
   const tam = tactil ? 'min-h-11 text-[14px]' : 'min-h-[var(--tam-fila-seccion)] text-[length:var(--tam-texto-seccion)]'
   const clase = `flex w-full items-center gap-1.5 rounded-lg px-2.5 font-medium text-muted ${tam}`
   // Rótulo puro (Fijadas): pequeño y quieto; las filas plegables de abajo se leen como accesos, no como rótulos.
-  if (!onAlternar) return <div className={`flex w-full items-center px-2.5 pb-1 pt-1 font-semibold text-muted/75 ${tactil ? 'mt-2 text-[12px]' : 'mt-2 text-[length:var(--tam-texto-meta)]'}`}>{etiqueta}</div>
+  if (!onAlternar) return (
+    <div className={`flex w-full items-center gap-1.5 px-2.5 pb-1 pt-1 font-semibold text-muted/75 ${tactil ? 'mt-2 text-[12px]' : 'mt-2 text-[length:var(--tam-texto-meta)]'}`}>
+      {etiqueta}
+      {cuenta !== undefined && <span className="font-normal tabular-nums text-muted/55">{cuenta}</span>}
+    </div>
+  )
   return (
     <button type="button" onClick={onAlternar} aria-expanded={abierto} className={`${clase} transition-colors hover:bg-foreground/[0.04] hover:text-foreground active:bg-foreground/[0.06]`}>
       <span className="text-foreground/80">{etiqueta}</span>

@@ -88,7 +88,8 @@ que diga en esta conversación manda sobre todo lo anterior.
   nicho si no lo pide; su ventaja suele ser la industria que ya conoce por dentro.
 - No pone en el copy datos de sus clientes con nombre ni cifras de una persona sin su permiso.
 - Las 11 piezas de su oferta → `oferta`. Colores, logo, estilo de imágenes → `diseno-de-marca`. Un deck para vender →
-  `presentaciones`. Imágenes y miniaturas → `image-generation`. Fichas de sus clientes → `clientes`.
+  `presentaciones`. Imágenes y miniaturas → `image-generation`. Fichas de sus clientes → `clientes`. El guion de su
+  llamada de venta → `llamada-de-venta`.
 
 ## Fuentes
 

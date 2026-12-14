@@ -73,3 +73,19 @@ export function leerRecuerdo(raw: string | null): Recuerdo {
 /** Distancia al fondo del chat: lo que se conserva al volver (el ancho cambia, el fondo es la referencia estable). */
 export const distanciaAlFondo = (el: { scrollHeight: number; scrollTop: number; clientHeight: number }) => Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight)
 export const scrollParaDistancia = (el: { scrollHeight: number; clientHeight: number }, distancia: number) => Math.max(0, el.scrollHeight - el.clientHeight - distancia)
+
+/**
+ * Barra fundida (13 dic 2026, Daniel presentando en llamada: «arriba hay mucho espacio vacío horizontal debajo y encima de
+ * las pestañas»; eligió que las pestañas suban a la franja de los botones de la ventana, como Chrome o Safari). En
+ * pantalla completa la barra de título de macOS se vuelve transparente y sus tres botones bajan al centro de la tira.
+ * Todo en puntos de pantalla (lo que da getBoundingClientRect bajo el zoom de la app).
+ */
+export const SEMAFOROS_X = 16
+/** Hueco a la izquierda de la cabecera fundida: los tres botones (16 + 2 × 20 + 14 ≈ 70) y aire antes de «Volver». */
+export const HUECO_SEMAFOROS = 84
+/** Centro vertical de la tira, que es donde van los botones; null si aún no hay cabecera medible. Redondeado a ¼ de punto
+ *  para no repetir el pedido al shell por ruido de subpíxel. */
+export function centroSemaforos(cabecera: { top: number; height: number } | null | undefined): number | null {
+  if (!cabecera || !(cabecera.height > 0) || !Number.isFinite(cabecera.top)) return null
+  return Math.round((Math.max(0, cabecera.top) + cabecera.height / 2) * 4) / 4
+}

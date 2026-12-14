@@ -83,12 +83,13 @@ test('el Día de escritorio va entero y sin scroll; el teléfono de verdad (ango
   assert.match(cal, /entero=\{diaEntero\}/)
   assert.match(fuente('features/planning/planning.module.css'), /\.root\[data-unificada\]\[data-dia-entero\] \{ overflow:hidden; \}/)
   // La escena y el carril pasan el alto a la hoja, y la hoja se lo reparte a la agenda.
-  assert.match(fuente('features/planning/escalas-vivas.module.css'), /:global\(\[data-dia-entero\]\) > \.escena \{ flex: 1 1 0; min-height: 0;/)
+  assert.match(fuente('features/planning/escalas-vivas.module.css'), /:global\(\[data-dia-entero\]\) > \.escena(, [^{]+)? \{ flex: 1 1 0; min-height: 0;/)
   assert.match(fuente('features/planning/carril.module.css'), /:global\(\[data-dia-entero\]\) \.hoja \{ height: 100%; \}/)
   const css = fuente('features/planning/dia-vivo.module.css')
   assert.match(css, /\.dia\[data-entero\] \{[^}]*height: 100%;[^}]*\}/)
   assert.match(css, /\.dia\[data-entero\] > \.cuerpo \{ flex: 1 1 0; min-height: 0;/)
-  assert.match(css, /\.dia\[data-entero\] > \.pieHabitos \{ flex: none; max-height: 34%;/)
+  // Sin hábitos al pie (30 nov 2026, el dueño: «desde aquí quiero claridad»): viven en la vista H.
+  assert.doesNotMatch(css, /pieHabitos/)
   const dia = fuente('features/planning/DiaVivo.tsx')
   assert.match(dia, /llenar=\{dosColumnas \|\| entero\}/)
   assert.match(dia, /entero \? \{ encima: true \}/)

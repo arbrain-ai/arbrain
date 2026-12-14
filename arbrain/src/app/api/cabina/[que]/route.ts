@@ -91,6 +91,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ que
       const body = await res.json().catch(() => ({ error: tr(sinRespuestaDelServidor()) }))
       return Response.json(body, { status: res.status, headers: { 'Cache-Control': 'no-store' } })
     }
+    // Estado de la ventana (24 nov 2026): el daemon solo manda el aviso del sistema de fin de turno si ninguna ventana
+    // tiene foco (server/src/chat-runtime/aviso-turno.ts). Se pasa tal cual; el daemon valida.
+    if (que === 'ventana') {
+      checkMutationOrigin(request)
+      const { cliente, estado } = await request.json().catch(() => ({})) as { cliente?: unknown; estado?: unknown }
+      if (typeof cliente !== 'string' || !/^[\w-]{4,80}$/.test(cliente) || (estado !== 'activa' && estado !== 'sin-foco' && estado !== 'oculta')) return Response.json({ error: tr('Estado de ventana inválido.') }, { status: 400 })
+      const res = await fetch(`${await getSchedulerUrl()}/cabina`, {
+        method: 'POST', headers: { Authorization: `Bearer ${CLAUDECLAW_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ que, cliente, estado }), signal: AbortSignal.timeout(5_000), cache: 'no-store',
+      })
+      const body = await res.json().catch(() => ({ error: tr(sinRespuestaDelServidor()) }))
+      return Response.json(body, { status: res.status, headers: { 'Cache-Control': 'no-store' } })
+    }
     if (que !== 'apagar') return Response.json({ error: tr('Acción desconocida.') }, { status: 404 })
     const { firma } = await request.json().catch(() => ({})) as { firma?: unknown }
     if (typeof firma !== 'string' || !/^\d+:\d+$/.test(firma)) return Response.json({ error: tr('Falta la firma del proceso.') }, { status: 400 })

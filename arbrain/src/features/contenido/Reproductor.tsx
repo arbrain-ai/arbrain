@@ -2,11 +2,11 @@
 /**
  * Reproductor del cuartel (15 nov 2026). El video se reproduce EN YouTube (incrustado, `www.youtube.com` para que una
  * sesión con Premium valga); Arbrain solo lo enmarca. Lo que YouTube pone para engancharte se tapa con velos propios:
- * al pausar (su repisa de «más videos») y al terminar (su pantalla final de recomendaciones). Sin comentarios: el
+ * al pausar (una capa transparente que atrapa el clic a «Más videos», sin oscurecer el cuadro) y al terminar (su pantalla final de recomendaciones). Sin comentarios: el
  * incrustado no los trae. `rel=0` deja las sugerencias, si alguna se cuela, solo del mismo canal.
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Play, RotateCcw } from 'lucide-react'
+import { Pause, RotateCcw } from 'lucide-react'
 import { ESPERA_ARRANQUE_MS, motivoNoArranca, type MotivoNoArranca } from './modelo'
 import s from './cuartel.module.css'
 
@@ -128,8 +128,11 @@ export const Reproductor = forwardRef<ControlReproductor, {
   return <div className={s.pantalla} data-estado={estado}>
     <div ref={caja} className={s.marco} aria-label={`Reproductor: ${titulo}`} />
     {estado === 'cargando' && <div className={s.velo} aria-hidden><span className={s.respira} /></div>}
-    {estado === 'pausa' && <button className={`${s.velo} ${s.veloPausa}`} onClick={() => jugador.current?.playVideo()} aria-label="Seguir viendo">
-      <span className={s.botonPlay}><Play size={26} fill="currentColor" /></span><small>En pausa · sin sugerencias de YouTube</small>
+    {/* Pausa (1 dic 2026, «no me gusta que se ponga oscuro»): capa transparente, sin velo ni desenfoque. El cuadro
+        se ve igual de nítido que sonando; la capa solo atrapa el clic para que «Más videos» de YouTube nunca se abra, y
+        un clic en cualquier parte sigue el video. El indicador es una pastilla chica en la esquina. */}
+    {estado === 'pausa' && <button className={s.capaPausa} onClick={() => jugador.current?.playVideo()} aria-label="Seguir viendo">
+      <span className={s.pastillaPausa}><Pause size={11} fill="currentColor" strokeWidth={0} /> En pausa</span>
     </button>}
     {estado === 'fin' && <div className={`${s.velo} ${s.veloFin}`}>
       {final ?? <p className={s.finTexto}>Terminaste este.</p>}

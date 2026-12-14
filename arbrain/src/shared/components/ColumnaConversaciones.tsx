@@ -1,5 +1,5 @@
 'use client'
-import { History, SquarePen } from 'lucide-react'
+import { History, Plus } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { RecientesNav } from '@/features/chat/components/RecientesNav'
 import { useNuevoChat } from '@/shared/hooks/useNuevoChat'
@@ -41,14 +41,14 @@ export function ColumnaConversaciones({ onElegir, tactil = false }: Props) {
           <button
             type="button"
             onClick={() => { onElegir?.(); nuevoChat() }}
-            className={`${alto} flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 font-medium text-foreground transition-colors hover:bg-foreground/[0.06] active:bg-foreground/[0.08] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand`}
+            className={`${alto} flex min-w-0 flex-1 items-center gap-2.5 rounded-xl bg-foreground/[0.05] px-3 font-medium text-foreground transition-colors hover:bg-foreground/[0.08] active:bg-foreground/[0.11] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand`}
             title={tr('Nuevo chat con Levy')}
-            aria-label={tr('Nuevo chat')}
+            aria-label={tr('Crear')}
           >
-            <span className="grid shrink-0 place-items-center rounded-lg bg-brand/12 text-brand-ink size-7" aria-hidden>
-              <SquarePen className="size-4" />
-            </span>
-            <span className="truncate">{tr('Nuevo chat')}</span>
+            {/* «+ Crear» (23 nov 2026, el dueño: «Nuevo chat» no se sentía profesional; el referente es el «Crear» de la
+                app de Claude): fila rellena, signo simple, sin el cuadro de color. */}
+            <Plus className="size-[18px] shrink-0 text-muted" aria-hidden />
+            <span className="truncate">{tr('Crear')}</span>
           </button>
           <button
             type="button"

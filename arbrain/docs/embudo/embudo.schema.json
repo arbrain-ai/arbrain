@@ -70,6 +70,7 @@
         "nombre": { "type": "string", "description": "Cómo la llama el dueño: «Atraer», «La llamada»." },
         "que_pasa": { "type": "string", "description": "Una frase, sin jerga." },
         "opera_hoy": { "type": "boolean", "description": "false = por construir (se pinta punteado)." },
+        "cerrada": { "type": "object", "required": ["por", "fecha"], "properties": { "por": { "const": "decisión" }, "fecha": { "type": "string" }, "texto": { "type": "string" }, "fuente": { "type": "string" } }, "description": "La etapa no se opera por una decisión firmada (no es una perilla rota). negocio.md la dice «cerrada por decisión» y no la mide." },
         "skills": {
           "type": "array",
           "items": {

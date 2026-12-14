@@ -61,8 +61,27 @@ export function limpiarAlmacenes(local: Almacen | null, sesion: Almacen | null):
 
 const conTope = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<void>(r => setTimeout(r, ms))])
 
-/** Cachés del navegador: instantáneas de IndexedDB (no borradores ni colas), service worker y su Cache Storage. */
+/**
+ * Qué cachés del service worker se van al limpiar (25 nov 2026). Las de páginas y del prefetch de push pueden traer la
+ * vista vieja; la de estáticos (`mc-sw-*`) guarda chunks con hash en el nombre y los avatares 3D: no pueden estar
+ * viejos y volver a bajarlos por datos móviles cuesta ~30 MB. Pura.
+ */
+export function cachesQueSeVan(nombres: Iterable<string>): string[] {
+  return [...nombres].filter(n => !/^mc-sw-/.test(n))
+}
+
+/** ¿Responde el servidor ahora? (25 nov 2026). `navigator.onLine` miente en iOS con señal sin datos: se pregunta a
+ *  /api/version (sin sesión ni datos) con tope corto. */
+async function hayServidor(ms = 2_500): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
+  try { return (await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(ms) })).ok } catch { return false }
+}
+
+/** Cachés del navegador: instantáneas de IndexedDB (no borradores ni colas), service worker y su Cache Storage.
+ *  Sin servidor (25 nov 2026, iPhone sin señal) el service worker y sus cachés se quedan: son lo único que puede
+ *  volver a pintar la app; antes «Recargar» los borraba y la recarga sin red no cargaba nada. */
 async function limpiarCaches(): Promise<void> {
+  const enLinea = await hayServidor()
   await Promise.allSettled([
     (async () => {
       const { keys, delMany } = await import('idb-keyval')
@@ -70,12 +89,12 @@ async function limpiarCaches(): Promise<void> {
       if (viejas.length) await delMany(viejas)
     })(),
     (async () => {
-      if (!('serviceWorker' in navigator)) return
+      if (!enLinea || !('serviceWorker' in navigator)) return
       for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister()
     })(),
     (async () => {
-      if (typeof caches === 'undefined') return
-      for (const n of await caches.keys()) await caches.delete(n)
+      if (!enLinea || typeof caches === 'undefined') return
+      for (const n of cachesQueSeVan(await caches.keys())) await caches.delete(n)
     })(),
   ])
 }

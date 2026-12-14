@@ -15,8 +15,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
  * personas no se escriben aquí (esta prueba viaja con la copia del alumno): salen de la configuración de la instalación
  * original (dueño, equipo y personas con reporte), que en la copia del alumno no existe.
  * «calendario» salió de la lista el 21 oct 2026: el alumno tiene su propio calendario local (sin Google ni datos ajenos).
+ * «finanzas» salió el 26 nov 2026: el alumno tiene las suyas (sus cierres y sus estados de cuenta); Polar, runway y
+ * Finance OS, que son las del autor, siguen prohibidos.
  */
-const TERMINOS = ['polar', 'studio', 'todoist', 'saas ?factory', 'saasfactory', 'mission control', 'supabase', 'masterclass', '\\bvps\\b', 'trinity', 'sensei', 'finanzas', 'finance os', 'sfmap', 'sfcal', 'sfterm', 'command center', 'feed-sfc', 'business os', 'artificial-brain', 'mac mini', '\\bHT\\b', '\\bLT\\b', 'runway', 'mrr', 'youtube', 'organigrama', 'mc-event', 'google calendar', 'lanzamiento', 'brunson', 'tailnet']
+const TERMINOS = ['polar', 'studio', 'todoist', 'saas ?factory', 'saasfactory', 'mission control', 'supabase', 'masterclass', '\\bvps\\b', 'trinity', 'sensei', 'finance os', 'sfmap', 'sfcal', 'sfterm', 'command center', 'feed-sfc', 'business os', 'artificial-brain', 'mac mini', '\\bHT\\b', '\\bLT\\b', 'runway', 'mrr', 'youtube', 'organigrama', 'mc-event', 'google calendar', 'lanzamiento', 'brunson', 'tailnet']
 async function prohibido(): Promise<RegExp> {
   const { instalacionOriginal } = await import('../dueno.js')
   const i = instalacionOriginal()
@@ -55,7 +57,7 @@ describe('Cabina en la edición cliente', () => {
   it('ninguna descripción ni esquema nombra el negocio de la instalación original', async () => {
     const t = await cargar('cliente')
     const visibles = t.cabinaToolsVisibles()
-    expect(visibles.map(x => x.name)).toEqual(['mostrar', 'archivero', 'panel', 'abrir', 'despertador', 'conversacion', 'ayuda'])
+    expect(visibles.map(x => x.name)).toEqual(['mostrar', 'archivero', 'panel', 'abrir', 'despertador', 'conversacion', 'ayuda', 'pedir_llave', 'siguiente'])
     for (const h of [...visibles, ...t.cabinaDynamicTools()]) {
       const texto = JSON.stringify(h)
       expect(texto, h.name).not.toMatch(PROHIBIDO)
@@ -75,13 +77,14 @@ describe('Cabina en la edición cliente', () => {
     const t = await cargar('cliente')
     const props = (n: string) => (t.cabinaToolsVisibles().find(x => x.name === n)!.inputSchema as unknown as { properties: Record<string, { enum?: string[] }> }).properties
     // Tu negocio y Business Intelligence (8 nov 2026) viajan al alumno como motor vacío.
-    expect(props('mostrar').vista.enum).toEqual(['calendario', 'lienzo', 'memoria', 'documento', 'explorador', 'negocio', 'estrategia', 'bi'])
+    expect(props('mostrar').vista.enum).toEqual(['calendario', 'lienzo', 'memoria', 'documento', 'explorador', 'negocio', 'estrategia', 'bi', 'finanzas'])
     for (const k of ['seccion', 'quien', 'agenteId']) expect(props('mostrar')[k]).toBeUndefined()
     // Calendario local (21 oct 2026): alcance y fecha vuelven, solo para esa vista.
     for (const k of ['alcance', 'fecha']) expect(props('mostrar')[k]).toBeDefined()
     expect(props('abrir').destino.enum).toEqual(['lienzo'])
-    expect(() => t.parseMostrar({ vista: 'finanzas' })).toThrow(/vista debe ser calendario\|lienzo\|memoria\|documento\|explorador\|negocio\|estrategia\|bi\./)
+    expect(() => t.parseMostrar({ vista: 'salud' })).toThrow(/vista debe ser calendario\|lienzo\|memoria\|documento\|explorador\|negocio\|estrategia\|bi\|finanzas\./)
     expect(() => t.parseAbrir({ destino: 'calendario' })).toThrow(/destino debe ser lienzo\./)
+    expect(t.parseMostrar({ vista: 'finanzas' }).vista).toBe('finanzas')
     expect(t.parseMostrar({ vista: 'explorador' }).vista).toBe('explorador')
     const r = t.callCabina('mostrar', { vista: 'salud' })
     expect(r.error).toBe(true)
@@ -98,11 +101,11 @@ describe('Cabina en la edición cliente', () => {
   it('panel secciones: solo las del alumno (con Tu negocio y Business Intelligence); nombrar otra es error y la lista no enseña las ocultas', async () => {
     const t = await cargar('cliente')
     const leer = await t.ejecutarCabina('panel', { accion: 'secciones' })
-    expect(leer.text).toMatch(/«\+» muestra, en este orden: Calendario, Lienzo, Negocio, Estrategia, Business Intelligence, Archivos, Extensiones, Taller\. Ocultas: ninguna\./)
+    expect(leer.text).toMatch(/«\+» muestra, en este orden: Calendario, Lienzo, Negocio, Estrategia, Business Intelligence, Finanzas, Archivos, Extensiones, Taller\. Ocultas: ninguna\./)
     expect(leer.text).not.toMatch(PROHIBIDO)
-    const mal = await t.ejecutarCabina('panel', { accion: 'secciones', ocultar: ['Finanzas'] })
+    const mal = await t.ejecutarCabina('panel', { accion: 'secciones', ocultar: ['Salud'] })
     expect(mal.error).toBe(true)
-    expect(mal.text).toMatch(/no es una sección del «\+» en esta edición\. Son: Calendario, Lienzo, Negocio, Estrategia, Business Intelligence, Archivos, Extensiones, Taller\./)
+    expect(mal.text).toMatch(/no es una sección del «\+» en esta edición\. Son: Calendario, Lienzo, Negocio, Estrategia, Business Intelligence, Finanzas, Archivos, Extensiones, Taller\./)
     const ok = await t.ejecutarCabina('panel', { accion: 'secciones', ocultar: ['Taller'] })
     expect(ok.text).toMatch(/ocultó Taller/)
     expect(ok.text).not.toMatch(PROHIBIDO)

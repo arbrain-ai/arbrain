@@ -53,6 +53,8 @@
 .miniatura img { display: block; width: 100%; height: auto; max-height: 520px; object-fit: contain; }
 .galeria[data-una] .miniatura img, .galeria[data-una] video { max-height: 66vh; }
 .marco video { display: block; width: 100%; max-height: 520px; background: var(--l-gris-0, #000); }
+.marco:has(.reproductor) { overflow: visible; border: 0; background: none; }
+.reproductor { min-width: 0; }
 .marco iframe { display: block; width: 100%; height: 440px; border: 0; background: rgb(var(--l-luz-rgb, 255, 255, 255)); }
 .pie { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--tinta-2); }
 .pieNombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-1); font-weight: 550; }

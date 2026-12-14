@@ -1,6 +1,6 @@
 ---
 name: god-animation
-description: "Todo lo visual que se mueve, hecho con código y con la vara más alta: videos (intro, comercial, video que explica un tema, historia, sus cortos verticales) y piezas vivas (un solo HTML que se mueve y se toca, un explicable, un panel, un pergamino que se explica solo). Guarda las palabras que desatan al modelo, la vara, el oficio, los principios de animación de Lasseter, la galería y la bitácora. Usar ante «haz una animación de X», «hazme un video de X», «un video explicativo», «un intro», «un comercial», «hazle sus reels o shorts», «un HTML vivo», «que se pueda tocar», «que se explique solo», «una interfaz hermosa», «sorpréndeme», «practiquemos animación», «god animation», «code animation». Decks y diapositivas: presentaciones. Imágenes sueltas o miniaturas: image-generation."
+description: "Todo lo visual que se mueve, hecho con código y con la vara más alta: videos (intro, comercial, video que explica un tema, historia, sus cortos verticales) y piezas vivas (un solo HTML que se mueve y se toca, un explicable, un panel, un pergamino que se explica solo). Guarda las palabras que desatan al modelo, la vara, el oficio, los principios de animación de Lasseter, la galería y la bitácora. Usar ante «haz una animación de X», «hazme un video de X», «un video explicativo», «un intro», «un comercial», «hazle sus reels o shorts», «un HTML vivo», «que se pueda tocar», «que se explique solo», «una interfaz hermosa», «sorpréndeme», «practiquemos animación», «god animation», «code animation», «el avatar de mi agente», «que mi agente hable en el video», «ponle cara a mi agente». Decks y diapositivas: presentaciones. Imágenes sueltas o miniaturas: image-generation."
 metadata:
   resumen: "Hace videos y animaciones con código y arma páginas vivas que se mueven y se tocan."
 ---
@@ -32,6 +32,10 @@ baja al techo de lo que ya imaginabas.
 | **Cortos verticales** | Reels o shorts: cada largo nace con los suyos | [references/cortos.md](references/cortos.md) |
 | **Pieza viva** | Se toca o se recorre en el navegador: explicable, panel, juguete, interfaz | [references/piezas-vivas.md](references/piezas-vivas.md) |
 | **Pergamino** | Un documento de scroll que se explica solo, con mecanismos que se tocan | [references/pergamino.md](references/pergamino.md) |
+
+**El avatar de su agente** (una imagen suya que habla con la voz del video, a pantalla completa o en un círculo en la
+esquina): [references/avatar.md](references/avatar.md). Es la estación del presentador de un video y se encarga solo
+de la boca, los ojos y la cabeza; tu dueño pone una imagen y su «va».
 
 Si tu dueño ya tiene un estilo propio (sus colores en `mi-marca/`, una ficha de estilo en
 `mi-negocio/animaciones/estilos/`), úsalo: da colores, letras y tono, nunca composición. Si no tiene, el modelo elige y

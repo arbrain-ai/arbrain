@@ -65,6 +65,7 @@ const POR_JOB: Readonly<Record<string, HiloRutinaId>> = {
   'monthly-review': 'reportes',
   'snapshot-finanzas': 'reportes',
   'ritual-noche': 'reportes',
+  'resumen-decisiones': 'reportes',
   // Información: lo valioso que llega en silencio.
   'reporte-diario-html': 'informacion',
   'system-consciousness': 'informacion',

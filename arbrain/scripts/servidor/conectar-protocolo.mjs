@@ -29,8 +29,8 @@ export const PREFIJO_RELAY = '/_conectar/'
 export const COOKIE_RELAY = '__Host-arbrain_conectar'
 export const LATIDO_MS = 15_000
 export const SILENCIO_MS = 45_000
-/** 30 días, como la sesión de la web. */
-export const SESION_MS = 30 * 24 * 60 * 60_000
+/** 400 días, como la sesión de la web (27 nov 2026): el tope de los navegadores; el relay la renueva con el uso. */
+export const SESION_MS = 400 * 24 * 60 * 60_000
 export const DIR_PETICION = 0
 export const DIR_RESPUESTA = 1
 

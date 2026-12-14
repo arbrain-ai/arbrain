@@ -16,7 +16,7 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 
 /* ── PDF ── */
 .pdf { position: relative; display: flex; flex-direction: column; height: 560px; min-width: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card); }
-.pdf[data-grande] { height: calc((100vh - 170px) / var(--ui-zoom, 1)); min-height: 420px; }
+.pdf[data-grande] { height: var(--alto-visor, calc((100vh - 170px) / var(--ui-zoom, 1))); min-height: 420px; }
 .barraPdf { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--card) 92%, var(--foreground) 8%); }
 .paginaCampo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .paginaCampo input { width: 38px; height: 24px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); text-align: center; font: inherit; font-variant-numeric: tabular-nums; }
@@ -129,6 +129,16 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .versiones [role='tab'][data-derecha] { color: var(--foreground); border-color: rgba(var(--brand-rgb), 0.6); background: rgba(var(--brand-rgb), 0.12); }
 .lado { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--foreground); font-size: 12px; font-weight: 550; margin-left: auto; }
 .lado[aria-pressed='true'] { border-color: rgba(var(--brand-rgb), 0.6); background: rgba(var(--brand-rgb), 0.12); }
+
+/* Llenar la caja (30 nov 2026, visor de archivos del chat en el teléfono): el escenario toma todo lo que dejan los controles,
+   el video se encuadra completo (horizontal o vertical) y los controles quedan abajo, sobre el área segura del iPhone. */
+/* 26 px a los lados: la franja del gesto «volver» (BORDE_GESTO, 24 px) no se come el inicio de la barra ni el play. */
+.video[data-llenar] { position: absolute; inset: 0; gap: 8px; padding: 8px max(26px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left)); }
+/* El escenario mide lo que pide el video a todo el ancho (--proporcion) y encoge si no cabe: un horizontal en el teléfono
+   vertical queda al centro con sus controles justo debajo, como YouTube; en horizontal toma el alto que dejan los controles. */
+.video[data-llenar] { justify-content: center; }
+.video[data-llenar] .escena { flex: 0 1 auto; width: 100%; height: auto; min-height: 0; aspect-ratio: var(--proporcion, 16 / 9); }
+.video[data-llenar] .pantalla { border-radius: 10px; }
 
 /* Alto de arranque (antes de medir): 55vh es de pantalla y un height se multiplica por el zoom de la interfaz, de ahí el `/ var(--ui-zoom)`. */
 .escena { position: relative; display: flex; gap: 8px; height: clamp(220px, calc(55vh / var(--ui-zoom, 1)), 520px); min-width: 0; }

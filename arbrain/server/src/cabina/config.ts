@@ -8,7 +8,7 @@ export function cabinaMcpConfig(scope?: { owner: string; account: string; conver
   const env: Record<string, string> = {}
   if (scope) env.ARBRAIN_CABINA_SCOPE = JSON.stringify({ owner: scope.owner, account: scope.account, conversationId: scope.conversationId })
   // Servidores de prueba: el MCP de la Cabina debe hablar con SU store, SU motor y SU registro, nunca con los reales.
-  for (const k of ['CLAUDECLAW_STORE_DIR', 'ARBRAIN_MOTOR_SOCK', 'ARBRAIN_CONFIG_DIR', 'CABINA_SIN_RESPALDO_GATE']) if (process.env[k]) env[k] = process.env[k]!
+  for (const k of ['CLAUDECLAW_STORE_DIR', 'ARBRAIN_MOTOR_SOCK', 'ARBRAIN_CONFIG_DIR', 'ARBRAIN_PANEL_DIR', 'CABINA_SIN_RESPALDO_GATE']) if (process.env[k]) env[k] = process.env[k]!
   const extra = Object.keys(env).length ? { env } : {}
   const compiled = fileURLToPath(new URL('./mcp-stdio.js', import.meta.url))
   if (existsSync(compiled)) return { type: 'stdio', command: process.execPath, args: [compiled], ...extra }

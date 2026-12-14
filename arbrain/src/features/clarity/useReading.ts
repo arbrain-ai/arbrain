@@ -26,5 +26,6 @@ export function useReading<T>(url: string | null, refreshHeader=false, timeoutMs
   return ()=>{active=false}
  },[key,url,revision,refreshHeader,timeoutMs])
  const data=state.key===key ? state.data : (cache.get(key)?.data as T)??null
- return {data,error:state.key===key?state.error:null,loading:state.key!==key||state.loading,refresh}
+ // conDueno=false: sin perfil no se pide nada (no es «leyendo»); ver estado-lectura.ts.
+ return {data,error:state.key===key?state.error:null,loading:state.key!==key||state.loading,refresh,conDueno:!!key}
 }

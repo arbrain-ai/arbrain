@@ -6,12 +6,14 @@ import { tr } from '@/shared/i18n'
 // Ajustes › Tu cerebro en el teléfono (23 oct 2026; scripts/servidor/telefono.mjs). Reenvía al control del supervisor:
 //   GET                     estado (Tailscale, publicación, dirección)
 //   POST {accion}           encender | apagar | codigo (código de un solo uso para entrar desde el teléfono)
+//                           | cerrar-sesiones (27 nov 2026: todas las sesiones de navegador y teléfono; solo desde la
+//                             computadora, para que un teléfono perdido no pueda echar al dueño y quedarse dentro)
 // Exige la sesión de la web y, al cambiar algo, origen propio. Fuera del modo servidor: 404.
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const ACCIONES = new Set(['encender', 'apagar', 'codigo'])
+const ACCIONES = new Set(['encender', 'apagar', 'codigo', 'cerrar-sesiones'])
 
 async function alControl(ruta: string, metodo: 'GET' | 'POST', plazo: number) {
   const control = urlControl()
@@ -51,5 +53,8 @@ export async function POST(request: Request) {
   const j = await request.json().catch(() => ({})) as { accion?: unknown }
   const accion = typeof j.accion === 'string' && ACCIONES.has(j.accion) ? j.accion : null
   if (!accion) return Response.json({ error: tr('Acción no permitida.') }, { status: 400, headers: NOCACHE })
+  if (accion === 'cerrar-sesiones' && llegaPorTelefono(request.headers.get('host'), request.headers.get('x-forwarded-proto'))) {
+    return Response.json({ error: tr('Cierra las sesiones desde tu computadora: ahí no te puede dejar fuera un teléfono perdido.') }, { status: 403, headers: NOCACHE })
+  }
   return alControl(`/telefono/${accion}`, 'POST', 90_000)
 }

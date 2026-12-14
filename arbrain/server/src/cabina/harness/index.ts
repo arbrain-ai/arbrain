@@ -6,17 +6,19 @@
  * `{"arbrain":"salida","codigo":N}` (la escribe la envoltura de shell cuando el proceso sale). Terminar = salir.
  */
 import { abliterated } from './abliterated.js'
+import { antigravity } from './antigravity.js'
 import { claude } from './claude.js'
 import { codex } from './codex.js'
 import { gemini } from './gemini.js'
 import { opencode } from './opencode.js'
 import { qwen } from './qwen.js'
 import { json, num, str, type Adaptador } from './tipos.js'
+import { aplicarHijos, cerrarHijos, type Hijos } from '../hijos.js'
 
 export type { Adaptador, Evento, Permisos } from './tipos.js'
 export { coherencia, type Coherencia } from './coherencia.js'
 
-export const ADAPTADORES: Record<string, Adaptador> = { claude, codex, opencode, gemini, qwen, abliterated }
+export const ADAPTADORES: Record<string, Adaptador> = { claude, codex, opencode, gemini, qwen, abliterated, antigravity }
 export const NOMBRES = Object.keys(ADAPTADORES)
 export const adaptador = (h: string): Adaptador | null => ADAPTADORES[h] ?? null
 
@@ -46,7 +48,9 @@ export interface Turno {
   efectivo?: { modelo?: string; esfuerzo?: string }
 }
 /** `acuses`: id de cada mensaje en vivo → si el pastor lo entregó al CLI. */
-export interface Bitacora { sesion?: string; turnos: Turno[]; acuses: Record<string, boolean> }
+export interface Bitacora { sesion?: string; turnos: Turno[]; acuses: Record<string, boolean>
+  /** Los agentes que este subagente lanzó en su turno actual (hijos.ts); solo CLI con stream-json de Claude. */
+  hijos?: Hijos }
 
 export const bitacoraVacia = (): Bitacora => ({ turnos: [], acuses: {} })
 
@@ -54,14 +58,17 @@ export const bitacoraVacia = (): Bitacora => ({ turnos: [], acuses: {} })
 export const respuestaDe = (t: Turno | undefined) => t ? (t.final?.trim() || t.mensajes.at(-1)?.trim() || '') : ''
 
 /** Aplica una línea a la bitácora (muta y devuelve). Reductor puro sobre texto: sirve igual en pruebas y en vivo. */
-export function aplicarLinea(b: Bitacora, linea: string, ad: Adaptador, estado: { delta?: boolean } = {}): Bitacora {
+export function aplicarLinea(b: Bitacora, linea: string, ad: Adaptador, estado: { delta?: boolean } = {}, ahora = Date.now()): Bitacora {
   const marca = json(linea)
   if (marca && typeof marca.arbrain === 'string') {
     if (marca.arbrain === 'inicio') {
       const pedido = 'modelo' in marca || 'esfuerzo' in marca ? { pedido: { modelo: str(marca.modelo) ?? null, esfuerzo: str(marca.esfuerzo) ?? null } } : {}
       b.turnos.push({ n: b.turnos.length + 1, inicio: num(marca.en), texto: str(marca.texto) ?? '', mensajes: [], herramientas: [], tokens: 0, finCli: false, entradas: [], ...pedido })
       estado.delta = false
+      // turno nuevo: los hijos del anterior se fueron con su proceso
+      delete b.hijos
     } else if (marca.arbrain === 'salida') {
+      cerrarHijos(b.hijos)
       const t = b.turnos.at(-1)
       if (t && !t.salida) t.salida = { codigo: num(marca.codigo), en: num(marca.en) || Date.now(), ...(marca.detenido === true ? { detenido: true } : {}) }
     } else if (marca.arbrain === 'entrada') {
@@ -84,6 +91,9 @@ export function aplicarLinea(b: Bitacora, linea: string, ad: Adaptador, estado: 
     }
     return b
   }
+  if (marca) { const h = aplicarHijos(b.hijos, marca, ahora); if (h) b.hijos = h }
+  // lo que hace un hijo por dentro no es el paso del orquestador: su renglón dice que pidió ayuda y la lista de hijos, qué hacen
+  const deUnHijo = !!marca && typeof marca.parent_tool_use_id === 'string' && !!marca.parent_tool_use_id
   const e = ad.leerEvento(linea)
   if (!e) return b
   if (e.sesion && !b.sesion) b.sesion = e.sesion
@@ -98,7 +108,7 @@ export function aplicarLinea(b: Bitacora, linea: string, ad: Adaptador, estado: 
   estado.delta = !!(e.texto && e.delta)
   if (e.herramienta) {
     t.herramientas.push(e.herramienta); if (t.herramientas.length > 40) t.herramientas.shift()
-    t.paso = { herramienta: e.herramienta, ...(e.detalle ? { detalle: e.detalle } : {}) }
+    if (!deUnHijo) t.paso = { herramienta: e.herramienta, ...(e.detalle ? { detalle: e.detalle } : {}) }
   }
   if (e.modelo || e.esfuerzo) anotarEfectivo(t, e.modelo, e.esfuerzo)
   if (e.final) t.final = e.final

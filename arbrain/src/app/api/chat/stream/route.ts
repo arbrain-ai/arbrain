@@ -56,11 +56,16 @@ export async function POST(request: Request) {
   // Resolve the host only after authorization; overlap with permitted history work.
   const urlPromise = getClaudeclawUrl()
   let contextParam = typeof body['context'] === 'string' ? body['context'] : undefined
+  // Título de la conversación (24 nov 2026): solo para el aviso del sistema cuando Levy termina o pregunta sin foco.
+  let tituloP: Promise<string | null> = Promise.resolve(null)
   if (chatSessionId && !chatSessionId.startsWith('sdk:')) {
     // Leer la thread con el SERVICE client (no el autenticado): en la app de
     // escritorio el usuario es el sintetico local y RLS le bloquea leer los
     // mensajes del owner. Ya autorizamos al requester (owner/admin) arriba.
     const service = createServiceClient()
+    const idSesion = chatSessionId
+    tituloP = Promise.resolve(service.from('chat_sessions').select('title').eq('id', idSesion).maybeSingle())
+      .then((r) => (typeof r.data?.title === 'string' ? r.data.title : null), () => null)
     const { data: recent } = await service
       .from('chat_messages')
       .select('content, metadata, created_at')
@@ -128,6 +133,7 @@ export async function POST(request: Request) {
 
   try {
     const CLAUDECLAW_URL = await urlPromise
+    const conversationTitle = await tituloP
     // Plazo hasta las cabeceras (7 oct 2026): el turno puede transmitir lo que dure, pero la conexión no puede
     // quedar colgada sin respuesta ocupando una de las 6 de WebKit.
     const upstream = await fetchConPlazoDeCabeceras(`${CLAUDECLAW_URL}/chat/stream`, {
@@ -152,6 +158,7 @@ export async function POST(request: Request) {
         ...(typeof body['turnId'] === 'string' && { turnId: body['turnId'] }),
         ...(typeof body['effort'] === 'string' && { effort: body['effort'] }),
         ...(chatSessionId && { chatSessionId }),
+        ...(conversationTitle && { conversationTitle: conversationTitle.slice(0, 120) }),
         ...(chatSessionId?.startsWith('sdk:') && { sdkSessionId: chatSessionId.slice(4) }),
         // Edición de un mensaje pasado: rebobina el contexto del SDK (fork). Match
         // por contenido (texto original) + ocurrencia desde el final (duplicados).

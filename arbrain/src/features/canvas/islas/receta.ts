@@ -94,6 +94,14 @@ export interface Receta extends Reservado {
   bloques: BloqueCrudo[]
   /** El cartel de lejos (ver `Lejos`). */
   lejos?: Lejos
+  /** v21 (30 nov): `false` = sin placa (ni fondo, ni borde, ni luz): la isla se apoya en el lienzo, para formas que no son
+   *  rectángulos (el foco es un anillo). Por defecto, con placa. */
+  placa?: boolean
+  /** 1 dic 2026: `"siempre"` = UNA sola interfaz a cualquier zoom. La isla no duerme ni se cambia por su dibujo ligero: el
+   *  componente vivo sigue a la cámara cuadro a cuadro, de lejos y de cerca, y solo se vuelve tocable cuando se lee (las
+   *  mismas reglas de despertar). Daniel (1 dic, sobre su calendario): «es un poco molesto que esté cambiando como
+   *  parpadeando entre interfaces. Si podemos dejar solo la original te lo agradecería». Por defecto, foto o vida. */
+  vida?: 'siempre'
 }
 
 export type Lectura = { ok: true; receta: Receta; errores: string[] } | { ok: false; errores: string[] }
@@ -148,6 +156,7 @@ export function leerReceta(x: unknown): Lectura {
   if (!bloques.length) return { ok: false, errores }
   if (x.variante !== undefined && !de(VARIANTES, x.variante)) errores.push(`Variante «${String(x.variante)}» no existe (${VARIANTES.join(', ')}).`)
   if (x.animacion !== undefined && !de(ANIMACIONES, x.animacion)) errores.push(`Animación «${String(x.animacion)}» no existe (${ANIMACIONES.join(', ')}).`)
+  if (x.vida !== undefined && x.vida !== 'siempre') errores.push(`«vida» solo puede ser "siempre" (dice ${JSON.stringify(x.vida)}).`)
   const receta: Receta = {
     esquema: ESQUEMA_RECETA,
     id: id ?? 'isla',
@@ -160,6 +169,8 @@ export function leerReceta(x: unknown): Lectura {
     ...(entero(x.alto, 120, 8000) ? { alto: entero(x.alto, 120, 8000)! } : {}),
     bloques,
     ...(x.lejos !== undefined ? leerLejos(x.lejos, errores) : {}),
+    ...(x.placa === false ? { placa: false } : {}),
+    ...(x.vida === 'siempre' ? { vida: 'siempre' as const } : {}),
     ...reservado(x, errores),
   }
   return { ok: true, receta, errores }

@@ -9,8 +9,9 @@
  *     la instalación de Daniel se compilan sin él: para ellas nada cambia.
  *
  * Sesión: la misma cookie de la app (`arbrain_escritorio`). En modo servidor `ARBRAIN_DESKTOP_SECRET` es la contraseña de
- * la persona (persistente en su carpeta de datos) y la cookie, que dura 30 días, lleva un token DERIVADO de ella
- * (`tokenSesionServidor` en desktop-auth.ts, M2 de la noche de seguridad 21→22 oct), nunca la contraseña.
+ * la persona (persistente en su carpeta de datos) y la cookie lleva un token DERIVADO de ella (`tokenSesionServidor` en
+ * desktop-auth.ts, M2 de la noche de seguridad 21→22 oct), nunca la contraseña. Desde el 27 nov 2026 dura 400 días y se
+ * renueva sola con el uso (`renuevaSesion`): mientras el teléfono la use, no vuelve a pedir código.
  * Puro (sin node:*): lo importan rutas, la página de entrada y pruebas.
  */
 import { esEdicionCliente } from './edicion'
@@ -32,10 +33,29 @@ export function urlControl(env: Env = process.env): string | null {
   return /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(u) ? u : null
 }
 
-export const DURACION_SESION_S = 30 * 24 * 60 * 60
+/**
+ * 400 días (27 nov 2026, Daniel: «no 30 días, porque añade fricción»): el tope que respetan Chrome y Safari para una
+ * cookie (RFC 6265bis recorta cualquier Max-Age mayor). Con la renovación deslizante del proxy, en la práctica es
+ * permanente mientras se use; para cortarla, Ajustes › Teléfono › «Cerrar sesión en todos» (sube la generación).
+ */
+export const DURACION_SESION_S = 400 * 24 * 60 * 60
 
 /**
- * Cookie de sesión del modo servidor: HttpOnly, SameSite=Strict, 30 días, solo esta web (host-only). `segura` (el
+ * ¿Esta petición renueva la cookie? Solo una página que se abre (navegación del navegador o del ícono de la pantalla de
+ * inicio) o un cambio de página dentro de la app (petición RSC de Next), por GET y ya con sesión válida. Las llamadas a
+ * `/api/` no: son muchas por minuto y no hace falta reescribir la cookie en cada una. Pura (tests/servidor/sesion-deslizante.test.ts).
+ */
+export function renuevaSesion(p: { metodo: string; ruta: string; conSesion: boolean; secFetchMode?: string | null; secFetchDest?: string | null; rsc?: string | null; accept?: string | null }): boolean {
+  if (!p.conSesion || (p.metodo !== 'GET' && p.metodo !== 'HEAD')) return false
+  if (p.ruta.startsWith('/api/') || p.ruta.startsWith('/_next/') || /\.[a-z0-9]{1,8}$/i.test(p.ruta)) return false
+  if (p.rsc === '1') return true
+  if (p.secFetchMode === 'navigate' || p.secFetchDest === 'document') return true
+  // Navegadores sin Sec-Fetch-* (iOS < 16.4): una petición que pide HTML es una página.
+  return !p.secFetchMode && !p.secFetchDest && (p.accept ?? '').includes('text/html')
+}
+
+/**
+ * Cookie de sesión del modo servidor: HttpOnly, SameSite=Strict, 400 días, solo esta web (host-only). `segura` (el
  * teléfono por HTTPS de Tailscale, 23 oct 2026) agrega `Secure`: el navegador nunca la manda en claro.
  */
 export function cookieSesion(nombre: string, valor: string, segura = false): string {

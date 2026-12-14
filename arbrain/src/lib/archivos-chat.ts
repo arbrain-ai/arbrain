@@ -99,3 +99,17 @@ export interface ArchivoFirmado {
   ver: boolean
   bytes: number
 }
+
+/**
+ * Un enlace http(s) del chat que apunta a un archivo servido por la propia app (`/api/…`, p. ej. un enlace firmado que
+ * Levy pegó tal cual). En la app instalada abrirlo en «otra pestaña» navega la misma ventana y deja a la persona sin
+ * salida (30 nov 2026); el chat lo abre en su visor. Devuelve la URL a abrir o null si es de otro sitio o una página de
+ * la app (esas tienen su propia navegación).
+ */
+export function urlArchivoMismoOrigen(href: string | undefined | null, origen: string): string | null {
+  if (!href) return null
+  let u: URL
+  try { u = new URL(href, origen) } catch { return null }
+  if (u.origin !== new URL(origen).origin) return null
+  return u.pathname.startsWith('/api/') ? u.pathname + u.search + u.hash : null
+}

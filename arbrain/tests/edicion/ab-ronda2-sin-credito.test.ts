@@ -75,8 +75,9 @@ test('primer arranque: la prueba de la llave llega a todo el arranque', () => {
   assert.match(p, /\{sinCredito && \([\s\S]*?<PasoRecarga cobra=\{llaves\.cobra\}/)
   assert.match(p, /useReprobarAlVolver\(paso === 'listo' && sinCredito, pruebaLlave\.probar\)/)
   assert.ok(!/'Levy conectado con tu llave'\s*:\s*'Sin llave/.test(p), 'ya no hay palomita verde por existir la llave')
-  // Lo que no existe no lleva palomita (secundaria #3 del A/B).
-  assert.match(p, /<Resumen tono="neutro">(\{tr\(')?Computer use no está disponible en este sistema/)
+  // Lo que no existe no lleva palomita (secundaria #3 del A/B). 24 nov 2026: lo que quedó por omisión va en una línea
+  // neutra (sin palomita: nadie lo eligió) y computer use solo se nombra donde existe.
+  assert.match(p, /<Resumen tono="neutro" porOmision>/)
   // La bienvenida ya no promete «Claude con tu cuenta».
   assert.match(p, /con tu propia cuenta: tu Claude Code/)
   assert.ok(!/Hablas con Claude con tu propia cuenta/.test(p))

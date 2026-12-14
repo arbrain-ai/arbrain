@@ -1,0 +1,268 @@
+{
+  "titulo": "La Escuela de Pan",
+  "ceja": "Plantilla · un negocio de ejemplo",
+  "pregunta": "¿Cómo llega alguien a su primera hogaza?",
+  "disposicion": "lazo",
+  "centro": {
+    "texto": "Que cualquiera pueda hornear su propio pan",
+    "sub": "el para qué de la escuela"
+  },
+  "pie": "Negocio inventado para enseñar: todos los números son de ejemplo. Cambia cada nodo por una parte de tu negocio y cada número por tu fuente.",
+  "nodos": [
+    {
+      "id": "video",
+      "texto": "Un video de pan",
+      "detalle": "Tres videos largos por semana en YouTube",
+      "simple": "Alguien ve en YouTube cómo sale del horno una hogaza perfecta y se queda con ganas de intentarlo.",
+      "forma": "pastilla",
+      "tono": "morado",
+      "icono": "video",
+      "tamano": "l",
+      "destino": "url:https://example.com/canal",
+      "accion": "Ver el canal",
+      "dato": {
+        "fuente": "bi:vistas-canal",
+        "agregar": "suma7",
+        "meta": 10000,
+        "unidad": "vistas en 7 días",
+        "ejemplo": 8400
+      },
+      "sello": {
+        "estado": "opera"
+      }
+    },
+    {
+      "id": "contacto",
+      "texto": "Te deja su WhatsApp",
+      "detalle": "A cambio de la receta gratis",
+      "simple": "Para recibir la receta gratis, deja su WhatsApp. Aquí se frena casi todo: muchos ven, pocos escriben.",
+      "forma": "caja",
+      "tono": "oro",
+      "icono": "mensaje",
+      "cuello": true,
+      "destino": "url:https://example.com/receta-gratis",
+      "accion": "Abrir la landing",
+      "dato": {
+        "fuente": "bi:visitas",
+        "agregar": "suma7",
+        "meta": 120,
+        "unidad": "contactos en 7 días",
+        "ejemplo": 46
+      },
+      "sello": {
+        "estado": "opera"
+      }
+    },
+    {
+      "id": "comunidad",
+      "texto": "Entra a la comunidad",
+      "detalle": "Una cuota pequeña al mes",
+      "simple": "Paga una cuota pequeña al mes y entra a la comunidad de panaderos.",
+      "forma": "caja",
+      "tono": "morado",
+      "icono": "comunidad",
+      "destino": "url:https://example.com/comunidad",
+      "accion": "Abrir la página de venta",
+      "dato": {
+        "fuente": "bi:altas",
+        "agregar": "suma7",
+        "meta": 12,
+        "unidad": "altas en 7 días",
+        "ejemplo": 9
+      },
+      "sello": {
+        "estado": "opera"
+      }
+    },
+    {
+      "id": "bienvenida",
+      "texto": "Su primer pan",
+      "detalle": "La bienvenida de la primera semana",
+      "simple": "Le dan la bienvenida y hornea su primer pan en los primeros siete días.",
+      "forma": "caja",
+      "tono": "cielo",
+      "icono": "chispa",
+      "destino": "url:https://example.com/bienvenida",
+      "accion": "Ver la bienvenida",
+      "dato": {
+        "fuente": "bi:lecciones",
+        "agregar": "suma7",
+        "meta": 80,
+        "unidad": "% termina la semana 1",
+        "ejemplo": 64
+      }
+    },
+    {
+      "id": "programa",
+      "texto": "El programa de 8 semanas",
+      "detalle": "24 lecciones de masa madre",
+      "simple": "Aprende la masa madre paso a paso, una lección por día. Todavía no sabemos cuántos la terminan: falta su sensor.",
+      "forma": "nota",
+      "tono": "acero",
+      "icono": "libro"
+    },
+    {
+      "id": "clases",
+      "texto": "Clases en vivo",
+      "detalle": "Dos por semana, con la comunidad",
+      "simple": "Dos veces por semana hornean juntos en vivo y se preguntan todo.",
+      "forma": "caja",
+      "tono": "esmeralda",
+      "icono": "calendario",
+      "destino": "url:https://example.com/clases",
+      "accion": "Ver las clases",
+      "dato": {
+        "fuente": "bi:comunidad",
+        "agregar": "prom7",
+        "meta": 50,
+        "unidad": "activos al día",
+        "ejemplo": 58
+      }
+    },
+    {
+      "id": "resultado",
+      "texto": "Su primera hogaza",
+      "detalle": "El resultado que vende todo lo demás",
+      "simple": "Saca del horno su primera hogaza con corteza dorada. Ese resultado es lo que vende todo lo demás.",
+      "forma": "circulo",
+      "tono": "oro",
+      "icono": "estrella",
+      "tamano": "l",
+      "dato": {
+        "fuente": "bi:altas-netas",
+        "agregar": "suma30",
+        "meta": 5,
+        "unidad": "casos con permiso",
+        "ejemplo": 3
+      },
+      "dentro": {
+        "titulo": "Su panadería en casa",
+        "pregunta": "Adentro de su resultado vive otro negocio completo",
+        "nodos": [
+          {
+            "id": "foto",
+            "texto": "La foto de su pan",
+            "detalle": "En su estado de WhatsApp",
+            "forma": "pastilla",
+            "tono": "morado",
+            "icono": "video",
+            "simple": "Sube la foto de su hogaza y sus vecinos la ven.",
+            "dato": {
+              "fuente": "bi:vistas-canal",
+              "meta": 40,
+              "unidad": "vistas",
+              "ejemplo": 31
+            }
+          },
+          {
+            "id": "pedido",
+            "texto": "Un vecino pide",
+            "forma": "rombo",
+            "tono": "oro",
+            "icono": "mensaje",
+            "simple": "Un vecino le escribe: «¿me vendes uno para el sábado?»",
+            "dato": {
+              "fuente": "bi:altas",
+              "meta": 10,
+              "unidad": "pedidos a la semana",
+              "ejemplo": 6
+            }
+          },
+          {
+            "id": "entrega",
+            "texto": "Lo entrega el sábado",
+            "forma": "caja",
+            "tono": "esmeralda",
+            "icono": "casa",
+            "simple": "Hornea el viernes en la noche y entrega el sábado temprano."
+          },
+          {
+            "id": "resena",
+            "texto": "Su vecino lo recomienda",
+            "forma": "circulo",
+            "tono": "oro",
+            "icono": "estrella",
+            "simple": "Le escribe a otro vecino: «tienes que probar este pan». La rueda vuelve a empezar."
+          }
+        ],
+        "aristas": [
+          {
+            "desde": "foto",
+            "hacia": "pedido"
+          },
+          {
+            "desde": "pedido",
+            "hacia": "entrega"
+          },
+          {
+            "desde": "entrega",
+            "hacia": "resena"
+          },
+          {
+            "desde": "resena",
+            "hacia": "foto",
+            "tipo": "vuelta",
+            "texto": "otro vecino la ve"
+          }
+        ],
+        "disposicion": "lazo",
+        "centro": {
+          "texto": "Una panadería en su cocina",
+          "sub": "su propio negocio"
+        }
+      }
+    },
+    {
+      "id": "asistente",
+      "texto": "Su asistente de IA",
+      "detalle": "Contesta dudas a cualquier hora",
+      "simple": "Un asistente de inteligencia artificial contesta las dudas de los alumnos a cualquier hora, para que nadie se atore.",
+      "forma": "hexagono",
+      "tono": "cielo",
+      "icono": "robot",
+      "tamano": "s"
+    }
+  ],
+  "aristas": [
+    {
+      "desde": "video",
+      "hacia": "contacto",
+      "texto": "receta gratis",
+      "tasa": true
+    },
+    {
+      "desde": "contacto",
+      "hacia": "comunidad",
+      "tipo": "fragil",
+      "texto": "le avisan del lanzamiento",
+      "tasa": true
+    },
+    {
+      "desde": "comunidad",
+      "hacia": "bienvenida"
+    },
+    {
+      "desde": "bienvenida",
+      "hacia": "programa"
+    },
+    {
+      "desde": "programa",
+      "hacia": "clases"
+    },
+    {
+      "desde": "clases",
+      "hacia": "resultado"
+    },
+    {
+      "desde": "asistente",
+      "hacia": "clases",
+      "tipo": "agente"
+    },
+    {
+      "desde": "resultado",
+      "hacia": "video",
+      "tipo": "vuelta",
+      "texto": "su foto vuelve como video"
+    }
+  ]
+}

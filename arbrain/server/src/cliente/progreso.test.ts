@@ -117,6 +117,45 @@ describe('puente de seguimiento', () => {
     expect((await p.enviar(true, fetcher)).resultado).toBe('sin_conexion')
   })
 
+  it('de un hábito privado no sale NADA, ni nombre, ni conteo, ni que existe, con o sin «compartir texto» (regla de la hoguera, 6 dic 2026)', async () => {
+    process.env.ARBRAIN_EDICION = 'cliente'
+    const raiz = cerebro()
+    // El privado se cumplió 5 de 7 días y el público 1: si el 5 aparece en cualquier salida, el conteo se filtró.
+    const cinco: Record<string, Record<string, { hecho: boolean }>> = Object.fromEntries([0, 1, 2, 3, 4].map(i => [new Date(AHORA - i * DIA).toISOString().slice(0, 10), { diario_intimo: { hecho: true } }]))
+    cinco['2026-10-21'] = { ...cinco['2026-10-21'], gym: { hecho: true } }
+    writeFileSync(join(raiz, '.claude/plan/habitos.json'), JSON.stringify({ version: 1, habitos: [
+      { clave: 'gym', nombre: 'Gym', activo: true },
+      { clave: 'diario_intimo', nombre: 'Diario íntimo', activo: true },
+      { clave: 'clave_reveladora', activo: true }, // sin nombre: antes salía la clave
+    ], registro: cinco }))
+    writeFileSync(join(raiz, '.claude/plan/habitos-atomicos.json'), JSON.stringify({ identidad: 'Soy alguien que se cuida', habitos: {
+      gym: { senal: '9:30', dosMinutos: 'ir' },
+      diario_intimo: { senal: '22:00', dosMinutos: 'una línea', privado: true, alias: 'Hábito 3' },
+      clave_reveladora: { senal: '', dosMinutos: '', privado: true },
+    }, actualizado: null }))
+    const p = new Progreso(db(), tmp('datos-'), () => raiz, () => AHORA)
+    const llamadas: string[] = []
+    const fetcher = (async (_url: string, init: RequestInit) => { llamadas.push(String(init.body)); return new Response('{"ok":true}', { status: 200 }) }) as unknown as typeof fetch
+    const sinPrivados = (salida: string, publicos: unknown) => {
+      const x = JSON.parse(salida) as { habitos: Array<{ dias_7: number }>; habitos_activos: number }
+      expect(x.habitos).toEqual(publicos) // solo el público: ni entrada, ni conteo del privado
+      expect(x.habitos_activos).toBe(1) // ni siquiera cuenta que existe
+      expect(x.habitos.some(h => h.dias_7 === 5)).toBe(false)
+      expect(salida).not.toMatch(/diario|íntimo|clave_reveladora|Hábito 3|una línea|Soy alguien/i)
+    }
+
+    for (const compartir of [true, false]) {
+      p.conectar('arb_' + 'p'.repeat(43), undefined, compartir)
+      const publicos = [compartir ? { dias_7: 1, nombre: 'Gym' } : { dias_7: 1 }]
+      expect((await p.enviar(true, fetcher)).resultado).toBe('enviado')
+      for (const salida of [JSON.stringify(p.senal()), JSON.stringify(p.resumen().vista_previa), llamadas.at(-1)!]) sinPrivados(salida, publicos)
+    }
+
+    // Principios ilegibles: no se sabe cuál es privado, así que no sale ningún hábito (falla cerrada).
+    writeFileSync(join(raiz, '.claude/plan/habitos-atomicos.json'), '{ roto')
+    expect(p.senal()).toMatchObject({ habitos: [], habitos_activos: 0 })
+  })
+
   it('token rechazado queda anotado y no cuenta como envío', async () => {
     process.env.ARBRAIN_EDICION = 'cliente'
     const dir = tmp('datos-')

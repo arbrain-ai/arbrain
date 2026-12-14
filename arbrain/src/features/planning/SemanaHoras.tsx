@@ -52,8 +52,9 @@ const ANGOSTO = 700
 const MANTENER_MS = 320
 /** El canal de horas en angosto (igual que `--canal` en el CSS): lo que queda es para los días. */
 const CANAL_ANGOSTO = 38
-/** Con `llenar`, la hora vive entre estos dos altos (px): legible en pantallas cortas, sin bloques gigantes en las altas. */
-const HORA_MIN_LLENAR = 26, HORA_MAX_LLENAR = 72
+/** Con `llenar`, la hora se escala al alto que hay (30 nov 2026, el dueño: «no quiero que haya scroll»): el tope de abajo solo evita
+ *  una rejilla degenerada; el de arriba, bloques gigantes en pantallas altas. Antes el piso era 26 px y en pantallas cortas desbordaba. */
+const HORA_MIN_LLENAR = 8, HORA_MAX_LLENAR = 72
 const claveDias = (donde: string) => `arbrain:planning:semana-dias:${donde}`
 /** 3 · 4 · 7 días a la vez en angosto, por superficie (el chat); null = los que quepan. */
 function useDiasVista(donde: string): [DiasVista | null, (n: DiasVista) => void] {
@@ -579,7 +580,7 @@ export function SemanaHoras({ dias: diasFijos, semana, inicio, onVentana, sinBar
     <div role="grid" aria-label={etiquetaGrid} className={h.tabla}>
       {/* La cabecera, pegada arriba al hacer scroll (10 oct 2026): días y franja de día completo. Sigue al riel en horizontal y también
           desliza los días (`data-carril`: PlanningCalendar no lo convierte en otro periodo). */}
-      <div ref={cabecera} className={h.rielCab} data-carril={angosto || desliza || undefined} data-plegada={plegada || undefined}>
+      <div ref={cabecera} className={h.rielCab} data-carril={angosto || desliza || undefined} data-plegada={plegada || undefined} data-sin-franja={!conFranja && !tramos.length || undefined}>
         <div className={h.lienzo} role="row">
           {/* Encabezado: día, número, hoy. Un toque abre ese Día. */}
           <div className={`${h.esquina} ${h.cab}`} aria-hidden>{zona && <span className={h.zona}>{zona}</span>}</div>
@@ -588,8 +589,9 @@ export function SemanaHoras({ dias: diasFijos, semana, inicio, onVentana, sinBar
             <small>{minimo ? etiquetaCorta(d).slice(0, 2) : etiquetaCorta(d)}</small><b>{Number(d.slice(8))}</b>
           </button>)}
 
-          {/* La franja: la ⭐ del día y lo de día completo. Plegada, una línea por día; un toque la abre (y la esquina la vuelve a plegar). */}
-          <div className={`${h.esquina} ${h.franja}`}>
+          {/* La franja: la ⭐ del día y lo de día completo. Plegada, una línea por día; un toque la abre (y la esquina la vuelve a plegar).
+              Sin nada de día completo en lo visible no se pinta (30 nov 2026): era una fila vacía bajo los números. */}
+          {conFranja && <><div className={`${h.esquina} ${h.franja}`}>
             {onTodoElDia && conFranja && <button className={h.plegar} onClick={onTodoElDia} aria-expanded={!plegada} aria-label={plegada ? tr('Abrir lo de día completo') : tr('Plegar lo de día completo')}
               title={plegada ? tr('Ver todo lo de día completo') : tr('Plegar a una línea')}><svg viewBox="0 0 12 12" aria-hidden><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
           </div>
@@ -605,7 +607,7 @@ export function SemanaHoras({ dias: diasFijos, semana, inicio, onVentana, sinBar
                   {e && <span className={h.estrella} data-cumplido={e.cumplido || undefined} title={e.titulo}>{ESTRELLA}<span>{e.titulo}</span></span>}
                   {marcas.map(m => <button key={m.id} className={`${h.marca} ev-color`} style={estiloEvento(m.color) as CSSProperties} title={m.titulo} onClick={m.abrir} disabled={!m.abrir}><span>{m.titulo}</span></button>)}
                 </>}
-            </div> })}
+            </div> })}</>}
           {/* Lo de varios días (25 oct 2026): una barra por evento que cruza sus días, nunca repetida en cada columna. */}
           {tramos.length > 0 && <>
             <div className={`${h.esquina} ${h.barrasEsquina}`} aria-hidden />

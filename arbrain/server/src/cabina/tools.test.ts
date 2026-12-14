@@ -9,6 +9,15 @@ describe('cabina', () => {
     expect(titular('# X\nEs la fuente del About: «Deja a la IA trabajando por ti», tres clases.', '')).toMatch(/^«Deja a la IA/)
     expect(titular('# X\n1 ene · FIRMADO por la persona: «lanzar el 15». Precio 1,234 y tope 9 se reconfirman.', '')).toBe('Precio 1,234 y tope 9 se reconfirman.')
   })
+  it('avatar y oferta leen la skill de marketing vigente (por escalas, 24 nov) y su ancla sigue ahí', async () => {
+    const { libroDelNegocio } = await import('./negocio.js')
+    const { tarjetas } = await libroDelNegocio()
+    const primera = (s: string) => tarjetas.find(t => t.seccion === s)!.fuentes[0]
+    expect(primera('avatar')).toMatchObject({ ruta: expect.stringContaining('arquitectura-marketing/references/4-persona/README.md'), existe: true })
+    expect(primera('avatar').titular).toMatch(/^«quiere apalancarse de la ia/)
+    expect(primera('oferta')).toMatchObject({ ruta: expect.stringContaining('arquitectura-marketing/references/5-decision/README.md'), existe: true })
+    expect(primera('oferta').titular).toMatch(/^«Triplica tu inversión/)
+  })
   it('titular con ancla: una frase partida en dos líneas del markdown sale entera', async () => {
     const { titular } = await import('./negocio.js')
     expect(titular('# X\n\nEn 90 días, tu Cerebro Artificial vendiéndolo a negocios, sin\ncontratar a nadie ni vender tus horas. Más.\n', '', /^En 90 días/))
@@ -46,7 +55,7 @@ describe('cabina', () => {
     expect(((await handle({ id: 2, method: 'tools/list' })) as { result: { tools: unknown[] } }).result.tools).toHaveLength(CABINA_TOOLS.length)
     expect(await handle({ id: 3, method: 'tools/call', params: { name: 'mostrar', arguments: { vista: 'centro' } } })).toMatchObject({ result: { isError: false } })
     expect(await handle({ method: 'notifications/initialized' })).toBeNull()
-    expect(cabinaDynamicTools().map(t => t.name)).toEqual(['cabina_mostrar', 'cabina_archivero', 'cabina_panel', 'cabina_abrir', 'cabina_atender', 'cabina_delegar', 'cabina_retomar', 'cabina_detener', 'cabina_interactivo', 'cabina_cerrar', 'cabina_ayuda'])
+    expect(cabinaDynamicTools().map(t => t.name)).toEqual(['cabina_mostrar', 'cabina_archivero', 'cabina_panel', 'cabina_abrir', 'cabina_atender', 'cabina_delegar', 'cabina_retomar', 'cabina_detener', 'cabina_interactivo', 'cabina_cerrar', 'cabina_ayuda', 'cabina_mapa'])
   })
   it('la vista vive en el chat; fijar es opcional y explícito (panel-claridad)', () => {
     expect(parseMostrar({ vista: 'calendario' }).fijar).toBeUndefined()

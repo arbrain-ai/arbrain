@@ -15,7 +15,7 @@ export type Permisos = 'bypass' | 'auto' | 'acceptEdits'
 export type { Perfil } from '../perfiles.js'
 import type { Perfil } from '../perfiles.js'
 /** Lo que el adaptador recibe para aplicar el perfil: cuál es y, si el CLI acepta ganchos, el comando de la guardia. */
-export interface PerfilTurno { perfil?: Perfil; /** Comando de shell del gancho PreToolUse (`guardia-perfil.ts`). */ guardia?: string }
+export interface PerfilTurno { perfil?: Perfil; /** Comando de shell del gancho PreToolUse (`guardia-perfil.ts`). */ guardia?: string; /** Perfil de contexto (14 dic 2026, perfil-trabajo.ts): «trabajo» = sin RETRATO, MAPA, now ni negocio. */ contexto?: 'trabajo' | 'completo' }
 
 /** Niveles de `claude --effort` (2.1.285), de menos a más. Codex los recibe como model_reasoning_effort (max → xhigh).
  *  Es el respaldo de forma: antes de lanzar, `catalogo-delegar.ts` valida contra el catálogo vivo de cada motor. */

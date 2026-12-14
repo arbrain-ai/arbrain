@@ -19,15 +19,23 @@
  * Re-aceptación corta (0.2.18, 31 oct 2026, PROPUESTA 80/20 #12): quien ya terminó la bienvenida y actualiza con textos
  * nuevos (`reaceptacion`, lo decide la página en el servidor) abre directo en «legal» y luego «autonomía»; al guardar
  * vuelve al chat. Nombre, llaves, monitoreo, «Dónde vive» y «Listo» no se repiten.
+ * 24 nov 2026 (firmado por el dueño: «recorta la bienvenida a 3 pasos (nombre, privacidad y llaves, y listo); lo demás con
+ * valor por omisión y Levy lo ofrece el primer día»): la primera vez son cuatro pantallas, bienvenida → privacidad →
+ * llaves → listo. Autonomía, computer use, monitoreo y «Dónde vive» ya no se preguntan ni se guardan aquí: se quedan como
+ * los dejó el código (el daemon nace en «Automático en mi carpeta»; computer use y monitoreo apagados) y «Listo» lo dice
+ * en una línea, leído del daemon. El paso «autonomía» sigue solo para la re-aceptación corta.
+ * 7 dic 2026 (Daniel: «todo activado desde el inicio manos y todo… autonomo desde el inicio bajo el riesgo del usuario…
+ * el usuario no deberia salir con claude code a darle permisos de todo»): la pantalla «Privacidad» muestra también el
+ * texto del modo Autónomo y su única casilla lo acepta todo. Al continuar, el daemon recibe la aceptación de Autónomo
+ * (versión y huella del texto, como siempre) y computer use queda encendido donde existe. Si el daemon no da el texto,
+ * se sigue en «Automático en mi carpeta» y «Listo» lo dice. La re-aceptación corta conserva su paso de autonomía, con
+ * computer use marcado.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, HardDrive, KeyRound, Loader2, MousePointerClick, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, HardDrive, KeyRound, Loader2, MousePointerClick, ShieldCheck, Sparkles } from 'lucide-react'
 import { Retrato } from '@/shared/components/Retrato'
-import { DocumentosLegales } from './DocumentosLegales'
-import { PanelCaminos } from './PanelCaminos'
-import { caminoActual } from '../lib/caminos'
+import { DocumentosLegales, Texto } from './DocumentosLegales'
 import { Aviso, PanelLlaves, PasoRecarga, usePruebaConexion, useReprobarAlVolver, type EstadoPanel } from './PanelLlaves'
-import { fijarConsentimiento, PanelMonitoreo } from './PanelMonitoreo'
 import { VERSION_TEXTOS } from '../textos/legales'
 import { avisoSinSandbox, type EstadoSandbox } from '@/features/permisos/lib/confirmacion'
 import { explicacionComputerUse } from '@/features/permisos/lib/disponibilidad'
@@ -37,7 +45,7 @@ import { ETIQUETA, pasosVisibles, type Paso } from '../lib/pasos'
 import { reprobarAlVolver } from '../lib/llaves'
 import { useTheme } from '@/shared/contexts/theme-context'
 import s from './bienvenida.module.css'
-import { tr } from '@/shared/i18n'
+import { localeIntl, tr } from '@/shared/i18n'
 import { SelectorIdioma } from '@/features/configuracion/components/SeccionIdioma'
 
 
@@ -73,14 +81,16 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
   const pruebaLlave = usePruebaConexion()
   const sinCredito = llavesListas && llaves.motor !== 'suscripcion' && reprobarAlVolver(pruebaLlave.prueba)
   const [sandbox, setSandbox] = useState<EstadoSandbox | null>(demo ? { disponible: demo.permisos.sandbox, sistema: demo.permisos.sandbox ? 'macos' : 'windows' } : null)
-  // ¿Esta instalación vive en el servidor de la persona (nube.sh)? Cambia el paso «Dónde vive» y los textos de «es tuyo».
+  // ¿Esta instalación vive en el servidor de la persona (nube.sh)? Cambia los textos de «es tuyo» y la línea de «Listo».
   const [enServidor, setEnServidor] = useState(false)
-  const [monitoreo, setMonitoreo] = useState(false)
-  // ¿Este build tiene a dónde enviar el monitoreo? Sin destino (o sin respuesta del daemon) el paso no se muestra.
+  // Monitoreo (ya no es paso): ¿este build tiene a dónde enviar y la persona lo encendió? Solo para la línea de «Listo».
   const [conMonitoreo, setConMonitoreo] = useState(false)
+  const [monitoreo, setMonitoreo] = useState(false)
   // Computer use: ¿existe en este sistema (macOS y Windows)? Sin respuesta, la casilla no se muestra (lado seguro).
   const [cu, setCu] = useState<{ disponible: boolean; plataforma: string }>(demo ? { disponible: true, plataforma: demo.permisos.sandbox ? 'darwin' : 'win32' } : { disponible: false, plataforma: '' })
-  const [computerUse, setComputerUse] = useState(false)
+  // 7 dic 2026: marcado por omisión (todo encendido desde el inicio); la persona lo apaga en Ajustes cuando quiera.
+  const [computerUse, setComputerUse] = useState(true)
+  const [verTextoAutonomo, setVerTextoAutonomo] = useState(false)
   // Autonomía (0.2.15): el nivel elegido (Autónomo marcado por defecto) y las dos casillas, que nacen vacías.
   const [permisos, setPermisos] = useState<EstadoPermisosLevy | null>(demo?.permisos ?? null)
   const [modo, setModo] = useState<ModoPermisos>('autonomo')
@@ -102,12 +112,11 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
       if (j.sandbox && typeof j.sandbox.disponible === 'boolean') setSandbox(j.sandbox)
     }).catch(() => setError(tr('No pude hablar con tu Arbrain local. Cierra y vuelve a abrir la app.')))
     fetch('/api/monitoreo', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
-      .then((j: { endpoint_configurado?: boolean } | null) => setConMonitoreo(j?.endpoint_configurado === true))
+      .then((j: { endpoint_configurado?: boolean; consentimiento?: { acepto?: boolean } | null } | null) => { setConMonitoreo(j?.endpoint_configurado === true); setMonitoreo(j?.consentimiento?.acepto === true) })
       .catch(() => setConMonitoreo(false))
     fetch('/api/manos/interruptor', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
       .then((j: { disponible?: boolean; plataforma?: string; encendido?: boolean } | null) => {
         setCu({ disponible: j?.disponible === true, plataforma: typeof j?.plataforma === 'string' ? j.plataforma : '' })
-        if (j?.encendido === true) setComputerUse(true)
       })
       .catch(() => setCu({ disponible: false, plataforma: '' }))
     // El texto del modo Autónomo, su versión y su huella: del daemon, nunca de la app. Si ya había un nivel (el texto cambió
@@ -141,7 +150,24 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
     setOcupado(true); setError(null)
     try {
       if (paso === 'bienvenida') { if (nombre.trim() !== (estado?.nombre ?? '')) await post({ accion: 'nombre', nombre }) }
-      if (paso === 'legal') await post({ accion: 'aceptar', version: VERSION_TEXTOS })
+      if (paso === 'legal') {
+        await post({ accion: 'aceptar', version: VERSION_TEXTOS })
+        // Primera vez (7 dic 2026): aceptar los textos acepta Autónomo y enciende computer use. Sin texto del daemon no se
+        // inventa la aceptación: se sigue en el nivel que tenga y «Listo» lo dice.
+        if (!reaceptacion && !demo) {
+          if (permisos?.texto && !(permisos.modo === 'autonomo' && vigente)) {
+            const r = await fetch('/api/seguridad/permisos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoAceptacion(permisos.texto, 'bienvenida')) })
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? tr('No pude activar el modo Autónomo.'))
+            const nuevo = await r.json().catch(() => null) as EstadoPermisosLevy | null
+            setPermisos(nuevo?.modo ? { ...permisos, ...nuevo } : { ...permisos, modo: 'autonomo' })
+          }
+          if (cu.disponible) {
+            const c = await fetch('/api/manos/interruptor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ encendido: true }) })
+            if (!c.ok) throw new Error((await c.json().catch(() => ({}))).error ?? tr('No pude encender computer use.'))
+            setComputerUse(true)
+          }
+        }
+      }
       if (paso === 'autonomia') {
         // El nivel va al daemon con el secreto de la app (la ruta lo pone). Autónomo lleva la versión y la huella del texto
         // que la persona leyó; si el daemon tiene otro texto, responde 409 y se vuelve a cargar.
@@ -156,7 +182,6 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
           }
         }
       }
-      if (paso === 'monitoreo' && conMonitoreo) await fijarConsentimiento(monitoreo)
       if (paso === 'listo') {
         const j = await post({ accion: 'completar' }) as { sesion?: string }
         // Recarga completa: entra al shell de la app (ya con el primer arranque cumplido) en la conversación de bienvenida.
@@ -167,7 +192,7 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
       if (ultimo) { window.location.replace('/chat'); return }
       ir(PASOS[i + 1])
     } catch (e) { setError(e instanceof Error ? e.message : tr('No pude guardar. Reintenta.')) } finally { setOcupado(false) }
-  }, [paso, nombre, estado?.nombre, computerUse, cu.disponible, monitoreo, conMonitoreo, i, PASOS, ultimo, modo, permisos, vigente, demo])
+  }, [paso, nombre, estado?.nombre, computerUse, cu.disponible, i, PASOS, ultimo, modo, permisos, vigente, demo, reaceptacion])
 
   // Vuelta 2 del primer uso (3 nov 2026): quien pulsó «Iniciar sesión con Claude» en Llaves no vuelve a tocar nada; en
   // cuanto su Claude Code tiene sesión y Levy lo usa, el arranque sigue solo al paso siguiente (una vez).
@@ -184,6 +209,15 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
   const botonDiscreto = (paso === 'llaves' && (!llavesListas || sinCredito)) || (paso === 'listo' && sinCredito)
   const textoBoton = paso === 'bienvenida' ? tr('Empezar') : paso === 'legal' ? tr('Aceptar y continuar') : paso === 'llaves' && !llavesListas ? tr('Continuar sin llave') : paso === 'llaves' && sinCredito ? tr('Continuar sin crédito') : paso === 'autonomia' && modo === 'autonomo' ? (reaceptacion && vigente ? tr('Seguir en modo autónomo') : tr('Empezar en modo autónomo')) : paso === 'listo' ? tr('Hablar con Levy') : reaceptacion && ultimo ? tr('Guardar y volver a Levy') : tr('Continuar')
   const nombreModo = tr(NOMBRE_MODO[modo])
+  // El nivel que de verdad tiene el daemon (en la primera vez ya no se elige aquí). Sin respuesta, no se nombra.
+  const modoActual = permisos?.modo
+  // «Listo» (24 nov 2026): lo que quedó por omisión, en una sola línea y leído de donde vive cada cosa.
+  const porOmision = new Intl.ListFormat(localeIntl(), { type: 'conjunction' }).format([
+    ...(modoActual ? [tr('Levy en «{modo}»', { modo: tr(NOMBRE_MODO[modoActual]) })] : []),
+    ...(cu.disponible ? [computerUse ? tr('computer use encendido') : tr('computer use apagado')] : []),
+    ...(conMonitoreo ? [monitoreo ? tr('compartes tu avance (solo cifras)') : tr('monitoreo apagado')] : []),
+    enServidor ? tr('vive en tu servidor') : tr('vive en esta computadora'),
+  ])
 
   return (
     // Alto fijo con scroll propio (29 oct 2026, un fundador con pantalla de 1280×720 no llegaba al botón): html y body
@@ -219,7 +253,7 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
               <ul className="mx-auto mt-6 grid max-w-[460px] gap-2.5 text-left">
                 <Punto icono={<HardDrive className="size-4" />} titulo={tr('Es tuyo')}>{enServidor ? tr('Tu memoria, tus conversaciones y tus archivos se quedan en tu servidor, rentado a tu nombre.') : tr('Tu memoria, tus conversaciones y tus archivos se quedan en esta computadora.')}</Punto>
                 <Punto icono={<KeyRound className="size-4" />} titulo={tr('Con tus llaves')}>{tr('Levy trabaja con tu propia cuenta: tu Claude Code (Pro o Max) o tu llave, que va al llavero del sistema.')}</Punto>
-                <Punto icono={<ShieldCheck className="size-4" />} titulo={tr('Bajo tu mando')}>{tr('Tú eliges cuánto te pregunta: desde un clic para todo hasta el modo Autónomo con una red mínima. Para cambiarlo o pausar todo, toca el botón del modelo, abajo junto a donde escribes.')}</Punto>
+                <Punto icono={<ShieldCheck className="size-4" />} titulo={tr('Bajo tu mando')}>{tr('Empieza en modo Autónomo, con todo encendido y una red mínima: no toca tu dinero ni tus contraseñas. Para que te pregunte más o pausar todo, toca el botón del modelo, abajo junto a donde escribes.')}</Punto>
               </ul>
               <label className="mx-auto mt-6 block max-w-[320px] text-left">
                 <span className="text-[13px] font-medium text-foreground/90">{tr('¿Cómo te llamo?')} <span className="font-normal text-muted">{tr('(opcional)')}</span></span>
@@ -234,9 +268,33 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
                 ? tr('Léelos con calma y acéptalos para seguir. Tu nombre, tus llaves y lo demás que elegiste se quedan como estaban.')
                 : tr('Léelos con calma. Arbrain corre en tu computadora y tus datos son tuyos.')} />
               <DocumentosLegales />
+              {!reaceptacion && permisos?.texto && (
+                <section className="mt-2 rounded-2xl border border-brand/30 bg-brand/[0.05]" data-texto-autonomo>
+                  <button type="button" onClick={() => setVerTextoAutonomo(v => !v)} aria-expanded={verTextoAutonomo} aria-controls="legal-autonomo"
+                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left hover:bg-foreground/[0.03] focus-visible:outline-2 focus-visible:outline-brand">
+                    <Sparkles className="size-4 shrink-0 text-brand-ink" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-foreground">{permisos.texto.titulo}</span>
+                      <span className="block text-[12.5px] leading-snug text-muted">{cu.disponible
+                        ? tr('Empiezas en Autónomo y con computer use encendido: tu Levy actúa y usa tu pantalla sin pedirte un clic en cada paso.')
+                        : tr('Empiezas en Autónomo: tu Levy actúa sin pedirte un clic en cada paso.')}</span>
+                    </span>
+                    <span className="shrink-0 text-[12px] text-muted">{verTextoAutonomo ? tr('Cerrar') : tr('Leer')}</span>
+                    <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${verTextoAutonomo ? 'rotate-180' : ''}`} aria-hidden />
+                  </button>
+                  {verTextoAutonomo && (
+                    <div id="legal-autonomo" className="max-h-72 overflow-y-auto overscroll-contain border-t border-border-subtle px-4 py-3" tabIndex={0} aria-label={permisos.texto.titulo}>
+                      <Texto cuerpo={permisos.texto.cuerpo} />
+                      <ul className="mt-3 list-disc space-y-1 pl-5 text-[13px] text-foreground/85">{permisos.texto.casillas.map(c => <li key={c}>{c}</li>)}</ul>
+                    </div>
+                  )}
+                </section>
+              )}
               <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-border-subtle bg-surface/70 p-4">
                 <input type="checkbox" checked={acepto} onChange={e => setAcepto(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" />
-                <span className="text-[13.5px] leading-relaxed text-foreground/90">{tr('Leí y acepto el aviso de privacidad, los términos de uso y la licencia de Arbrain.')}</span>
+                <span className="text-[13.5px] leading-relaxed text-foreground/90">{!reaceptacion && permisos?.texto
+                  ? tr('Leí y acepto el aviso de privacidad, los términos de uso, la licencia de Arbrain y el modo Autónomo. Entiendo que mi Levy actúa sin pedirme un clic en cada paso, bajo mi responsabilidad, y que lo cambio cuando quiera en Ajustes.')
+                  : tr('Leí y acepto el aviso de privacidad, los términos de uso y la licencia de Arbrain.')}</span>
               </label>
             </div>
           )}
@@ -279,22 +337,6 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
             </div>
           )}
 
-          {paso === 'monitoreo' && (
-            <div>
-              <Encabezado refTitulo={titulo} titulo={tr('Tu avance en el programa')} sub={tr('Si quieres, Arbrain le comparte a tu programa cifras de tu avance para acompañarte. Viene apagado.')} />
-              <PanelMonitoreo pendiente={monitoreo} onPendiente={setMonitoreo} />
-            </div>
-          )}
-
-          {paso === 'donde' && (
-            <div>
-              <Encabezado refTitulo={titulo} titulo={tr('¿Dónde vive tu Arbrain?')} sub={enServidor
-                ? tr('Tu Arbrain vive en tu servidor: lo abres desde cualquier navegador o tu teléfono con Tailscale, aunque tu computadora esté apagada. Estos son los tres caminos; cambiar o sumar otro es pegar un prompt en Claude Code.')
-                : tr('Tu Arbrain vive en esta computadora. Estos son los tres caminos; cambiar o sumar tu servidor es pegar un prompt en Claude Code.')} />
-              <PanelCaminos actual={caminoActual(enServidor)} />
-            </div>
-          )}
-
           {paso === 'listo' && (
             <div className="text-center">
               <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-brand/15 text-brand-ink"><Sparkles className="size-6" aria-hidden /></div>
@@ -306,19 +348,16 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
                   : sinCredito ? <Resumen tono="alerta"><b className="font-semibold">{tr('Conectado, falta crédito.')}</b> {tr('Levy no podrá responder hasta que recargues.')}</Resumen>
                   : llaves.motor === 'suscripcion' ? <Resumen tono="ok">{pruebaLlave.prueba?.ok ? tr('Levy conectado y probado con tu Claude Code') : tr('Levy conectado con tu Claude Code (tu suscripción)')}</Resumen>
                   : <Resumen tono="ok">{pruebaLlave.prueba?.ok ? tr('Levy conectado y probado con tu cuenta') : tr('Levy conectado con tu llave')}</Resumen>}
-                <Resumen tono="ok">{modo === 'autonomo' ? tr('Modo Autónomo: Levy actúa sin pedirte clic, salvo dinero, secretos, borrados grandes y envíos a muchos') : modo === 'carpeta' ? tr('Automático en mi carpeta: Levy pregunta antes de lo que sale de tu computadora') : tr('Preguntar siempre: Levy te pide un clic para casi todo')}</Resumen>
-                {cu.disponible
-                  ? <Resumen tono="ok">{computerUse ? (modo === 'autonomo' ? tr('Computer use encendido; en Autónomo queda como lo dejes') : tr('Computer use encendido por esta apertura; lo irreversible te pide tu clic')) : tr('Computer use apagado: lo enciendes en Ajustes › Esta computadora')}</Resumen>
-                  : <Resumen tono="neutro">{tr('Computer use no está disponible en este sistema; Levy trabaja con tus archivos y en el chat')}</Resumen>}
-                {conMonitoreo && <Resumen tono="ok">{monitoreo ? tr('Compartes tu avance (solo cifras)') : tr('Monitoreo apagado: no sale nada')}</Resumen>}
-                {sandbox && !sandbox.disponible && modo !== 'autonomo' && <Resumen tono="neutro">{tr('Terminal sin sandbox en este equipo: cada comando te pedirá un clic')}</Resumen>}
+                <Resumen tono="neutro" porOmision>{tr('Por omisión: {lista}. Puedes cambiarlo en Ajustes y Levy te lo propone en tu primer día.', { lista: porOmision })}</Resumen>
+                {sandbox && !sandbox.disponible && modoActual !== 'autonomo' && <Resumen tono="neutro">{tr('Terminal sin sandbox en este equipo: cada comando te pedirá un clic')}</Resumen>}
+                {sandbox && !sandbox.disponible && modoActual === 'autonomo' && <Resumen tono="neutro">{tr('En Windows no hay caja de arena: Autónomo corre comandos directo en tu computadora.')}</Resumen>}
               </ul>
               {sinCredito && (
                 <div className="mx-auto max-w-[420px]">
                   <PasoRecarga cobra={llaves.cobra} onReintentar={() => void pruebaLlave.probar()} probando={pruebaLlave.probando} className="mt-4" />
                 </div>
               )}
-              {sandbox && !sandbox.disponible && modo !== 'autonomo' && <Aviso tono="info" className="mx-auto mt-4 max-w-[420px] text-left">{tr(avisoSinSandbox(sandbox))}</Aviso>}
+              {sandbox && !sandbox.disponible && modoActual !== 'autonomo' && <Aviso tono="info" className="mx-auto mt-4 max-w-[420px] text-left">{tr(avisoSinSandbox(sandbox))}</Aviso>}
             </div>
           )}
 
@@ -374,10 +413,10 @@ function Opcion({ activa, onElegir, titulo, detalle, etiqueta, icono }: { activa
 }
 
 /** `ok` palomita verde; `alerta` ámbar con «!»; `neutro` un punto (lo que no está mal pero tampoco es un logro). */
-function Resumen({ tono, children }: { tono: 'ok' | 'alerta' | 'neutro'; children: React.ReactNode }) {
+function Resumen({ tono, porOmision, children }: { tono: 'ok' | 'alerta' | 'neutro'; porOmision?: boolean; children: React.ReactNode }) {
   const color = tono === 'ok' ? 'bg-success/15 text-success' : tono === 'alerta' ? 'bg-warning/15 text-warning' : 'bg-foreground/10 text-muted'
   return (
-    <li className="flex items-start gap-2.5" data-tono={tono}>
+    <li className="flex items-start gap-2.5" data-tono={tono} data-por-omision={porOmision || undefined}>
       <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${color}`} aria-hidden>{tono === 'ok' ? <Check className="size-3" /> : tono === 'alerta' ? '!' : <span className="size-1.5 rounded-full bg-current" />}</span>
       <span className="text-foreground/90">{children}</span>
     </li>

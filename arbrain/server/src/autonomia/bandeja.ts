@@ -102,6 +102,8 @@ export interface TarjetaBandeja {
   /** El órgano del negocio que toca (mapa v16, 14 nov 2026): el mapa la pinta sobre ese órgano. La declara quien la sube
    *  (`decidir --organo`); si no la declara, la da su categoría (`ORGANO_DE_CATEGORIA`); si tampoco, vive solo en la bandeja. */
   organo?: OrganoTarjeta
+  /** Cerrada por Levy: su evidencia o su motivo (14 dic 2026). */
+  cierre?: string
 }
 /** El órgano por defecto de una tarjeta que no lo declara: publicar es de Marketing y pagar de Finanzas. Contactar y borrar
  *  pueden ser de cualquiera: sin declarar, no se pintan sobre ningún órgano (nunca se adivina por palabras). */
@@ -123,6 +125,7 @@ export function tarjeta(c: Confirmacion): TarjetaBandeja {
     ...((c.persona ?? (c.categoria === 'enviar' ? personaDe(c.titulo || c.resumen) : null)) ? { persona: c.persona ?? personaDe(c.titulo || c.resumen)! } : {}),
     ...(c.imagen ? { imagen: c.imagen } : {}),
     ...((c.organo ?? ORGANO_DE_CATEGORIA[c.categoria]) ? { organo: c.organo ?? ORGANO_DE_CATEGORIA[c.categoria]! } : {}),
+    ...(c.cierre ? { cierre: c.cierre } : {}),
   }
 }
 
@@ -158,8 +161,58 @@ export function vistaBandeja(store: Confirmaciones, ahora = Date.now()) {
     vencidasHoy: store.resueltasDesde(vHoy.desde).filter(c => c.estado === 'vencida' && c.tipo === 'decision').map(tarjeta),
     espera: { hoy: { dia: hoy, ...store.esperaEntre(vHoy.desde, Math.min(vHoy.hasta, ahora)) }, ayer: { dia: ayer, ...store.esperaEntre(vAyer.desde, vAyer.hasta) } },
     hechoSolo: { hoy: leerHechoSolo(hoy).reverse(), ayer: leerHechoSolo(ayer).reverse() },
+    // Un sí nunca caduca (14 dic 2026): lo aprobado que nadie ha cerrado sigue a la vista.
+    sinEjecutar: store.sinEjecutar().map(tarjeta),
     politica: politicaParaLaApp(),
   }
+}
+
+// ---------- Decisiones por el chat (14 dic 2026, auditoría del regulador, frente A) ----------
+
+/**
+ * ¿Esta tarjeta suena en el teléfono? Solo lo irreversible que vence HOY y con al menos una hora de margen (una que
+ * caduca en minutos llega cuando ya no sirve). Todo lo demás se junta en el resumen de decisiones (05:30 y 12:00), que
+ * Daniel contesta en el chat. Daniel, 8 dic: «no voy andar picando tarjetas de si o no».
+ */
+export const MARGEN_PUSH_MS = 60 * 60_000
+export function debeSonarTarjeta(c: Confirmacion, ahora = Date.now(), zona = zonaDueno()): boolean {
+  if (c.categoria === 'otra' || c.tipo !== 'decision') return false
+  const t = tarjeta(c)
+  if (!t.vence) return false
+  return diaCivil(t.vence, zona) === diaCivil(ahora, zona) && t.vence - ahora >= MARGEN_PUSH_MS
+}
+
+/** Una línea de hasta `n` caracteres, cortada en una palabra entera y con «…» si hubo que cortar. */
+const linea = (s: string, n: number) => {
+  const t = s.replace(/\s+/g, ' ').trim()
+  if (t.length <= n) return t
+  const corte = t.slice(0, n - 1), espacio = corte.lastIndexOf(' ')
+  return `${(espacio > n * 0.6 ? corte.slice(0, espacio) : corte).replace(/[\s,;:.]+$/, '')}…`
+}
+/**
+ * El resumen de decisiones: una línea por tarjeta con la recomendación de Levy, sí o no y su id, y aparte los «Sí sin
+ * ejecutar». Vacío si no hay nada (la rutina del mediodía no habla). Lo lee el reporte de las 05:30 y la rutina de las 12:00.
+ */
+export function resumenDecisiones(store: Confirmaciones, ahora = Date.now()): { texto: string; abiertas: number; sinEjecutar: number } {
+  const abiertas = store.pendientes().filter(c => c.estado === 'pendiente' || c.estado === 'en_cola').sort((a, b) => a.creada - b.creada)
+  const si = store.sinEjecutar()
+  if (!abiertas.length && !si.length) return { texto: '', abiertas: 0, sinEjecutar: 0 }
+  const partes: string[] = []
+  if (abiertas.length) {
+    partes.push(`🗳️ ${abiertas.length === 1 ? 'Una decisión tuya' : `${abiertas.length} decisiones tuyas`} (contéstame aquí: «sí <id>» o «no <id>»):`)
+    for (const c of abiertas) {
+      const t = tarjeta(c)
+      const rec = c.recomienda ? ` Recomiendo ${c.recomienda === 'no' ? 'NO' : 'sí'}${c.recomendacion ? `: ${linea(c.recomendacion, 140).replace(/[.!?…]+$/, '')}` : ''}.` : ''
+      const vence = t.vence ? ` Vence ${diaCivil(t.vence) === diaCivil(ahora) ? 'hoy' : diaCivil(t.vence)} a las ${new Date(t.vence).toLocaleTimeString('es-MX', { timeZone: zonaDueno(), hour: '2-digit', minute: '2-digit', hour12: false })}.` : ''
+      const titulo = linea(t.titulo, 140)
+      partes.push(`· ${titulo}${/[.!?…]$/.test(titulo) ? '' : '.'}${rec}${vence} ¿Sí o no? [${c.id}]`)
+    }
+  }
+  if (si.length) {
+    partes.push(`✅ ${si.length === 1 ? 'Un sí tuyo sin ejecutar' : `${si.length} síes tuyos sin ejecutar`} (lo hago o lo cierro; no hace falta que contestes):`)
+    for (const c of si) partes.push(`· ${linea(c.titulo || c.resumen, 140)} [${c.id}]`)
+  }
+  return { texto: partes.join('\n'), abiertas: abiertas.length, sinEjecutar: si.length }
 }
 
 // ---------- Rutas ----------
@@ -213,6 +266,31 @@ export async function rutasBandeja(metodo: string, ruta: string, cuerpo: Record<
   if (!store) { d.enviar(503, { error: tr('La bandeja no está iniciada.') }); return true }
 
   if (metodo === 'GET' && ruta === '/decisiones') { d.enviar(200, vistaBandeja(store)); return true }
+  if (metodo === 'GET' && ruta === '/decisiones/resumen') { d.enviar(200, resumenDecisiones(store)); return true }
+
+  // Decisiones por el chat (14 dic 2026): la persona contestó en la conversación y Levy lo registra con su cita textual.
+  // Lo reversible (cerrar con evidencia) y la respuesta con cita no exigen el secreto de la web: la cita ES su toque.
+  if (metodo === 'POST' && ruta === '/decisiones/responder') {
+    const id = typeof cuerpo.id === 'string' && /^cf_[0-9a-f]{12}$/.test(cuerpo.id) ? cuerpo.id : ''
+    if (!id || (cuerpo.respuesta !== 'si' && cuerpo.respuesta !== 'no')) { d.enviar(400, { error: 'id y respuesta (si|no) requeridos.' }); return true }
+    const r = store.responder(id, cuerpo.respuesta, { cita: String(cuerpo.cita ?? ''), nota: typeof cuerpo.nota === 'string' ? cuerpo.nota : undefined })
+    if (r.ok) d.registrar?.({ evento: 'decision_por_chat', id, respuesta: cuerpo.respuesta })
+    d.enviar(r.ok ? 200 : r.status, r.ok ? tarjeta(r.confirmacion) : { error: r.error })
+    return true
+  }
+  if (metodo === 'POST' && ruta === '/decisiones/cerrar') {
+    const id = typeof cuerpo.id === 'string' && /^cf_[0-9a-f]{12}$/.test(cuerpo.id) ? cuerpo.id : ''
+    const como = cuerpo.como === 'hecha' || cuerpo.como === 'obsoleta' ? cuerpo.como : null
+    if (!id || !como) { d.enviar(400, { error: 'id y como (hecha|obsoleta) requeridos.' }); return true }
+    const r = store.cerrar(id, como, String(cuerpo.evidencia ?? ''))
+    if (r.ok) {
+      const c = r.confirmacion
+      anotarHechoSolo({ clase: CLASE_DE[c.categoria] ?? 'configurar', que: `${como === 'hecha' ? 'Cerré como hecha' : 'Cerré como obsoleta'}: ${linea(c.titulo || c.resumen, 120)} (${linea(c.cierre ?? '', 160)})`, origen: 'levy', ref: c.id })
+      d.registrar?.({ evento: 'decision_cerrada', id, como })
+    }
+    d.enviar(r.ok ? 200 : r.status, r.ok ? tarjeta(r.confirmacion) : { error: r.error })
+    return true
+  }
 
   if (metodo === 'POST' && (ruta === '/decisiones/resolver' || ruta === '/decisiones/lote')) {
     if (!d.puedeDecidir()) { d.enviar(403, { error: tr('Solo tú decides, desde Arbrain o tu teléfono.') }); return true }

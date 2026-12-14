@@ -17,6 +17,7 @@ import { todasFuera } from '@/features/cabina/panel/pestanas-fuera'
 import { notifyTaskAssigned } from '@/lib/notifications'
 import { useTerminalPanel } from '@/shared/stores/terminal-panel-store'
 import { useAjustes } from '@/shared/stores/ajustes-store'
+import { useUso } from '@/features/uso/uso-store'
 import { esAltGr, esMac, modPrincipal } from '@/shared/navigation/teclas-plataforma'
 import type { TaskStatus, TaskPriority, TaskWithAssignees } from '@/types/database'
 import { mejoraActiva } from '@/features/mejoras/lib/mejoras'
@@ -199,6 +200,14 @@ export function useGlobalShortcuts({ onCreateTask, onShowHelp }: UseGlobalShortc
       if (e.code === 'Comma' && conMod && !e.altKey && !e.shiftKey) {
         e.preventDefault()
         if (!e.repeat && canAccessRoute('/settings', role)) useAjustes.getState().alternar()
+        return
+      }
+      // ⌘U (24 nov 2026, referente: Usage de T3 Code): abre y cierra «Uso», también escribiendo. No choca con el subrayado:
+      // en el lienzo, en una pizarra del panel o en un editor de texto enriquecido (contenteditable) ⌘U sigue siendo suyo.
+      if (e.code === 'KeyU' && conMod && !e.altKey && !e.shiftKey && !e.defaultPrevented
+        && !(pathname === '/lienzo' || focoEnPizarra() || (document.activeElement as HTMLElement | null)?.isContentEditable)) {
+        e.preventDefault()
+        if (!e.repeat) useUso.getState().alternar()
         return
       }
       // Con Ajustes abierta las letras sueltas (J, K, C, X…) no son del Board que hay debajo.

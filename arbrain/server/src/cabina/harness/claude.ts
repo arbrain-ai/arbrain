@@ -5,6 +5,7 @@
 import { json, modeloSimple, num, obj, str, type Adaptador, type Evento, type Permisos, type PerfilTurno } from './tipos.js'
 import { PERFILES } from '../perfiles.js'
 import { esEdicionCliente } from '../../edicion.js'
+import { ajustesTrabajo } from '../../perfil-trabajo.js'
 
 const permisos = (p: Permisos) => ['--permission-mode', p === 'bypass' ? 'bypassPermissions' : p]
 const modelo = (m: string | null) => m ? ['--model', m] : []
@@ -12,9 +13,12 @@ const modelo = (m: string | null) => m ? ['--model', m] : []
 const esfuerzo = (e?: string | null) => e ? ['--effort', e] : []
 /** La guardia de perfil como gancho PreToolUse (29 oct 2026). Los ganchos corren en cualquier modo de permisos, también en
  *  bypassPermissions: la lista negra le gana al bypass sin agregar ninguna pregunta. */
-export const ganchoClaude = (p: PerfilTurno) => p.guardia
-  ? ['--settings', JSON.stringify({ hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: p.guardia, timeout: 30 }] }] } })]
-  : []
+export const ganchoClaude = (p: PerfilTurno) => {
+  // Perfil de trabajo (14 dic 2026, perfil-trabajo.ts): el mismo --settings lleva la exclusión de memoria; los hooks del
+  // proyecto siguen cargando por su cuenta (esto se suma, no los reemplaza).
+  const ajustes = { ...(p.guardia ? { hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: p.guardia, timeout: 30 }] }] } } : {}), ...(p.contexto === 'trabajo' ? ajustesTrabajo() : {}) }
+  return Object.keys(ajustes).length ? ['--settings', JSON.stringify(ajustes)] : []
+}
 /** Un prompt que empieza con «-» se leería como opción. */
 export const posicional = (t: string) => t.startsWith('-') ? ` ${t}` : t
 

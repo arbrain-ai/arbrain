@@ -2,8 +2,8 @@ import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { planningOwner, planningError, checkMutationOrigin } from '@/lib/planning/server'
-import { ErrorDocumento, guardarTexto, hermanasImagen, leerEntrega, leerTexto, listarCarpeta, raices, resolverEnDisco, sondear, urlCruda, versionHead } from '@/lib/cabina/documento-server'
-import { editable, resolverRuta, rutaPermitida } from '@/features/cabina/documento/ruta'
+import { ErrorDocumento, esRefCommit, guardarTexto, hermanasImagen, leerEntrega, leerTexto, listarCarpeta, raices, resolverEnDisco, sondear, urlCruda, versionEn, versionHead } from '@/lib/cabina/documento-server'
+import { destinoPermitido, editable, resolverRuta, soloLectura } from '@/features/cabina/documento/ruta'
 import { partirFrontmatter } from '@/features/cabina/documento/frontmatter'
 import { registrarArchivo } from '@/lib/imagenes/optimizar'
 import { rutaSensibleDirecto } from '@/lib/modo-directo/reglas'
@@ -35,7 +35,7 @@ async function portada(imagen: string | undefined, real: string) {
     const res = resolverRuta(c, r)
     if ('error' in res || !existsSync(res.abs)) continue
     const fin = await realpath(res.abs)
-    if (!rutaPermitida(fin, r)) return { url: urlCruda(fin, path.dirname(fin)), imagen: await ficha(fin) }
+    if (!destinoPermitido(fin, r)) return { url: urlCruda(fin, path.dirname(fin)), imagen: await ficha(fin) }
   }
   return null
 }
@@ -63,7 +63,8 @@ export async function GET(request: Request) {
     // Modo directo (7 nov 2026): con la transmisión prendida no salen .env, llaves ni rutas sensibles (lib/modo-directo/reglas.ts).
     if ((rutaSensibleDirecto(pedida) || rutaSensibleDirecto(doc.real)) && await directoPrendido()) return respuestaOculta('Ese archivo')
     // «Descargar» (12 nov 2026): el enlace firmado a ESTE archivo, solo para lo que el visor pinta (lib/cabina/descarga-documento.ts).
-    const base = { ruta: pedida, archivo: path.basename(doc.real), tipo: doc.tipo, editable: editable(doc.tipo), ...(esDescargable(doc.tipo) ? { descarga: urlDescargaDocumento(doc.real) } : {}) }
+    // `carpeta` (7 dic 2026): las imágenes relativas de un .md se resuelven desde ahí, como en Obsidian.
+    const base = { ruta: pedida, archivo: path.basename(doc.real), tipo: doc.tipo, editable: editable(doc.tipo), ...(doc.tipo === 'md' ? { carpeta: path.dirname(doc.real) } : {}), ...(esDescargable(doc.tipo) ? { descarga: urlDescargaDocumento(doc.real) } : {}) }
     // Código y texto sin extensión conocida (8 oct 2026): solo con `codigo=1`, lo que pide el explorador de archivos, y solo
     // si es texto (sin bytes nulos) de hasta 1 MB. Se lee, nunca se edita: `editable` sigue en false.
     if (doc.tipo === 'codigo' || doc.tipo === 'otro') {
@@ -113,6 +114,10 @@ export async function GET(request: Request) {
     if (comparar === 'HEAD') {
       const texto = await versionHead(doc.real)
       comparado = texto == null ? { error: tr('Ese archivo no tiene versión en git (HEAD) para comparar.') } : { texto, etiqueta: tr('el último commit') }
+    } else if (comparar && esRefCommit(comparar)) {
+      // Historial (7 dic 2026): `comparar=<sha>` compara contra ese commit (`git show <sha>:<ruta>`).
+      const texto = await versionEn(doc.real, comparar)
+      comparado = texto == null ? { error: tr('Ese archivo no existe en ese commit.') } : { texto, etiqueta: tr('el commit {sha}', { sha: comparar.slice(0, 7) }) }
     } else if (comparar) {
       try { const otra = await resolverEnDisco(comparar); comparado = editable(otra.tipo) ? { texto: (await leerTexto(otra.real)).texto, etiqueta: path.basename(otra.real) } : { error: tr('Solo se comparan .md y .txt.') } }
       catch (e) { comparado = { error: e instanceof Error ? e.message : tr('No se pudo leer la otra versión.') } }
@@ -130,6 +135,8 @@ export async function PUT(request: Request) {
     if (!body || typeof body.ruta !== 'string' || typeof body.texto !== 'string' || typeof body.base !== 'string') throw new ErrorDocumento(tr('Se espera { ruta, texto, base }.'))
     const doc = await resolverEnDisco(body.ruta)
     if (!editable(doc.tipo)) throw new ErrorDocumento(tr('Desde el panel solo se editan .md y .txt.'), 403)
+    // Un disco externo se muestra, no se escribe (3 dic 2026).
+    if (soloLectura(doc.real)) throw new ErrorDocumento(tr('Vive en un disco externo: se muestra, pero no se edita desde el panel.'), 403)
     const r = await guardarTexto(doc.real, body.texto, body.base)
     if (r.conflicto) return Response.json({ error: tr('El archivo cambió mientras editabas.'), conflicto: true }, { status: 409, headers: NO_CACHE })
     return Response.json({ ok: true, hash: r.hash, mtime: r.mtime }, { headers: NO_CACHE })

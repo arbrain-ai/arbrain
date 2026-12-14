@@ -110,3 +110,16 @@
 .zonasAviso { padding: 2px 8px; font-size: 11px; color: var(--muted); }
 .zonasRestablecer { align-self: flex-start; margin: 2px 8px 0; padding: 4px 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .zonasRestablecer:hover { color: var(--foreground); }
+
+/* Calendarios en UNA lista (30 nov 2026, el dueño los veía «dos veces»: los grupos Trabajo · Vida · Otros parecían dos listas). */
+.calendarios[data-plana] > label { padding-left: 8px; }
+
+/* Avanzado, plegado (30 nov 2026): lo preconfigurado que casi no se toca. Abierto, la hoja se desplaza por dentro. */
+.avanzado { border-top: 1px solid var(--plan-line, color-mix(in srgb, var(--foreground) 8%, transparent)); }
+.avanzado > summary { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 8px; list-style: none; font-size: 13px; color: var(--muted); cursor: pointer; }
+.avanzado > summary::-webkit-details-marker { display: none; }
+.avanzado > summary:hover { background: var(--card-hover); color: var(--foreground); }
+.avanzado > summary svg { transition: transform 220ms cubic-bezier(.16, 1, .3, 1); }
+.avanzado[open] > summary svg { transform: rotate(90deg); }
+.avanzado[open] > summary { color: var(--foreground); }
+.avanzado > .pie { border-top: 0; }

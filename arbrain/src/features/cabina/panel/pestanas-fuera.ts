@@ -7,17 +7,22 @@
  * comparten un solo orden global: la tira de cada ventana es ese orden filtrado.
  *
  * Lógica pura, sin React ni DOM, para poder probarla sola (tests/panel/pestanas-fuera.test.ts).
- * Una pestaña se nombra por su CLAVE: 'tareas', 'taller' o el id de una vista que Levy fijó.
+ * Una pestaña se nombra por su CLAVE: 'taller' o el id de una vista que Levy fijó.
  */
 import type { Fijada } from './fijadas'
 import { tr } from '@/shared/i18n'
 
+/**
+ * La pestaña Tareas se retiró el 3 dic 2026 (Daniel: «esta seccion de tareas no deberia estar porque añade variedad y las tareas
+ * ya las manejo en la vista del dia»). La clave queda solo para reconocerla en un acomodo guardado o llegado de otro aparato y
+ * soltarla (normalizarAcomodo, compartido-puro.ts › rehacer): nunca vuelve a la barra.
+ */
 export const TAREAS = 'tareas'
 export const TALLER = 'taller'
-export const esFija = (clave: string) => clave === TAREAS || clave === TALLER
+export const esFija = (clave: string) => clave === TALLER
 
 /** Las pestañas abiertas, en el orden de la cabecera: el acomodo de Daniel y, fijo a la derecha, el Taller
- *  (3 oct 2026: ninguna es obligatoria; Tareas también se cierra y se mueve). */
+ *  (3 oct 2026: ninguna es obligatoria). */
 export const todasLasClaves = (orden: string[], taller = true) => [...orden.filter(c => c !== TALLER), ...(taller ? [TALLER] : [])]
 
 /** Las que siguen en la columna (no están en otra ventana). */
@@ -35,12 +40,13 @@ export const podarFuera = (fuera: string[], claves: string[]) => fuera.filter(c 
 
 // ── El acomodo de Daniel (3 oct 2026): qué pestañas y en qué orden. Global, no por conversación ──
 
-/** Lo recordado puede venir roto o ser de antes del acomodo: sin él, Tareas primero y lo fijado detrás.
- *  Lo fijado que no figura (lo acaba de fijar Levy en otra ventana) se agrega al final. Las ancladas van primero. */
+/** Lo recordado puede venir roto o ser de antes del acomodo: sin él, lo fijado en su orden.
+ *  Lo fijado que no figura (lo acaba de fijar Levy en otra ventana) se agrega al final. Las ancladas van primero.
+ *  Una «tareas» guardada (la pestaña retirada el 3 dic 2026) se suelta aquí: así no reaparece al recargar ni al restaurar. */
 export function normalizarAcomodo(crudo: unknown, idsFijadas: string[]): { orden: string[]; taller: boolean; ancladas: string[] } {
   const o = crudo && typeof crudo === 'object' ? crudo as { orden?: unknown; taller?: unknown; ancladas?: unknown } : null
-  if (!o || !Array.isArray(o.orden)) return { orden: [TAREAS, ...idsFijadas], taller: true, ancladas: [] }
-  const validas = o.orden.filter((c): c is string => typeof c === 'string' && (c === TAREAS || idsFijadas.includes(c)))
+  if (!o || !Array.isArray(o.orden)) return { orden: [...idsFijadas], taller: true, ancladas: [] }
+  const validas = o.orden.filter((c): c is string => typeof c === 'string' && idsFijadas.includes(c))
   const orden = [...new Set(validas)]
   const completo = [...orden, ...idsFijadas.filter(id => !orden.includes(id))]
   const ancladas = Array.isArray(o.ancladas) ? [...new Set(o.ancladas.filter((c): c is string => typeof c === 'string' && completo.includes(c)))] : []
@@ -117,6 +123,15 @@ export const ventanaDeParametro = (v: string | null) => v && /^[1-9]\d{0,2}$/.te
 export function normalizarEnVentana(crudo: unknown, claves: string[]): EnVentana {
   if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return {}
   return Object.fromEntries(Object.entries(crudo as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && esVentana(e[1]) && claves.includes(e[0])))
+}
+
+/**
+ * Una ventana a la que la principal le quitó sus pestañas porque no contestaba (6 dic 2026: Chrome la congeló oculta, o
+ * tardó en recargar) despierta y las reclama: vuelven a ella las que la principal le devolvió al panel, que la ventana
+ * dice que tenía, que siguen abiertas y que siguen en el panel principal (si Daniel ya movió alguna, manda lo que él hizo).
+ */
+export function recuperables(devueltas: readonly string[], tenia: readonly string[], abiertas: readonly string[], en: EnVentana): string[] {
+  return devueltas.filter(c => tenia.includes(c) && abiertas.includes(c) && ventanaDe(en, c) === PRINCIPAL)
 }
 
 /** Ventanas que tenían pestañas y se quedaron sin ninguna (se cierran solas, como en Chrome). */

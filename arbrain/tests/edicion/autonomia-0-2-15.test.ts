@@ -49,10 +49,12 @@ test('el consentimiento: casillas vacías por defecto, las dos para aceptar; la 
 })
 
 test('la bienvenida: paso «autonomia» en vez de «computer», Autónomo marcado, Continuar bloqueado sin las dos casillas', () => {
-  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'autonomia', 'monitoreo', 'donde', 'listo'])
+  // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): la primera vez ya no pregunta el nivel; el paso «autonomia»
+  // vive en la re-aceptación corta, con las mismas reglas de consentimiento.
+  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'listo'])
   assert.equal(ETIQUETA.autonomia, 'Autonomía')
   assert.deepEqual(pasosVisibles(true, false), [...PASOS])
-  assert.deepEqual(pasosVisibles(false, true), ['bienvenida', 'legal', 'llaves', 'autonomia', 'donde', 'listo'])
+  assert.deepEqual(pasosVisibles(false, true, true), ['legal', 'autonomia'])
   const c = fuente('src/features/primer-arranque/components/PrimerArranque.tsx')
   assert.match(c, /useState<ModoPermisos>\('autonomo'\)/, 'Autónomo preseleccionado')
   assert.match(c, /useState<Casillas>\(CASILLAS_VACIAS\)/, 'casillas sin marcar')
@@ -122,20 +124,22 @@ test('A6: el sondeo sigue con la ventana tapada y avisa una vez por pendiente nu
 })
 
 test('textos: la licencia es Apache-2.0 (no «no es una venta del código»), los términos nombran los niveles, y la versión sube', () => {
-  assert.equal(VERSION_TEXTOS, '2026-10-31')
+  assert.equal(VERSION_TEXTOS, '2026-12-07')
   assert.match(LICENCIA.cuerpo, /Apache License 2\.0/)
   assert.match(LICENCIA.cuerpo, /redistribuirlo/)
   assert.ok(!/No es una venta del código|no puedes redistribuirlo|Revenderlo, sublicenciarlo/.test(LICENCIA.cuerpo))
   assert.match(LICENCIA.resumen, /Apache-2\.0/)
-  assert.match(TERMINOS.cuerpo, /«Preguntar siempre», «Automático en mi carpeta» \(.*\) o «Autónomo»/)
-  assert.match(TERMINOS.cuerpo, /en «Autónomo» queda como lo dejaste/)
+  // 7 dic 2026: Arbrain empieza en Autónomo (se acepta con los textos) y los otros dos niveles quedan a un cambio.
+  assert.match(TERMINOS.cuerpo, /Arbrain empieza en modo «Autónomo»/)
+  assert.match(TERMINOS.cuerpo, /«Preguntar siempre» o «Automático en mi carpeta» \(.*\)/)
+  assert.match(TERMINOS.cuerpo, /bajo tu riesgo/)
   // El LICENSE.txt que viaja al alumno es la Apache-2.0.
   assert.match(fuente('empaquetado/generador/plantillas/LICENSE.txt'), /Apache License/)
 })
 
 test('la bienvenida de Levy y computer use dicen el nivel elegido', () => {
-  assert.match(mensajeBienvenida('Fulano', { modo: 'autonomo' }), /Elegiste el modo Autónomo: hago lo que me pides sin pedirte un clic en cada paso/)
-  assert.match(mensajeBienvenida('Fulano', { modo: 'carpeta' }), /Elegiste «Automático en mi carpeta»/)
+  assert.match(mensajeBienvenida('Fulano', { modo: 'autonomo' }), /Empiezas en modo Autónomo: hago lo que me pides sin pedirte un clic en cada paso/)
+  assert.match(mensajeBienvenida('Fulano', { modo: 'carpeta' }), /Empiezas en «Automático en mi carpeta»/)
   assert.match(mensajeBienvenida('Fulano', { modo: 'preguntar' }), /Antes de enviar, pagar, borrar o publicar algo te pido confirmación con un clic/)
   assert.match(mensajeBienvenida('Fulano'), /te pido confirmación con un clic/)
   assert.match(explicacionComputerUse('darwin', true), /En modo Autónomo queda como lo dejes/)

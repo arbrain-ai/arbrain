@@ -38,6 +38,8 @@ const RUTINAS_VISIBLES: Record<string, AvisoKind> = {
   'business-council': 'dinero',
   // 4 oct 2026: el ritual de las 20:00 («¿Bajamos a tierra mañana?»), cron real con push a Daniel.
   'ritual-noche': 'agenda',
+  // 14 dic 2026 (auditoría del regulador): el resumen de decisiones del mediodía, un solo push si hay algo que decidir.
+  'resumen-decisiones': 'agente',
 }
 
 // Fuente del aviso cuando no es «rutina:<job>» (la campana/bitácora filtra por ella).

@@ -140,6 +140,25 @@ export function interpretarStatus(texto) {
   return { estado: 'listo', host, https: certs.includes(host) || capHttps, cuenta: j.CurrentTailnet?.Name ?? null }
 }
 
+/**
+ * ¿Cuándo caduca la conexión? (27 nov 2026; docs/builds/telefono-sin-friccion-2026-11-27/REPORTE.md). Tailscale le pone a
+ * cada equipo una llave que vence (180 días por omisión); al vencer, ese equipo se desconecta hasta volver a iniciar
+ * sesión y el teléfono deja de llegar. `KeyExpiry` solo aparece si el vencimiento está activo: sin él, «Disable key
+ * expiry» ya se hizo. Lee esta computadora y los teléfonos (iOS/Android) de la MISMA persona en su red.
+ *   → { computadora: ISO | null, telefonos: [{ nombre, os, vence: ISO | null }] }   (null = no vence)
+ */
+export function vencimientoLlaves(texto) {
+  let j
+  try { j = typeof texto === 'string' ? JSON.parse(texto) : texto } catch { return { computadora: null, telefonos: [] } }
+  const fecha = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) && !v.startsWith('0001-') ? new Date(v).toISOString() : null)
+  const yo = j?.Self ?? {}
+  const telefonos = Object.values(j?.Peer ?? {})
+    .filter((p) => p && /^(ios|android)$/i.test(String(p.OS ?? '')) && (yo.UserID === undefined || p.UserID === yo.UserID))
+    .map((p) => ({ nombre: String(p.HostName ?? '').slice(0, 60) || 'Teléfono', os: /^ios$/i.test(String(p.OS)) ? 'iOS' : 'Android', vence: fecha(p.KeyExpiry) }))
+    .slice(0, 8)
+  return { computadora: fecha(yo.KeyExpiry), telefonos }
+}
+
 /** `tailscale serve status --json` → [{ puerto, ruta, proxy }] de los manejadores web de este host. */
 export function manejadoresServe(texto, host) {
   let j
@@ -237,7 +256,9 @@ async function leerTailscale(bin) {
     if (/not running|failed to connect|connection refused|no such file|is tailscaled running/i.test(r.salida)) return { estado: 'apagado', detalle: 'tailscaled no responde' }
     return { estado: 'ilegible', detalle: r.salida.trim().slice(0, 200) }
   }
-  return interpretarStatus(r.salida.slice(ini))
+  const ts = interpretarStatus(r.salida.slice(ini))
+  if (ts.estado === 'listo') ts.llaves = vencimientoLlaves(r.salida.slice(ini))
+  return ts
 }
 
 async function leerServe(bin, host) {
@@ -277,9 +298,9 @@ export async function estado({ R, puertoWeb, bin = binarioTailscale() }) {
   if (ts.estado !== 'listo') return { estado: ts.estado === 'apagado' ? 'apagado-tailscale' : ts.estado, paso: pasoDe(ts.estado), enlace: ts.enlace ?? null, guardado }
   const man = await leerServe(bin, ts.host)
   const p = puertoNuestro(man, puertoWeb)
-  if (guardado.encendido && p && guardado.host === ts.host) return { estado: 'encendido', host: ts.host, puertoHttps: p, url: urlTelefono(ts.host, p), guardado }
+  if (guardado.encendido && p && guardado.host === ts.host) return { estado: 'encendido', host: ts.host, puertoHttps: p, url: urlTelefono(ts.host, p), llaves: ts.llaves ?? null, guardado }
   if (guardado.encendido) return { estado: 'desfasado', host: ts.host, paso: 'El teléfono estaba encendido pero Tailscale ya no apunta a esta web (cambió el puerto o el nombre). Vuelve a encenderlo.', guardado }
-  return { estado: 'apagado', host: ts.host, https: ts.https, guardado }
+  return { estado: 'apagado', host: ts.host, https: ts.https, llaves: ts.llaves ?? null, guardado }
 }
 
 /** Enciende: revisa Tailscale, publica la web SOLO en la red privada (`serve`, nunca `funnel`) y guarda el estado. */
@@ -452,6 +473,16 @@ export async function atenderControl({ metodo, ruta, cuerpo, esWeb, esCli }, ctx
   }
   if (metodo === 'POST' && ruta === '/telefono/codigo' && (esWeb || esCli)) return [200, ctx.codigos.nuevo()]
   if (metodo === 'POST' && ruta === '/telefono/codigo/canjear' && esWeb) return [200, { ok: ctx.codigos.canjear(cuerpo?.codigo) }]
+  // «Cerrar sesión en todos los teléfonos y navegadores» de Ajustes (27 nov 2026): la sesión del teléfono ya no vence
+  // sola, así que cerrarla tiene que estar a un toque. Sube la generación (las cookies viejas dejan de valer), relanza la
+  // web y le da a quien lo pidió un pase de un solo uso (2 min) para volver a entrar sin escribir su contraseña.
+  if (metodo === 'POST' && ruta === '/telefono/cerrar-sesiones' && esWeb && ctx.cerrarSesiones && ctx.pase) {
+    const generacion = ctx.cerrarSesiones()
+    if (generacion === null) return [409, { error: 'Todavía no hay contraseña: no hay sesiones que cerrar.' }]
+    ctx.registrar?.(`Sesiones: cerré todas las sesiones de navegador y teléfono (generación ${generacion}).`)
+    setTimeout(() => { void ctx.reiniciarWeb() }, 300)
+    return [200, { ok: true, generacion, pase: ctx.pase(), reiniciaWeb: true }]
+  }
   return null
 }
 

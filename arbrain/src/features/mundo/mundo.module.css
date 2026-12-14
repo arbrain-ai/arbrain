@@ -1,0 +1,261 @@
+/* Mundo (2 dic 2026). Luminorphism (paleta: núcleo de marca, .claude/skills/diseno-de-marca/references/nucleo.md §2):
+   el mapa es siempre de noche (el vacío casi negro con penumbra violeta) y el oro marca lo que importa ahora: el año, el
+   modo, lo iluminado. El cromo encima es vidrio oscuro con la luz arriba (borde superior más claro), nunca neón. */
+
+.mundo {
+  --m-marfil: 243, 230, 211;
+  --m-oro: var(--gold, #ff9101);
+  --m-oro-claro: var(--gold-bright, #ffac3d);
+  --m-vidrio: rgba(13, 9, 22, 0.58);
+  --m-borde: rgba(255, 255, 255, 0.07);
+  --m-borde-luz: rgba(255, 255, 255, 0.12);
+  position: relative; width: 100%; height: 100%; min-height: 320px; overflow: hidden; isolation: isolate; color-scheme: dark; container: mundo / size;
+  color: rgb(var(--m-marfil)); font-family: var(--font-sans, Inter, system-ui, sans-serif);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 46%, rgba(70, 24, 140, 0.20), transparent 70%),
+    radial-gradient(ellipse 120% 100% at 50% 50%, #0e0a1a 0%, #08060f 55%, #040307 100%);
+  -webkit-user-select: none; user-select: none;
+}
+.mundo[data-donde='panel'] { min-height: 0; flex: 1; }
+
+.halo, .mapa, .volumen, .encima { position: absolute; inset: 0; width: 100%; height: 100%; }
+.halo { z-index: 0; pointer-events: none; }
+.mapa { z-index: 1; }
+/* El volumen (claroscuro y filo de luz) y los nombres van en lienzos aparte: el volumen solo se repinta si cambia su geometría. */
+.volumen { z-index: 2; pointer-events: none; }
+.encima { z-index: 3; pointer-events: none; }
+.mapa :global(.maplibregl-canvas-container) { position: absolute; inset: 0; }
+.mapa :global(.maplibregl-canvas) { position: absolute; left: 0; top: 0; outline: none; }
+.mapa :global(.maplibregl-canvas:focus-visible) { outline: 2px solid rgba(255, 145, 1, 0.5); outline-offset: -2px; }
+.mapa :global(.maplibregl-ctrl-bottom-right), .mapa :global(.maplibregl-ctrl-bottom-left), .mapa :global(.maplibregl-ctrl-top-right), .mapa :global(.maplibregl-ctrl-top-left) { display: none; }
+
+/* ── Cabecera: dónde estás en el tiempo ── */
+.cabecera { position: absolute; z-index: 4; top: 18px; left: 22px; max-width: min(520px, 60%); pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.mundo[data-donde='panel'] .cabecera { top: 12px; left: 14px; max-width: calc(100% - 28px); min-width: 180px; }
+/* En el panel, la ceja y el titular esquivan las herramientas; el veredicto y el oro, debajo de ellas, usan todo el ancho. */
+.mundo[data-donde='panel'] .ceja, .mundo[data-donde='panel'] .titulo { max-width: calc(100% - 236px); min-width: 180px; }
+/* Una penumbra suave detrás del titular: de cerca o en plano, el mapa pasa debajo de la letra y la letra sigue leyéndose. */
+.cabecera::before { content: ''; position: absolute; z-index: -1; left: -60px; top: -50px; width: calc(100% + 160px); height: calc(100% + 100px); pointer-events: none;
+  background: radial-gradient(ellipse 60% 62% at 34% 42%, rgba(7, 5, 13, 0.7), rgba(7, 5, 13, 0.4) 55%, rgba(7, 5, 13, 0) 100%); }
+.ceja { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(var(--m-marfil), 0.55); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.ceja b { color: var(--m-oro-claro); font-weight: 700; font-variant-numeric: tabular-nums; }
+.titulo { margin: 0; font-family: 'Cormorant Garamond', ui-serif, 'New York', 'Iowan Old Style', Georgia, serif; font-weight: 500; font-size: clamp(26px, 2.6vw, 40px);
+  line-height: 1.05; letter-spacing: -0.01em; color: rgba(var(--m-marfil), 0.94); text-shadow: 0 2px 24px rgba(0, 0, 0, 0.7); }
+.mundo[data-donde='panel'] .titulo { font-size: 24px; }
+.titulo em { font-style: italic; color: var(--m-oro-claro); font-variant-numeric: tabular-nums; text-shadow: 0 0 28px rgba(255, 145, 1, 0.35), 0 2px 24px rgba(0, 0, 0, 0.7); }
+/* El titular-veredicto (ronda 3): el año contra hoy en una frase, como el «Sigue el plan como está» de Salud. En el play dice lo
+   que cambió ESE año y entra con un fundido corto (cambia con cada año: se ve pasar el tiempo). */
+.veredicto { margin: 0; max-width: 44ch; font-size: 15px; font-weight: 450; line-height: 1.35; color: rgba(var(--m-marfil), 0.9); text-wrap: balance;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85); }
+.veredicto[data-play] { color: rgba(255, 214, 170, 0.96); animation: veredictoEntra 320ms ease-out both; }
+@keyframes veredictoEntra { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.mundo[data-donde='panel'] .veredicto { font-size: 12.5px; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vigencia { margin: -2px 0 0; font-size: 11.5px; color: rgba(var(--m-marfil), 0.5); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+.luz { margin: 2px 0 0; display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 600; color: rgba(255, 196, 120, 0.96); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); }
+.luz i { width: 7px; height: 7px; border-radius: 4px; background: var(--m-oro); box-shadow: 0 0 10px rgba(255, 145, 1, 0.8); transform: translateY(-1px); }
+.luz span { font-weight: 450; color: rgba(var(--m-marfil), 0.8); }
+/* La línea del oro en un año histórico: su leyenda («En oro, lo que no es como hoy») y la lista, una sola vez, en un párrafo. */
+.oro { margin: 2px 0 0; max-width: 46ch; font-size: 12px; line-height: 1.45; font-weight: 450; color: rgba(var(--m-marfil), 0.78); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85); }
+.oro b { font-weight: 650; color: rgba(255, 190, 112, 0.95); }
+.oro i { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 4px; background: var(--m-oro); box-shadow: 0 0 10px rgba(255, 145, 1, 0.8); transform: translateY(-1px); }
+.mundo[data-donde='panel'] .oro { font-size: 11.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* La nota de la época (guerra, corrección): el dato del geógrafo, discreto. */
+.notaEpoca { margin: 0; max-width: 50ch; font-size: 11.5px; line-height: 1.4; font-style: italic; color: rgba(var(--m-marfil), 0.58); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }
+.mundo[data-donde='panel'] .luz { font-size: 11.5px; flex-wrap: nowrap; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.mundo[data-donde='panel'] .luz span { overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .veredicto[data-play] { animation: none; } }
+
+/* ── Herramientas ── */
+.herramientas { position: absolute; z-index: 5; top: 16px; right: 18px; display: flex; align-items: center; gap: 8px; }
+.mundo[data-donde='panel'] .herramientas { top: 10px; right: 10px; gap: 6px; }
+.modo, .icono, .capas, .tiempo, .aviso, .info, .llegando {
+  background: var(--m-vidrio); border: 1px solid var(--m-borde); border-top-color: var(--m-borde-luz);
+  -webkit-backdrop-filter: blur(12px) saturate(125%); backdrop-filter: blur(12px) saturate(125%);
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.modo { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; }
+.modo button { position: relative; z-index: 1; min-width: 40px; height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: rgba(var(--m-marfil), 0.6);
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; cursor: pointer; transition: color 260ms; }
+.modo button[aria-checked='true'] { color: #1a0d02; }
+.modo button:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 1px; }
+.modoLuz { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px;
+  background: linear-gradient(180deg, #ffbe5c, var(--m-oro) 60%, #e07f00); box-shadow: 0 0 18px rgba(255, 145, 1, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 620ms cubic-bezier(0.65, 0, 0.35, 1); }
+.modo[data-modo='2d'] .modoLuz { transform: translateX(100%); }
+.icono { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: rgba(var(--m-marfil), 0.78); cursor: pointer; text-decoration: none; transition: color 200ms, border-color 200ms; }
+.icono:hover, .icono[aria-expanded='true'], .icono[aria-pressed='true'] { color: var(--m-oro-claro); border-color: rgba(255, 145, 1, 0.3); }
+.icono:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 2px; }
+.capas { position: absolute; top: 40px; right: 0; min-width: 210px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column; gap: 1px; }
+.capas button { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 9px; padding: 7px 9px; border: 0; border-radius: 9px; background: transparent;
+  color: rgba(var(--m-marfil), 0.58); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; transition: background 160ms, color 160ms; }
+.capas button:hover { background: rgba(255, 255, 255, 0.04); }
+.capas button[aria-checked='true'] { color: rgba(var(--m-marfil), 0.95); }
+.capas button i { width: 8px; height: 8px; border-radius: 4px; border: 1.5px solid rgba(var(--m-marfil), 0.3); }
+.capas button[aria-checked='true'] i { background: var(--m-oro); border-color: var(--m-oro); box-shadow: 0 0 8px rgba(255, 145, 1, 0.6); }
+.capas button:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: -2px; }
+
+/* ── El tiempo ── */
+.tiempo { position: absolute; z-index: 4; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(760px, calc(100% - 44px)); padding: 26px 22px 12px; border-radius: 16px; }
+.mundo[data-donde='panel'] .tiempo { bottom: 28px; width: calc(100% - 20px); padding: 24px 14px 10px; border-radius: 14px; }
+.tiempo:not([data-vacio]) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
+.mundo[data-donde='panel'] .tiempo:not([data-vacio]) { gap: 12px; }
+.tiempoPlay { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-top: 4px; border-radius: 15px; border: 1px solid rgba(255, 145, 1, 0.35); background: rgba(255, 145, 1, 0.08);
+  color: var(--m-oro-claro); cursor: pointer; transition: background 200ms, box-shadow 200ms; }
+.tiempoPlay:hover, .tiempoPlay[aria-pressed='true'] { background: rgba(255, 145, 1, 0.18); box-shadow: 0 0 14px rgba(255, 145, 1, 0.35); }
+.tiempoPlay:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 2px; }
+.tiempo[data-tocando] .tiempoLleno, .tiempo[data-tocando] .tiempoPunto { transition-duration: 480ms; transition-timing-function: linear; }
+.tiempo[data-vacio] { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; width: auto; max-width: calc(100% - 44px);
+  /* Del mismo alto que la línea llena: cuando llegan los años, el encuadre del planeta no salta. */
+  min-height: 74px; box-sizing: border-box; }
+.mundo[data-donde='panel'] .tiempo[data-vacio] { min-height: 70px; }
+.tiempoEtiqueta { font-size: 12px; font-weight: 650; color: rgba(var(--m-marfil), 0.85); }
+.tiempoNota { font-size: 11.5px; color: rgba(var(--m-marfil), 0.5); }
+.tiempoPista { position: relative; height: 22px; }
+.tiempoPista:focus-within .tiempoPunto::before { box-shadow: 0 0 0 4px rgba(255, 145, 1, 0.25), 0 0 16px rgba(255, 145, 1, 0.8); }
+.tiempoRiel { position: absolute; left: 0; right: 0; top: 10px; height: 2px; border-radius: 1px; background: rgba(var(--m-marfil), 0.14); }
+.tiempoLleno { position: absolute; left: 0; top: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgba(140, 39, 241, 0.25), rgba(140, 39, 241, 0.7) 55%, var(--m-oro)); transition: width 160ms; }
+.tiempoMarca { position: absolute; top: 6px; width: 1px; height: 6px; background: rgba(var(--m-marfil), 0.22); }
+.tiempoMarca small { position: absolute; top: 9px; left: 0; transform: translateX(-50%); font-size: 10px; font-weight: 550; color: rgba(var(--m-marfil), 0.42); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tiempoMarca[data-hoy] { background: rgba(255, 172, 61, 0.55); }
+.tiempoMarca[data-hoy] small { color: rgba(255, 172, 61, 0.8); font-weight: 700; transform: translateX(-80%); }
+.tiempoPunto { position: absolute; top: 1px; width: 0; height: 0; transition: left 160ms; }
+.tiempoPunto::before { content: ''; position: absolute; left: -7px; top: -6px; width: 14px; height: 14px; border-radius: 7px; background: radial-gradient(circle at 35% 35%, #ffd08a, var(--m-oro) 60%, #c86a00);
+  box-shadow: 0 0 14px rgba(255, 145, 1, 0.75); }
+.tiempoPunto b { position: absolute; bottom: 12px; left: 0; transform: translateX(-50%); font-family: 'Cormorant Garamond', ui-serif, 'New York', Georgia, serif; font-size: 17px; font-weight: 600;
+  font-style: italic; color: var(--m-oro-claro); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 0 14px rgba(255, 145, 1, 0.45); }
+.tiempoEntrada { position: absolute; inset: -6px -8px; width: calc(100% + 16px); height: calc(100% + 12px); margin: 0; opacity: 0; cursor: grab; }
+.tiempoEntrada:active { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { .tiempoLleno, .tiempoPunto, .modoLuz { transition: none; } }
+
+/* ── Fuente visible ── */
+.fuentes { position: absolute; z-index: 4; left: 22px; right: 22px; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 0; font-size: 10.5px; line-height: 1.3;
+  color: rgba(var(--m-marfil), 0.46); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); pointer-events: none; }
+.mundo[data-donde='panel'] .fuentes { left: 10px; right: 10px; bottom: 7px; font-size: 9.5px; }
+.fuentes span { display: inline-flex; align-items: baseline; }
+.fuentes i { padding: 0 6px; font-style: normal; color: rgba(var(--m-marfil), 0.28); }
+.fuentesBoton { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 0; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: inherit;
+  font: inherit; text-shadow: inherit; cursor: pointer; pointer-events: auto; }
+.fuentesBoton:hover { color: rgba(var(--m-marfil), 0.8); }
+.fuentesBoton:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 1px; }
+.fuentesCeja { margin-right: 7px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.92em; color: rgba(var(--m-marfil), 0.6); }
+.fuentesLista { position: absolute; z-index: 8; left: 50%; bottom: 30px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); max-height: 60%; overflow: auto; padding: 12px 14px; border-radius: 14px;
+  display: flex; flex-direction: column; gap: 9px; background: rgba(13, 9, 22, 0.9); border: 1px solid var(--m-borde); border-top-color: var(--m-borde-luz);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9); user-select: text; -webkit-user-select: text; }
+.fuentesLista p { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; line-height: 1.45; color: rgba(var(--m-marfil), 0.85); }
+.fuentesLista a { color: inherit; text-decoration: none; }
+.fuentesLista a:hover { color: var(--m-oro-claro); text-decoration: underline; text-underline-offset: 2px; }
+.fuentesLista small { font-size: 10.5px; color: rgba(var(--m-marfil), 0.5); }
+
+/* ── Estados honestos ── */
+.aviso { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 40px)); padding: 16px 18px; border-radius: 16px;
+  display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.aviso b { font-size: 14px; font-weight: 650; color: rgba(var(--m-marfil), 0.95); }
+.aviso span { font-size: 12.5px; line-height: 1.5; color: rgba(var(--m-marfil), 0.62); }
+.llegando { position: absolute; z-index: 5; left: 50%; top: 16px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 5px 12px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; color: rgba(var(--m-marfil), 0.72); white-space: nowrap; }
+.mundo[data-donde='panel'] .llegando { top: auto; bottom: 104px; }
+.llegando i { width: 7px; height: 7px; border-radius: 4px; background: var(--m-oro); animation: respira 1.8s ease-in-out infinite; }
+@keyframes respira { 50% { opacity: 0.35; box-shadow: 0 0 0 4px rgba(255, 145, 1, 0); } 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 145, 1, 0.5); } }
+.info { position: absolute; z-index: 7; transform: translate(14px, -50%); padding: 6px 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 1px; pointer-events: none; max-width: 280px; }
+.info b { font-size: 13px; font-weight: 650; color: rgba(var(--m-marfil), 0.98); }
+.info small { font-size: 11px; color: rgba(var(--m-marfil), 0.55); }
+.info em { font-size: 11px; font-style: normal; color: rgba(255, 182, 77, 0.9); font-variant-numeric: tabular-nums; }
+.info small[data-nota] { margin-top: 3px; font-style: italic; line-height: 1.35; color: rgba(var(--m-marfil), 0.62); }
+
+@media (prefers-reduced-motion: reduce) { .llegando i { animation: none; } }
+
+/* ── Leyenda del relieve (solo en la sección) ── */
+.leyenda { position: absolute; z-index: 4; left: 22px; bottom: 34px; width: 214px; margin: 0; padding: 9px 12px 18px; border-radius: 12px;
+  background: var(--m-vidrio); border: 1px solid var(--m-borde); border-top-color: var(--m-borde-luz); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.leyenda figcaption { margin-bottom: 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(var(--m-marfil), 0.55); }
+.leyenda figcaption i { font-style: normal; color: rgba(var(--m-marfil), 0.3); }
+.leyendaBarra { position: relative; display: block; height: 7px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.leyendaBarra i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: rgba(var(--m-marfil), 0.35); }
+.leyendaBarra i[data-cero] { background: rgba(255, 172, 61, 0.7); }
+.leyendaMarcas { position: relative; display: block; height: 10px; margin-top: 4px; }
+.leyendaMarcas small { position: absolute; transform: translateX(-50%); font-size: 9.5px; color: rgba(var(--m-marfil), 0.5); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.leyendaMarcas small:first-child { transform: none; }
+.leyendaMarcas small:last-child { transform: translateX(-100%); }
+@container mundo (max-width: 1150px) { .leyenda { bottom: 118px; left: 18px; width: 196px; } }
+@container mundo (max-height: 620px) { .leyenda { display: none; } }
+
+/* ── Las pieles (2 dic 2026, noche; pieles.ts): el selector como el botón de capas de Google Maps ── */
+.pieles { position: absolute; z-index: 6; right: 22px; bottom: 34px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mundo[data-donde='panel'] .pieles { right: 10px; bottom: 116px; }
+@container mundo (max-width: 1000px) { .mundo[data-donde='seccion'] .pieles { bottom: 124px; right: 18px; } }
+.pielActual, .pielesLista button { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 3px; border-radius: 12px; cursor: pointer; font: inherit;
+  background: var(--m-vidrio); border: 1px solid var(--m-borde); border-top-color: var(--m-borde-luz);
+  -webkit-backdrop-filter: blur(12px) saturate(125%); backdrop-filter: blur(12px) saturate(125%); box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.8); transition: border-color 200ms, transform 200ms; }
+.pielActual:hover, .pielActual[aria-expanded='true'] { border-color: rgba(255, 145, 1, 0.45); }
+.pielActual:focus-visible, .pielesLista button:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 2px; }
+.pielesLista { display: flex; gap: 8px; animation: pielesEntra 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes pielesEntra { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+.pielesLista button:hover { transform: translateY(-2px); }
+.pielesLista button[aria-checked='true'] { border-color: var(--m-oro); box-shadow: 0 0 0 1px var(--m-oro), 0 10px 30px -14px rgba(0, 0, 0, 0.8); }
+.pielMuestra { display: block; width: 62px; height: 48px; border-radius: 9px; background-size: cover; background-position: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.mundo[data-donde='panel'] .pielMuestra { width: 50px; height: 38px; }
+.pielMuestra[data-muestra='noche'] {
+  background: radial-gradient(circle at 50% 120%, rgba(255, 145, 1, 0.55), transparent 42%),
+    radial-gradient(circle at 34% 36%, #8b7468 0 6%, #5a4b52 12%, #2f2638 30%, transparent 31%),
+    radial-gradient(circle at 70% 64%, #6f6153 0 5%, #3a343b 13%, transparent 14%),
+    radial-gradient(ellipse at 50% 40%, #241b44, #0d0820 70%); }
+.pielMuestra[data-muestra='satelite'] { background-color: #0b1f3a; background-image: radial-gradient(circle at 35% 40%, #4f7d3a 0 12%, #2c5a2e 20%, transparent 21%), radial-gradient(ellipse at 50% 50%, #1a4a8a, #071a3a); }
+.pielMuestra[data-muestra='papel'] {
+  background:
+    repeating-linear-gradient(135deg, rgba(58, 40, 24, 0.5) 0 0.7px, transparent 0.7px 3.2px) 34% 40% / 46% 52% no-repeat,
+    radial-gradient(ellipse 24% 27% at 34% 40%, #f4ebd6 96%, rgba(47, 36, 24, 0.85) 98%, transparent 100%),
+    repeating-radial-gradient(ellipse 34% 37% at 34% 40%, transparent 0 5px, rgba(47, 62, 70, 0.28) 5px 5.7px),
+    #d8dfd8; }
+.pielNombre { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 2px 2px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; color: rgba(var(--m-marfil), 0.82); white-space: nowrap; }
+.pielesLista button[aria-checked='true'] .pielNombre { color: var(--m-oro-claro); }
+@media (prefers-reduced-motion: reduce) { .pielesLista { animation: none; } .pielesLista button:hover { transform: none; } }
+
+/* ── Piel satélite: el espacio negro con unas pocas estrellas; el cromo sigue siendo vidrio oscuro ── */
+.mundo[data-piel='satelite'] {
+  --m-vidrio: rgba(6, 10, 18, 0.62);
+  background:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.7), transparent 60%), radial-gradient(1px 1px at 83% 12%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1.2px 1.2px at 67% 84%, rgba(255, 255, 255, 0.6), transparent 60%), radial-gradient(1px 1px at 22% 76%, rgba(200, 220, 255, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 91% 58%, rgba(255, 255, 255, 0.45), transparent 60%), radial-gradient(1px 1px at 6% 52%, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 48% 8%, rgba(220, 230, 255, 0.45), transparent 60%), radial-gradient(1px 1px at 38% 93%, rgba(255, 255, 255, 0.35), transparent 60%),
+    radial-gradient(ellipse 80% 70% at 50% 46%, rgba(20, 50, 110, 0.18), transparent 70%), radial-gradient(ellipse 120% 100% at 50% 50%, #060a14 0%, #02040a 60%, #010206 100%);
+}
+.mundo[data-piel='satelite'] .cabecera::before { background: radial-gradient(ellipse 60% 62% at 34% 42%, rgba(0, 2, 8, 0.72), rgba(0, 2, 8, 0.42) 55%, rgba(0, 2, 8, 0) 100%); }
+
+/* ── Piel de papel: el pliego crema con su fibra, tinta sepia y el oro tostado para que se lea sobre claro ── */
+.mundo[data-piel='papel'] {
+  --m-marfil: 47, 36, 24;
+  --m-oro: #b35c00;
+  --m-oro-claro: #9a4d00;
+  --m-vidrio: rgba(250, 245, 233, 0.82);
+  --m-borde: rgba(47, 36, 24, 0.16);
+  --m-borde-luz: rgba(255, 255, 255, 0.9);
+  color-scheme: light;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.12 0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23f)'/></svg>"),
+    radial-gradient(ellipse 75% 65% at 50% 46%, #f6eedb 0%, #efe5cd 62%, #e3d5b6 100%);
+}
+.mundo[data-piel='papel'] .cabecera::before { background: radial-gradient(ellipse 60% 62% at 34% 42%, rgba(246, 239, 222, 0.85), rgba(246, 239, 222, 0.5) 55%, rgba(246, 239, 222, 0) 100%); }
+.mundo[data-piel='papel'] :is(.ceja, .titulo, .veredicto, .vigencia, .luz, .oro, .notaEpoca, .fuentes, .tiempoPunto b) { text-shadow: 0 1px 0 rgba(255, 252, 244, 0.7); }
+.mundo[data-piel='papel'] .titulo em { text-shadow: none; }
+.mundo[data-piel='papel'] .veredicto[data-play] { color: #7a3c00; }
+.mundo[data-piel='papel'] .luz { color: #8a4200; }
+.mundo[data-piel='papel'] .oro b { color: #8a4200; }
+.mundo[data-piel='papel'] :is(.luz i, .oro i) { box-shadow: none; }
+.mundo[data-piel='papel'] :is(.modo, .icono, .capas, .tiempo, .aviso, .info, .llegando, .pielActual, .pielesLista button, .leyenda) { box-shadow: 0 10px 26px -16px rgba(70, 48, 20, 0.55); }
+.mundo[data-piel='papel'] .modo button[aria-checked='true'] { color: #fff8ec; }
+.mundo[data-piel='papel'] .modoLuz { background: linear-gradient(180deg, #c06a0c, #9a4d00); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.mundo[data-piel='papel'] .capas button:hover { background: rgba(47, 36, 24, 0.05); }
+.mundo[data-piel='papel'] .capas button[aria-checked='true'] i { box-shadow: none; }
+.mundo[data-piel='papel'] .tiempoRiel { background: rgba(47, 36, 24, 0.2); }
+.mundo[data-piel='papel'] .tiempoLleno { background: linear-gradient(90deg, rgba(47, 36, 24, 0.25), rgba(47, 36, 24, 0.6) 60%, #9a4d00); }
+.mundo[data-piel='papel'] .tiempoMarca { background: rgba(47, 36, 24, 0.35); }
+.mundo[data-piel='papel'] .tiempoMarca small { color: rgba(47, 36, 24, 0.62); }
+.mundo[data-piel='papel'] .tiempoPunto::before { background: radial-gradient(circle at 35% 35%, #e9a24a, #b35c00 60%, #7a3c00); box-shadow: 0 0 0 2px rgba(250, 245, 233, 0.9); }
+.mundo[data-piel='papel'] .tiempoPunto b { color: #8a4200; }
+.mundo[data-piel='papel'] .tiempoPlay { background: rgba(179, 92, 0, 0.08); border-color: rgba(154, 77, 0, 0.45); color: #8a4200; }
+.mundo[data-piel='papel'] .tiempoPlay:hover, .mundo[data-piel='papel'] .tiempoPlay[aria-pressed='true'] { box-shadow: none; background: rgba(179, 92, 0, 0.16); }
+.mundo[data-piel='papel'] .fuentesLista { background: rgba(250, 245, 233, 0.96); }
+.mundo[data-piel='papel'] .info em { color: #8a4200; }
+.mundo[data-piel='papel'] .pielesLista button[aria-checked='true'] { border-color: #9a4d00; box-shadow: 0 0 0 1px #9a4d00, 0 10px 26px -16px rgba(70, 48, 20, 0.55); }
+.mundo[data-piel='papel'] .pielMuestra { box-shadow: inset 0 0 0 1px rgba(47, 36, 24, 0.18); }

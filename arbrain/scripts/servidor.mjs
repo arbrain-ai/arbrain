@@ -289,7 +289,9 @@ async function compilarWeb(forzar) {
   const hay = existsSync(join(STANDALONE, 'server.js'))
   if (reutilizarCompilado({ hay, forzar, huella: h, marca: leerJson(marca) })) return
   registrar('Compilando la web (edición cliente, modo servidor). Tarda unos minutos la primera vez…')
-  const env = { ...entornoLimpio(process.env), ARBRAIN_EDICION: 'cliente', ARBRAIN_MODO_SERVIDOR: '1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' }
+  // Techo del heap (14 dic 2026): con el heap por defecto (~2 GB) el typecheck de `next build` se quedó sin memoria en
+  // los runners de macOS de la v0.2.32 («Failed to type check»). Es un tope, no una reserva.
+  const env = { ...entornoLimpio(process.env), ARBRAIN_EDICION: 'cliente', ARBRAIN_MODO_SERVIDOR: '1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NODE_OPTIONS: '--max-old-space-size=6144' }
   const next = join(ARBRAIN, 'node_modules', 'next', 'dist', 'bin', 'next')
   // `next build` reescribe next-env.d.ts (versionado; en desarrollo apunta a .next/dev/types): se deja como venía para que
   // la copia siga idéntica a la versión firmada (git status limpio y, al actualizar, el programa ya compilado).
@@ -683,7 +685,7 @@ function servidorControl() {
       if (req.method === 'POST' && ruta === '/detener' && esCli) { responder(200, { ok: true }); setTimeout(() => apagarTodo(0), 50); return }
       if (req.method === 'GET' && ruta === '/estado') return responder(200, { pid: process.pid, puertoWeb: S.puertoWeb, daemon: daemonInfo(), web: { pid: S.web?.pid ?? null, pausado: false, caidas: S.caidas.web } })
       if (ruta.startsWith('/telefono/')) {
-        const r = await telefono.atenderControl({ metodo: req.method, ruta, cuerpo, esWeb, esCli }, { R, puertoWeb: () => S.puertoWeb, reiniciarWeb, registrar, codigos: S.codigos, asegurarArranque, abrir: abrirNavegador, abrirApp: abrirTailscale, winget: instalarTailscaleWindows, abiertos: S.telefonoAbiertos })
+        const r = await telefono.atenderControl({ metodo: req.method, ruta, cuerpo, esWeb, esCli }, { R, puertoWeb: () => S.puertoWeb, reiniciarWeb, registrar, codigos: S.codigos, asegurarArranque, abrir: abrirNavegador, abrirApp: abrirTailscale, winget: instalarTailscaleWindows, abiertos: S.telefonoAbiertos, cerrarSesiones, pase: ticketNuevo })
         if (r) return responder(r[0], r[1])
       }
       if (ruta.startsWith('/conectar/')) {

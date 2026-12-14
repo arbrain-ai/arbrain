@@ -6,23 +6,30 @@
  * (lib/caminos.ts); no decide nada, siempre se ve. 0.2.15 (29 oct 2026): el paso de computer use se vuelve «autonomia»,
  * que decide en una pantalla cuánto pregunta Levy (Autónomo recomendado, con su consentimiento) y, donde existe,
  * computer use.
+ *
+ * 24 nov 2026, firmado por el dueño: «recorta la bienvenida a 3 pasos (nombre, privacidad y llaves, y listo); lo demás con
+ * valor por omisión y Levy lo ofrece el primer día». Referente: la WelcomePage de T3 Code, donde todo es opcional salvo
+ * tener un agente listo. Autonomía, computer use, monitoreo y «Dónde vive» ya no se preguntan: quedan en su valor por
+ * omisión del código («Automático en mi carpeta», `MODO_POR_DEFECTO` del daemon; computer use y monitoreo apagados; vive
+ * donde se instaló), «Listo» lo resume en una línea y el mensaje de «Tu primer día» (features/primer-dia) los ofrece.
+ * El paso «autonomia» sigue existiendo solo para la re-aceptación corta.
  */
 import { trMarca } from '@/shared/i18n'
 
-export const PASOS = ['bienvenida', 'legal', 'llaves', 'autonomia', 'monitoreo', 'donde', 'listo'] as const
-export type Paso = typeof PASOS[number]
-export const ETIQUETA: Record<Paso, string> = { bienvenida: trMarca('Bienvenida'), legal: trMarca('Privacidad'), llaves: trMarca('Llaves'), autonomia: trMarca('Autonomía'), monitoreo: trMarca('Monitoreo'), donde: trMarca('Dónde vive'), listo: trMarca('Listo') }
+/** La bienvenida de la primera vez: nombre → privacidad → llaves → listo. */
+export const PASOS = ['bienvenida', 'legal', 'llaves', 'listo'] as const
+/** Todo paso que la pantalla sabe pintar: los de la primera vez y el de autonomía de la re-aceptación corta. */
+export type Paso = typeof PASOS[number] | 'autonomia'
+export const ETIQUETA: Record<Paso, string> = { bienvenida: trMarca('Bienvenida'), legal: trMarca('Privacidad'), llaves: trMarca('Llaves'), autonomia: trMarca('Autonomía'), listo: trMarca('Listo') }
 
 /**
- * Pasos que de verdad se muestran (v1.1, A/B del primer arranque › secundaria 4). El monitoreo solo pregunta cuando
- * este build tiene a dónde enviar (`ARBRAIN_COHORTE_URL`, que el daemon reporta como `endpoint_configurado`); sin
- * destino es una decisión que no cambia nada y solo suma fricción. El ajuste sigue en Ajustes › Privacidad.
- * El paso de autonomía se muestra siempre; computer use (0.1.2: macOS y Windows; `/api/manos/interruptor` lo reporta
- * como `disponible`) aparece dentro de ese paso solo donde existe (`conComputerUse` lo decide la pantalla, no la lista).
+ * Pasos que de verdad se muestran. Desde el 24 nov 2026 la primera vez son siempre los mismos cuatro: el monitoreo (antes
+ * solo con `endpoint_configurado`) y computer use (antes dentro de «autonomía») ya no son pasos, viven en Ajustes con su
+ * valor por omisión. Los dos primeros argumentos se conservan para que quien llama no cambie (y la prueba de la
+ * re-aceptación corta siga igual); no deciden nada.
  */
-export function pasosVisibles(conMonitoreo: boolean, _conComputerUse = false, reaceptacion = false): Paso[] {
-  if (reaceptacion) return [...PASOS_REACEPTACION]
-  return PASOS.filter(p => p !== 'monitoreo' || conMonitoreo)
+export function pasosVisibles(_conMonitoreo = false, _conComputerUse = false, reaceptacion = false): Paso[] {
+  return reaceptacion ? [...PASOS_REACEPTACION] : [...PASOS]
 }
 
 /**

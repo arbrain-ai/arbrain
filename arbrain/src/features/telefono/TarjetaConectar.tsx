@@ -170,7 +170,7 @@ export function TarjetaConectar() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium text-foreground">{tr('Teléfonos con sesión')}</p>
-              <p className="text-[12px] text-muted">{aviso ?? (cuantos === 0 ? tr('Ninguno todavía. Siguen dentro hasta que los cierres aquí (30 días sin usar).') : tr('Siguen dentro hasta que los cierres aquí.'))}</p>
+              <p className="text-[12px] text-muted">{aviso ?? (cuantos === 0 ? tr('Ninguno todavía. Siguen dentro hasta que los cierres aquí.') : tr('Siguen dentro hasta que los cierres aquí.'))}</p>
             </div>
             {confirmar && <button type="button" className="btn-secondary !px-2.5 !py-1 text-[12px]" onClick={() => setConfirmar(false)}>{tr('Cancelar')}</button>}
             <button type="button" className="btn-secondary !px-2.5 !py-1 text-[12px] text-danger" disabled={ocupado === 'cerrar'} onClick={() => (confirmar ? void cerrarTodos() : setConfirmar(true))} data-cerrar-telefonos>

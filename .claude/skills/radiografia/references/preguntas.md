@@ -27,6 +27,10 @@ Radiografía completa agrega Bienvenida, Entrega, las tareas a mano y los númer
 | «¿Quiénes trabajan contigo y qué hace cada quien?» (por rol, sin nombres) | `contexto.equipo` |
 | «¿Con qué llevas el negocio? Excel, papel, WhatsApp, algún programa…» | `contexto.herramientas` |
 
+**El enlace de cada etapa (para el sistema nervioso).** Al cerrar cada etapa: «¿y eso dónde vive? pásame el enlace» (su
+página, su WhatsApp, su formulario, su checkout). Va a `etapas[].enlace` (solo `https://`) y, si el dueño lo nombra
+distinto, `enlace_texto` («Abrir la cotización»). Sin enlace, la etapa no lleva clic: no se inventa.
+
 ## 1 · Cómo llegan sus clientes (marketing)
 
 **Adquisición:** cómo se enteran de que existe.

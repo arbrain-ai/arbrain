@@ -14,6 +14,7 @@ import { Ideas } from './Ideas'
 import { TuCanal } from './TuCanal'
 import { Sala, type EnSala } from './Sala'
 import { FichaDeCanal } from './FichaCanal'
+import { Buscar } from './Buscar'
 import { Competidores } from './Competidores'
 import { CuartelCtx } from './piezas'
 import { AvisoPie, HojaDespues, VerDespuesCtx } from './VerDespues'
@@ -25,6 +26,7 @@ import { compacto, edad } from './modelo'
 import { BarraFiltro } from './BarraFiltro'
 import { guardable, resolver, sumar, vocabularioDe, type Ficha } from './filtro'
 import { temasChip } from './pantalla'
+import { cortesDeSeccion, type Frescura } from './frescura'
 import type { LecturaCuartel } from './tipos'
 import s from './cuartel.module.css'
 
@@ -93,8 +95,10 @@ export function Cuartel({ pestana, enPanel, ver, irPestana, irComentarios, produ
       {/* Arriba solo se dice el sensor si algo falla o hay aviso; cuando va bien, su línea vive al pie. */}
       {alerta && <div className={s.estadoLinea} data-testid="estado-alerta">{lineaEstado}</div>}
       {error && !data && <p className={s.avisoChico} role="alert">{error}</p>}
+      {data && <Cortes frescura={data.frescura} seccion={pestana} />}
       {data && conFiltro && <BarraFiltro fichas={filtro.fichas} cambiar={filtro.cambiar} previa={filtro.setPrevia} voc={voc} criterio={criterio} />}
       {!data ? <Esqueleto /> : pestana === 'aprender' ? <Aprender lectura={data} abrir={setSala} releer={refresh} irCola={irPestana ? () => irPestana('despues') : undefined} criterio={criterio} />
+        : pestana === 'buscar' ? <Buscar />
         : pestana === 'radar' ? <Radar lectura={data} abrir={setSala} criterio={criterio} />
         : pestana === 'competidores' ? <Competidores lectura={data} />
         : pestana === 'ideas' ? <Ideas lectura={data} abrir={setSala} releer={refresh} produccion={produccion} />
@@ -109,6 +113,23 @@ export function Cuartel({ pestana, enPanel, ver, irPestana, irComentarios, produ
     {hoja && <HojaDespues key={hoja.video_id} video={hoja} cerrar={cerrarHoja} />}
     <AvisoPie />
   </div></VerDespuesCtx.Provider></CuartelCtx.Provider>
+}
+
+/**
+ * La fecha de corte de la sección y, si se pasó de su plazo, el aviso a la vista (5 dic 2026, Daniel: «que nunca más
+ * vuelva a ser esto un museo»). Lo calcula `frescura.ts` con el reloj de la pantalla sobre `vistas/frescura.json`.
+ */
+function Cortes({ frescura, seccion }: { frescura?: Frescura | null; seccion: string }) {
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setAhora(Date.now()), 60_000); return () => clearInterval(t) }, [])
+  const { cortes, vigia } = useMemo(() => cortesDeSeccion(frescura, seccion, ahora), [frescura, seccion, ahora])
+  if (!cortes.length && !vigia) return null
+  const avisos = [vigia, ...cortes.map(c => c.aviso)].filter((a): a is string => !!a)
+  return <div className={s.cortes} data-testid="cortes" data-seccion={seccion}>
+    {cortes.length > 0 && <p className={s.cortesLinea}>{cortes.map(c => <span key={c.id} data-vencida={c.vencida || undefined} title={c.nombre}>
+      <b>{c.nombre.split(' · ')[c.nombre.includes(' · ') ? 1 : 0]}</b> {c.texto}</span>)}</p>}
+    {avisos.map(a => <p key={a} className={s.corteAviso} role="alert">{a}</p>)}
+  </div>
 }
 
 function Esqueleto() {
