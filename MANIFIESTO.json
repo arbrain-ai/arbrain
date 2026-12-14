@@ -1,9 +1,9 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "7efda4193c1df228231d518b5045c5ec80f0cf09",
-    "commit": "7efda4193c1df228231d518b5045c5ec80f0cf09",
-    "fecha": "2026-12-14T13:57:56-06:00"
+    "ref": "ae44c43522a10784dd74f7bc0754d309fab16aab",
+    "commit": "ae44c43522a10784dd74f7bc0754d309fab16aab",
+    "fecha": "2026-12-14T14:05:56-06:00"
   },
   "version": "0.2.32",
   "allowlist": {
@@ -1629,8 +1629,8 @@
       "origen": "arbrain/empaquetado/ci/workflows/capas.yml"
     },
     ".github/workflows/computer-use-real.yml": {
-      "sha256": "2c3566dd2e5d6d5bcf0affb9fa520041f90f010aff7223cfb8d3489e0bebfe10",
-      "bytes": 6714,
+      "sha256": "d0b47e9c617be92b79d065f470354d981eb923c8eeace4126e288b79eb34691f",
+      "bytes": 6839,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/workflows/computer-use-real.yml"
     },

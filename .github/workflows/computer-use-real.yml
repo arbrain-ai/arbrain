@@ -71,7 +71,8 @@ jobs:
 
   macos:
     name: computer use real · macos
-    runs-on: macos-15
+    # Intel: los runners arm64 de macOS se quedaron sin capacidad el 14 dic (job nunca tomado); la prueba es la misma.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
