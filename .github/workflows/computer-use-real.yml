@@ -85,6 +85,14 @@ jobs:
           cache: npm
           cache-dependency-path: arbrain/server/package-lock.json
 
+      # ArbrainManos pide un Swift reciente (Trazado.swift no compila con el Xcode por defecto de la imagen Intel):
+      # se elige el Xcode más nuevo que traiga la imagen, como release.yml.
+      - name: Swift reciente (para ArbrainManos)
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v beta | sort -V | tail -n1 || true)
+          [ -n "$x" ] && sudo xcode-select -s "$x/Contents/Developer"
+          swift --version
+
       - name: Daemon empaquetado (build:cliente) y ArbrainManos.app (ad-hoc, como la app del alumno)
         run: |
           (cd arbrain/server && npm ci --include=dev --no-audit --no-fund && node scripts/build-cliente.mjs "$RUNNER_TEMP/daemon")
