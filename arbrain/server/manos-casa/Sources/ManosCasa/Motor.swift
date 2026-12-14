@@ -79,11 +79,14 @@ final class Motor {
                 usleep(50_000)
                 if let v = AX.ventanas(app).first(where: { AX.windowID($0) == CGWindowID(id) }) { return (v, CGWindowID(id)) }
             }
+            if !AXIsProcessTrusted() { throw ErrorManos(Permisos.mensajeSinAccesibilidad) }
             throw ErrorManos("La ventana \(id) no es de la app (pid \(pid)) o ya se cerró. Usa `ventanas`.")
         }
         let visibles = vs.filter { AX.bool(AX.attr($0, kAXMinimizedAttribute)) != true }
         guard let v = visibles.first ?? vs.first else {
             if Permisos.sesionBloqueada() { throw ErrorManos("La sesión de la Mac está bloqueada: la app no responde por accesibilidad hasta desbloquear.") }
+            // Sin Accesibilidad el árbol sale vacío: no es que la app no tenga ventanas (14 dic 2026).
+            if !AXIsProcessTrusted() { throw ErrorManos(Permisos.mensajeSinAccesibilidad) }
             throw ErrorManos("La app (pid \(pid)) no tiene ventanas abiertas.")
         }
         return (v, AX.windowID(v) ?? 0)
@@ -605,7 +608,9 @@ final class Motor {
             let s = Asentador.compartido.esperar(pid, desde: marca)
             return efecto(true, confirmado: false, "tecla «\(t)» con el teclado real (HID); \(s.eventos) eventos AX")
         case "scroll":
-            let c = centro ?? vax.flatMap(AX.marco).map { CGPoint(x: $0.x + $0.w / 2, y: $0.y + $0.h / 2) } ?? Mano.posicion
+            // Partido en dos (Swift 6.2 no lo tipaba a tiempo).
+            let medio: CGPoint? = vax.flatMap(AX.marco).map { m -> CGPoint in CGPoint(x: m.x + m.w / 2, y: m.y + m.h / 2) }
+            let c: CGPoint = centro ?? medio ?? Mano.posicion
             try Mano.llevar(a: c, ventana: id)
             let n = (a["cantidad"] as? Int) ?? 3, dir = a["direccion"] as? String ?? "abajo"
             let px = Int32(n * 120)

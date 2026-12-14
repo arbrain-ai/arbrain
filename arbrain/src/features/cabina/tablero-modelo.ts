@@ -28,7 +28,7 @@
  * el dueño marcó sale de su grupo y va a «Recibidos», dentro de «Más actividad». Si después vuelve a trabajar (un turno
  * nuevo escribe en su bitácora después de la marca), regresa solo a su grupo: la marca vale para lo que ya vio.
  */
-import { esAgente, esProceso, preguntaAlgo, esperaALevy, ultimaRespuesta, type CambiosRama, type Coherencia, type Columna, type EstadoTablero, type Juicio, type Preparando, type TareaInterna, type Terminal, type Trabajos, type Veredicto } from './trabajos-modelo'
+import { esAgente, esProceso, preguntaAlgo, esperaALevy, ultimaRespuesta, type CambiosRama, type Coherencia, type Columna, type EstadoTablero, type HijosResumen, type Juicio, type Preparando, type TareaInterna, type Terminal, type Trabajos, type Veredicto } from './trabajos-modelo'
 import { agenteTerminado, resumenInterna, resumenTerminal, unaLinea } from './terminados'
 import { actividadLegible, tituloLegible } from './internas-lectura'
 import { modelDisplayName } from '../chat/stores/model-store'
@@ -131,6 +131,8 @@ export interface FilaTablero {
   recibido?: number | null
   /** Su última respuesta completa (la que el visor resume); null si no dijo nada. */
   respuesta?: string | null
+  /** Sus propios agentes trabajando (2 dic 2026): solo mientras él trabaja y tiene alguno abierto. */
+  hijos?: HijosResumen | null
 }
 
 /** El perfil en palabras para el detalle del renglón. */
@@ -208,6 +210,7 @@ export function filaDe(t: Terminal): FilaTablero {
     coherencia: t.conversacion?.coherencia ?? null, cambios: t.cambios ?? null,
     perfil: s.perfil ?? 'total', plan: s.plan ?? null,
     recibido: s.recibido ? Date.parse(s.recibido) || null : null, respuesta: textoFinal || null,
+    hijos: columna === 'trabajando' && t.hijos?.trabajando ? t.hijos : null,
   }
 }
 
@@ -496,7 +499,12 @@ export function demoTablero(ahora = Date.now()): Trabajos {
       ((x: Terminal) => con(x, { proc: 'codex', subagente: { ...x.subagente!, harness: 'codex', modelo: 'gpt-5.6-terra', esfuerzo: 'max', rama: 'migrar-las-memorias-viejas' }, cambios: { rama: 'migrar-las-memorias-viejas', mas: 214, menos: 37, archivos: 6 } },
         { harness: 'codex', modelo: 'gpt-5.6-terra', esfuerzo: 'medium', coherencia: coh('max', 'medium', 'gpt-5.6-terra') }))(trabajando(900052, 'migrar las memorias viejas', 'Editando MEMORY-indice.md', 1, 23)),
       trabajando(900053, 'probar el servidor', 'Corriendo las pruebas', 0.2, 4),
-      trabajando(900054, 'capturas del tablero', 'Tomando capturas', 1.2, 17),
+      // Un orquestador con sus propios agentes (2 dic 2026): la píldora amarilla con su número y la lista al desplegarla.
+      con(trabajando(900054, 'capturas del tablero', 'Pidiendo ayuda a otro agente', 0.2, 17), { hijos: { trabajando: 3, terminados: 2, fallaron: 0, lista: [
+        { id: 'demo-h1', descripcion: 'Capturas a 520 px', tipo: 'general-purpose', fondo: false, actividad: 'Tomando capturas', desde: ahora - 6 * 60_000, propios: 0 },
+        { id: 'demo-h2', descripcion: 'Juez ciego del tablero', tipo: 'general-purpose', fondo: true, actividad: 'Leyendo taller-claro-1280.png', desde: ahora - 3 * 60_000, propios: 0 },
+        { id: 'demo-h3', descripcion: 'Comparar con el encabezado', tipo: 'general-purpose', fondo: false, actividad: 'Pidiendo ayuda a otro agente', desde: ahora - 90_000, propios: 1 },
+      ] } }),
       ((x: Terminal) => con(x, { subagente: { ...x.subagente!, perfil: 'lectura' } }))(trabajando(900055, 'ficha de cada fundador', 'Buscando en el código', 9, 41)),
       con(t(900107, 'armar la app de escritorio', 'esperando', { columna: 'falló', motivo: 'npm test salió con código 1', latido: lat(18, false) }, { esfuerzo: 'medium', rama: 'armar-la-app-de-escritorio' }, '3 pruebas fallan en tests/escritorio.', 30), { cambios: { rama: 'armar-la-app-de-escritorio', mas: 88, menos: 12, archivos: 3 } }, { coherencia: coh('medium', null) }),
       t(900118, 'casa 3D', 'esperando', { columna: 'murió', motivo: 'Se detuvo sin terminar su turno (se cerró o se cayó)', latido: lat(95, false) }, {}, '', 120),

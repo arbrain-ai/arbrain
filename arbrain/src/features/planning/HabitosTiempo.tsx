@@ -17,8 +17,8 @@ import { useTemporada } from './useTemporada'
 import { localeIntl, tr, trn, trNodos } from '@/shared/i18n'
 import s from './habitos-tiempo.module.css'
 
-/** La casilla del objetivo del día es tarea + ✓ en Google + hábito a la vez: hoy se marca desde el Día, no desde aquí. */
-const HABITO_OBJETIVO = 'objetivo_dia'
+/* La casilla del objetivo del día hoy también se marca aquí (30 nov 2026, el dueño: los hábitos salen del Día y «los pondría en la
+   carpeta de hábitos»). Cerrar la tarea-objetivo en el Día sigue marcando este mismo hábito. */
 
 /**
  * La vista H del calendario (Ctrl+H). 25 oct 2026, 10:00, Daniel: «quiero algo más simple: literal una tabla mensual con los hábitos
@@ -87,7 +87,7 @@ export function HabitosTiempo({ donde }: { donde: string }) {
   const tecla = (e: TeclaReact<HTMLElement>) => {
     if (isHabitTypingTarget(e.target)) return
     const n = casillaDeTecla(e.nativeEvent, lista.length)
-    if (n == null || lista[n].clave === HABITO_OBJETIVO) return
+    if (n == null) return
     e.preventDefault(); e.stopPropagation(); alternar(today, lista[n].clave)
   }
   const fechaLarga = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString(localeIntl(), { weekday: 'long', day: 'numeric', month: 'long' })
@@ -143,10 +143,8 @@ export function HabitosTiempo({ donde }: { donde: string }) {
               <th scope="row" className={s.colDia}>{r.dia}{r.mes && <small> {r.mes}</small>}{f === today && <em className={s.hoyPastilla}>{tr('hoy')}</em>}</th>
               {lista.map((x, n) => {
                 const m = marca(f, x.clave), e = estadoTiempo(m, f, today, inicio)
-                const objetivoHoy = x.clave === HABITO_OBJETIVO && f === today
                 return <td key={x.clave}>
-                  <button className={s.celda} data-estado={e} data-hoy={f === today || undefined} disabled={e === 'fuera' || e === 'futuro' || objetivoHoy}
-                    title={objetivoHoy ? tr('Hoy se marca con el objetivo del día, en el Día') : undefined}
+                  <button className={s.celda} data-estado={e} data-hoy={f === today || undefined} disabled={e === 'fuera' || e === 'futuro'}
                     aria-label={`${nombres[n]}, ${fechaLarga(f)}: ${e === 'fuera' ? tr('antes de empezar') : e === 'futuro' ? tr('aún no llega') : texto(m)}${f === today ? tr('. Tecla {tecla}', { tecla: n + 1 }) : ''}`}
                     onClick={() => alternar(f, x.clave)}>
                     {e === 'hecho' ? <Check size={14} strokeWidth={3} aria-hidden /> : e === 'fallado' ? <X size={13} strokeWidth={2.5} aria-hidden /> : e === 'futuro' ? <i className={s.porVenir} aria-hidden /> : null}

@@ -55,7 +55,11 @@ export interface EstadoTablero {
 export interface Mensaje { rol: 'user' | 'assistant'; texto: string; herramientas: string[] }
 export interface Conversacion { harness: string; modelo: string | null; esfuerzo?: string | null; coherencia?: Coherencia; ctxPct: number | null; ctxVentana?: number | null; turno: 'trabajando' | 'terminado' | null; pregunta: boolean; tokens: number | null; mensajes: Mensaje[]; titulo: string | null; error?: string }
 export type EstadoTerminal = 'trabajando' | 'esperando' | 'terminal'
-export interface Terminal { id: number; pid?: number; titulo: string; cwd: string; proc: string; estado: EstadoTerminal; actividad: string | null; ultimaAccion: string | null; ultimas: string[]; origen?: 'motor' | 'sfterm-ptyd' | 'sin-pantalla'; soloLectura?: boolean; conversacion?: Conversacion; subagente?: Subagente; tablero?: EstadoTablero; cambios?: CambiosRama }
+/** Los agentes que un subagente lanzó y siguen trabajando (server/src/cabina/hijos.ts, 2 dic 2026). Solo llega con
+ *  alguno abierto y su proceso vivo; los otros arneses no lo traen. `desde` = ms epoch estimado de su arranque. */
+export interface HijoVista { id: string; descripcion: string; tipo: string | null; fondo: boolean; actividad: string | null; desde: number; propios: number }
+export interface HijosResumen { trabajando: number; terminados: number; fallaron: number; lista: HijoVista[] }
+export interface Terminal { id: number; pid?: number; titulo: string; cwd: string; proc: string; estado: EstadoTerminal; actividad: string | null; ultimaAccion: string | null; ultimas: string[]; origen?: 'motor' | 'sfterm-ptyd' | 'sin-pantalla'; soloLectura?: boolean; conversacion?: Conversacion; subagente?: Subagente; tablero?: EstadoTablero; cambios?: CambiosRama; hijos?: HijosResumen }
 export interface Servidor { puerto: number; proceso: string; nombre: string }
 export type AreaServicio = 'Casa' | 'Voz' | 'Salud' | 'Arbrain' | 'Levy' | 'Túneles' | 'Datos' | 'Manos' | 'Apps'
 /** `nombre`/`area` en palabras de dueño (5 oct 2026); con falla, `explicacion` en español llano, `menor` = su app sí corre, `detalle` = última línea del log. */
@@ -137,7 +141,7 @@ export function trabajandoAhora(d: Trabajos | undefined) {
   if (!d) return { agentes: 0, procesos: 0, total: 0 }
   const vivas = (d.internas ?? []).filter(t => t.estado === 'trabajando')
   const procesos = vivas.filter(esProceso).length
-  const agentes = d.terminales.filter(t => esAgente(t) && t.estado === 'trabajando').length + vivas.length - procesos
+  const agentes = (d.terminales ?? []).filter(t => esAgente(t) && t.estado === 'trabajando').length + vivas.length - procesos
   return { agentes, procesos, total: agentes + procesos }
 }
 
@@ -147,7 +151,7 @@ export function trabajandoEn(d: Trabajos | undefined, conversacion: string | nul
   if (!d || !conversacion) return 0
   const id = (x: string | null | undefined) => (x ?? '').replace(/^sdk:/, '')
   const esta = id(conversacion)
-  const agentes = d.terminales.filter(t => t.estado === 'trabajando' && id(t.subagente?.origen) === esta).length
+  const agentes = (d.terminales ?? []).filter(t => t.estado === 'trabajando' && id(t.subagente?.origen) === esta).length
   // Solo agentes: los comandos en segundo plano son procesos de esos agentes, no agentes (14 oct 2026).
   const internas = (d.internas ?? []).filter(t => t.estado === 'trabajando' && !esProceso(t) && id(t.conversacion) === esta).length
   return agentes + internas

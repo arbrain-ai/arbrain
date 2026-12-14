@@ -24,6 +24,7 @@ function anotarDelegado(conversacion: string, contenido: unknown) {
   }).catch(() => { /* el panel lo deduce del diario de turnos */ })
 }
 import { runCodexStream, isCodexAccount } from '../codex-agent.js'
+import { esCuentaAntigravity, runAntigravityStream } from './antigravity-turno.js'
 import { saveConversationTurn } from '../memory.js'
 import { getSession, setSession, saveQueryUsage } from '../db.js'
 import { downloadFromUrl, buildAttachmentMessage, esDocumento, validarAdjunto } from '../media.js'
@@ -76,6 +77,8 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
   const input = turn.input as ChatJobInput
   const account = turn.account === 'default' ? undefined : turn.account
   const native = isCodexAccount(account)
+  // Antigravity (11 dic 2026): motor propio por ACP. Como Codex, una edición continúa el hilo (no hay rewind por UUID).
+  const antigravity = esCuentaAntigravity(account)
   // El flujo vivo de una respuesta espontánea solo existe en el proceso que la vio nacer.
   const spontaneous = input.spontaneous ? takeSpontaneous(turn.turnId) : undefined
   if (input.spontaneous && !spontaneous) throw new JobRejected(tr('La respuesta espontánea ya no está disponible en este proceso.'))
@@ -94,7 +97,7 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
     nativeEditTurnId = original.nativeTurnId
   }
   if (input.editOriginalText && sessionId) {
-    if (!native) {
+    if (!native && !antigravity) {
       const checkpoint = await computeRewindCheckpoint(sessionId, input.editOriginalText, input.editOccurrenceFromEnd ?? 1, account)
       if (!checkpoint.found) throw new JobRejected(tr('No se encontró el punto de edición; no se enviará con el contexto posterior.'))
       rewindUuid = checkpoint.checkpointUuid
@@ -149,6 +152,8 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
       journal.bindNative(turn, event.threadId)
     } else if (event.type === 'init') {
       journal.bindNative(turn, event.sessionId)
+      // El SDK de Claude guarda su sesión solo; la de Antigravity la guarda el chat para reanudarla el turno siguiente.
+      if (antigravity) setSession(sessionKey, event.sessionId)
     } else if (event.type === 'native_turn') {
       journal.bindNative(turn, event.threadId, event.turnId)
       // A fork exists before replacement acceptance. Do not silently switch
@@ -212,7 +217,8 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
       }
       if (update.type === 'terminal') { confirmedFailure ||= update.status === 'failed'; confirmedInterrupt ||= update.status === 'interrupted' }
     }
-    emit(event, ++events % 25 === 0 || event.type === 'native_branch' ? structuredClone(snapshot) : undefined)
+    // Al preguntar, el snapshot queda en el journal: el aviso del sistema (aviso-turno.ts) lee de ahí la pregunta.
+    emit(event, ++events % 25 === 0 || event.type === 'native_branch' || event.type === 'ask_user_question' ? structuredClone(snapshot) : undefined)
   }
     const liveScope = { owner: turn.owner, account: turn.account, conversationId: turn.conversationId }
     const live = input.liveWorkspace ? liveToolbox(liveScope, turn.turnId, signal, event => emit(event)) : undefined
@@ -247,7 +253,7 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
     if (!input.editOriginalText) try { const { avisoDirecto } = await import('../cabina/modo-directo.js'); const aviso = avisoDirecto(); if (aviso) apertura += '\n\n' + aviso } catch { /* el aviso es ayuda, nunca bloquea el turno */ }
     const conApertura = comando ? prompt : prompt + apertura
     // Dos capas (4 oct 2026, solo Live): Jev clasifica en ~200 ms mientras Opus arranca; ver docs/builds/live-dos-capas-jev-2026-10-04.md.
-    const dosCapas = !!live && !native && !spontaneous && !input.despertador && capaRapidaActiva()
+    const dosCapas = !!live && !native && !antigravity && !spontaneous && !input.despertador && capaRapidaActiva()
     const veredicto: Promise<VeredictoLive | null> | undefined = dosCapas ? clasificarLive(input.message, { signal }) : undefined
     veredicto?.then(v => {
       const acuse = acuseDe(v)
@@ -269,7 +275,9 @@ export async function executeChatJob(journal: ChatJournal, turn: TurnRecord, emi
       const concedidos = registrarMensajeDeDaniel(claveConversacion(liveScope), input.message)
       if (concedidos.length) logger.info({ conversationId: turn.conversationId, concedidos }, `chrome: permiso concedido por ${DUENO}`)
     }
-    const iterator = native
+    const iterator = antigravity
+      ? runAntigravityStream(livePrompt, { cwd: PROJECT_ROOT, sesion: sessionId, modelo: input.claudeSelection?.model ?? input.overrides?.model ?? null, esfuerzo: input.claudeSelection?.effort ?? input.effort ?? input.overrides?.effort ?? null, signal })
+      : native
       ? runCodexStream(livePrompt, sessionId, signal, input.effort, 'web', nativeImagePaths, input.overrides, account, input.editOriginalText ? { originalText: input.editOriginalText, occurrenceFromEnd: input.editOccurrenceFromEnd ?? 1, ...(nativeEditTurnId ? { nativeTurnId: nativeEditTurnId } : {}) } : undefined, input.codexSelection, live)
       : runAgentStream(livePrompt, sessionId, signal, input.effort as EffortLevel | undefined, undefined, 'web', false, account, rewindUuid, input.overrides, {
         scope: { owner: turn.owner, account: turn.account, conversationId: turn.conversationId, turnId: turn.turnId },

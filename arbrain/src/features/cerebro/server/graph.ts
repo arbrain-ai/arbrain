@@ -44,7 +44,8 @@ function raizDelAlumno(): string | null {
   }
 }
 
-function resolveRoot(): string | null {
+/** La raíz del cerebro que se lee (la de Daniel o la del alumno). Exportada para «Campos» (6 dic 2026). */
+export function resolveRoot(): string | null {
   if (esEdicionCliente()) return raizDelAlumno()
   for (const candidate of ROOT_CANDIDATES) {
     if (existsSync(path.join(candidate, '.claude', 'memory', 'MEMORY.md'))) {

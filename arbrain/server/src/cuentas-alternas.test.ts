@@ -1,7 +1,7 @@
 // Cuentas alternas de suscripción (red team 3, A-7): en la edición cliente no existen; en la original sus carpetas son
 // dato de la instalación (instalacion.json), con nombres neutros si no lo declara.
 import { describe, it, expect } from 'vitest'
-import { carpetaClaudeAlterna, carpetasClaude, dirClaudeAlterna, dirClaudeAlternaO, dirCodexAlterna, CUENTA_ALTERNA_NO_DISPONIBLE } from './cuentas-alternas.js'
+import { carpetaClaudeAlterna, carpetasClaude, dirClaudeAlterna, dirClaudeAlternaO, dirCodexAlterna, dirCodexPrincipal, CUENTA_ALTERNA_NO_DISPONIBLE } from './cuentas-alternas.js'
 import { carpetaOriginal, instalacionOriginal } from './dueno.js'
 
 const CLIENTE = { ARBRAIN_EDICION: 'cliente' } as NodeJS.ProcessEnv
@@ -12,6 +12,7 @@ describe('cuentas alternas', () => {
     expect(carpetaClaudeAlterna(CLIENTE)).toBeNull()
     expect(dirClaudeAlterna(CLIENTE, '/h')).toBeNull()
     expect(dirCodexAlterna(CLIENTE, '/h')).toBeNull()
+    expect(dirCodexPrincipal(CLIENTE, '/h')).toBeNull()
     expect(carpetasClaude(CLIENTE)).toEqual(['.claude'])
     expect(() => dirClaudeAlternaO(CLIENTE)).toThrow(CUENTA_ALTERNA_NO_DISPONIBLE)
   })
@@ -24,5 +25,10 @@ describe('cuentas alternas', () => {
     expect(dirCodexAlterna(ORIGINAL, '/h')).toBe(`/h/${codex}`)
     expect(carpetasClaude(ORIGINAL).slice(0, 2)).toEqual(['.claude', claude])
     if (!carpetaOriginal()) expect(claude).toBe('.claude-alterna')
+  })
+
+  it('original: la cuenta principal de OpenAI tiene carpeta propia solo si instalacion.json la declara', () => {
+    const principal = (instalacionOriginal() as { cuentas_alternas?: { codex_principal?: string } }).cuentas_alternas?.codex_principal
+    expect(dirCodexPrincipal(ORIGINAL, '/h')).toBe(principal ? `/h/${principal}` : null)
   })
 })

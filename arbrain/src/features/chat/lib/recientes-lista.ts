@@ -1,7 +1,7 @@
 import type { ChatSession } from '../hooks/useChatHistory'
 import { esProtegida } from './atajos-conversacion'
 import { esHiloRutina } from '@/shared/constants/rutinas-hilos'
-import { hayNoVisto } from './session-status'
+import { hayNoVisto, type SessionDotState } from './session-status'
 import { enIngles, localeIntl, tr, trn } from '@/shared/i18n'
 
 /** Instante de una conversación en «Recientes»: su último mensaje; sin mensajes, su última edición. */
@@ -46,6 +46,32 @@ export function unirListas(traidas: ChatSession[], publicadas: ChatSession[]): C
 /** Las fijadas van arriba, en su propia sección y sin límite de días; no se repiten en los días. */
 export function separarFijadas(lista: ChatSession[]): { fijadas: ChatSession[]; resto: ChatSession[] } {
   return { fijadas: lista.filter((s) => s.is_favorite), resto: lista.filter((s) => !s.is_favorite) }
+}
+
+// ─── «Te necesita» (24 nov 2026) ───────────────────────────────────────────────
+// Referente: T3 Code sube arriba lo que pide tu respuesta. Aquí los días arrancan plegados, así que una pregunta
+// de anteayer quedaba como un punto junto al conteo. Este grupo va arriba de Fijadas, sin plegar.
+
+/** Los estados que te esperan a ti: Levy te preguntó algo (azul) o terminó y no lo has visto (morado). */
+export const ESTADOS_TE_NECESITA: readonly SessionDotState[] = ['needs_reply', 'unread']
+
+/**
+ * Saca de las conversaciones sin fijar las que te esperan, de cualquier día y lo más reciente primero; el resto
+ * sigue a los días sin ellas (una conversación no sale dos veces). Las fijadas no entran: ya están a la vista.
+ * Al dejar de esperar (la contestas o la ves) vuelve sola a su día en la siguiente pintada.
+ */
+export function separarTeNecesita(
+  sesiones: ChatSession[],
+  estadoDe: (s: ChatSession) => SessionDotState,
+): { teNecesita: ChatSession[]; resto: ChatSession[] } {
+  const teNecesita: ChatSession[] = []
+  const resto: ChatSession[] = []
+  for (const s of sesiones) {
+    if (!s.is_favorite && ESTADOS_TE_NECESITA.includes(estadoDe(s))) teNecesita.push(s)
+    else resto.push(s)
+  }
+  teNecesita.sort((a, b) => momento(b) - momento(a))
+  return { teNecesita, resto }
 }
 
 // ─── Agrupar por día ──────────────────────────────────────────────────────────

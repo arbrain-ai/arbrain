@@ -128,7 +128,7 @@ test('barrido: cualquier ancla, ventana, teclado y zoom; el popover nunca sale d
 
 test('los cinco popovers de la barra usan la primitiva y ninguno conserva bottom-full ni alturas en vh', () => {
   const leer = (f: string) => readFileSync(new URL(`../../src/features/chat/components/${f}`, import.meta.url), 'utf8')
-  for (const f of ['ModelPicker.tsx', 'ContextoChip.tsx', 'EffortSlider.tsx', 'CommandPalette.tsx']) {
+  for (const f of ['SelectorModelos.tsx', 'ModelPicker.tsx', 'ContextoChip.tsx', 'EffortSlider.tsx', 'CommandPalette.tsx']) {
     const src = leer(f)
     assert.match(src, /<PopoverAnclado\b/, `${f} usa PopoverAnclado`)
     assert.ok(!/bottom-full|max-h-\[\d+d?vh\]/.test(src), `${f} sin bottom-full ni max-h en vh`)
@@ -137,5 +137,6 @@ test('los cinco popovers de la barra usan la primitiva y ninguno conserva bottom
   const menu = chat.slice(chat.indexOf('function MenuAdjuntar'), chat.indexOf('// ─── File attachment card'))
   assert.match(menu, /<PopoverAnclado ancla=\{boton\}/)
   assert.ok(!/bottom-full/.test(menu))
-  for (const ancla of ['ancla={modelChipRef}', 'ancla={effortChipRef}', 'ancla={contextoChipRef}', 'ancla={composerCajaRef}']) assert.ok(chat.includes(ancla), ancla)
+  // 11 dic 2026: el esfuerzo vive dentro del selector de modelos (al estilo T3 Code); ya no tiene chip ni ancla propia.
+  for (const ancla of ['ancla={modelChipRef}', 'ancla={contextoChipRef}', 'ancla={composerCajaRef}']) assert.ok(chat.includes(ancla), ancla)
 })

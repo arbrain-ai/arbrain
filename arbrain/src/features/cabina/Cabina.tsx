@@ -15,9 +15,9 @@ import { Component, createContext, startTransition, useCallback, useContext, use
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, ArrowUpRight, BookOpen, ChartSpline, Compass, Bookmark, BookmarkCheck, CalendarDays, Clapperboard, Gauge, Inbox, Loader2, Maximize2, Target, TerminalSquare, Wallet, Shapes, X, Navigation, ChevronRight, Pin, PinOff, FileText, Repeat, Server, BrainCircuit, Network, Sun, Activity, GraduationCap, FolderTree, UsersRound, House, Dog, History, Film, Puzzle } from 'lucide-react'
+import { ArrowUpRight, BookOpen, ChartSpline, Compass, Bookmark, BookmarkCheck, CalendarDays, Clapperboard, Gauge, Inbox, Loader2, Maximize2, Target, TerminalSquare, Wallet, Shapes, X, Navigation, ChevronRight, Pin, PinOff, FileText, Repeat, Server, BrainCircuit, Network, Sun, Activity, GraduationCap, FolderTree, UsersRound, House, Dog, History, Film, Puzzle, Earth, Trophy } from 'lucide-react'
 import type { ChatMessage } from '@/features/chat/hooks/useChat'
-import { type Invocacion, type MostrarInput, type AbrirInput, invocacionesDe, sinEcoDeDelegar, rutaDe, seccionDe, resumen, NOMBRE, abrirEsVivo, abrirEjecutado, hoyCivil, tituloPeriodo, nombreDocumento } from './model'
+import { type Invocacion, type MostrarInput, type AbrirInput, invocacionesDe, vistasDelHilo, rutaDe, seccionDe, resumen, NOMBRE, abrirEsVivo, abrirEjecutado, hoyCivil, tituloPeriodo, nombreDocumento } from './model'
 import { lecturaEnCache } from './datos'
 import { SostenAlto, altoConocido, recordarAlto } from './alto-sostenido'
 import { VistaCalendario, urlCalendario, resumenCalendario } from './vistas/Calendario'
@@ -46,6 +46,11 @@ import { VistaCohorte, URL_COHORTE, resumenCohorte } from './vistas/Cohorte'
 import { VistaCasa, URL_CASA, resumenCasa } from '@/features/casa/PanelCasa'
 import { VistaHistoria, URL_HISTORIA, resumenHistoria } from '@/features/historia/Historia'
 import { Tienda as VistaExtensiones } from '@/features/extensiones/ui/Tienda'
+// Mundo (2 dic 2026): ligero; el globo y MapLibre se descargan solo al abrirlo.
+import { VistaMundo } from '@/features/mundo/VistaMundo'
+// Marcador (2 dic 2026, etapa 2 del modelo del mundo): las tres apuestas de la fase 1 contra la realidad, y el sello.
+import { VistaMarcador, URL_MARCADOR, resumenMarcador } from '@/features/mundo/marcador/VistaMarcador'
+import type { LecturaMarcador } from '@/features/mundo/marcador/servidor'
 import type { Historia as DatosHistoria } from '@/features/historia/modelo'
 import dynamic from 'next/dynamic'
 import type { EstadoCasa } from '@/features/casa/contrato'
@@ -95,7 +100,7 @@ export function CabinaProvider({ messages, children, sinOptimizar }: { messages:
   return <CabinaCtx.Provider value={value}>{children}</CabinaCtx.Provider>
 }
 
-export const ICONO = { calendario: CalendarDays, objetivos: Target, centro: Gauge, lienzo: Shapes, reporte: Inbox, negocio: BookOpen, estrategia: Compass, bi: ChartSpline, trabajos: TerminalSquare, finanzas: Wallet, contenido: Clapperboard, rutinas: Repeat, servidores: Server, memoria: BrainCircuit, equipo: Network, documento: FileText, diario: Sun, salud: Activity, masterclass: GraduationCap, explorador: FolderTree, cohorte: UsersRound, casa: House, perro: Dog, historia: History, editor: Film, extensiones: Puzzle }
+export const ICONO = { calendario: CalendarDays, objetivos: Target, centro: Gauge, lienzo: Shapes, reporte: Inbox, negocio: BookOpen, estrategia: Compass, bi: ChartSpline, trabajos: TerminalSquare, finanzas: Wallet, contenido: Clapperboard, rutinas: Repeat, servidores: Server, memoria: BrainCircuit, equipo: Network, documento: FileText, diario: Sun, salud: Activity, masterclass: GraduationCap, explorador: FolderTree, cohorte: UsersRound, casa: House, perro: Dog, historia: History, editor: Film, extensiones: Puzzle, mundo: Earth, marcador: Trophy }
 
 /** Una vista que falla se queda en SU tarjeta: nunca tumba el hilo. */
 class Aislada extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -160,6 +165,10 @@ function CuerpoVista({ input, grande }: { input: MostrarInput; grande?: boolean 
     case 'editor': return <VistaEditor proyecto={input.proyecto ?? input.paginaId} />
     // Extensiones (21 nov 2026): la tienda; en el panel, un panel de extensión se abre dentro de la misma pestaña.
     case 'extensiones': return <VistaExtensiones grande={grande} />
+    // Mundo (2 dic 2026): el globo con su relieve, sus ríos y sus fronteras en el tiempo; en el panel lo pinta CuerpoSeccion a lo alto.
+    case 'mundo': return <VistaMundo grande={grande} />
+    // Marcador (2 dic 2026): quién va ganando, lo que falta, las 14 preguntas y la prueba del sello verificada en vivo.
+    case 'marcador': return <VistaMarcador grande={grande} />
   }
 }
 
@@ -183,6 +192,7 @@ function datoCache(input: MostrarInput): string | null {
   if (input.vista === 'cohorte') return resumenCohorte(lecturaEnCache(URL_COHORTE))
   if (input.vista === 'casa') return resumenCasa(lecturaEnCache<EstadoCasa>(URL_CASA) ?? null)
   if (input.vista === 'historia') return resumenHistoria(lecturaEnCache<DatosHistoria>(URL_HISTORIA))
+  if (input.vista === 'marcador') return resumenMarcador(lecturaEnCache<LecturaMarcador>(URL_MARCADOR))
   if (input.vista === 'diario') return resumenDiario(lecturaEnCache<DatosDueno | DatosSegunda>(urlDiario(input.quien, f)))
   return null
 }
@@ -198,7 +208,7 @@ export function titulo(input: MostrarInput) {
 
 /** Las vistas v2 traen su propio encabezado editorial (la fecha, la meta, la cifra):
  *  la cabecera de la tarjeta solo dice de dónde viene, sin repetir el título. */
-const conHeroe = (i: MostrarInput) => ['bi', 'estrategia', 'calendario', 'objetivos', 'centro', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia'].includes(i.vista)
+const conHeroe = (i: MostrarInput) => ['bi', 'estrategia', 'calendario', 'objetivos', 'centro', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia', 'mundo', 'marcador'].includes(i.vista)
 
 /** ¿Algo de la vista está en uso fuera de su lugar? Un visor marcado `data-en-uso` o lo que esté en pantalla completa. */
 export function enUso(nodo: Element) {
@@ -408,7 +418,8 @@ function VistaViva({ inv, streaming }: { inv: Extract<Invocacion, { verbo: 'most
   const fijadas = usePanelFijadas(st => st.fijadas), cargarFijadas = usePanelFijadas(st => st.cargar)
   useEffect(() => { if (!isMobile) cargarFijadas() }, [isMobile, cargarFijadas])
 
-  if (inv.error) return <p className={s.error}><AlertTriangle size={13} aria-hidden /> {tr('Levy intentó mostrar una vista y falló: {error}', { error: inv.error })}</p>
+  // Un intento fallido no se pinta (3 dic 2026): Levy ya tiene el error; queda dentro de «Razonamiento» (vistasDelHilo).
+  if (inv.error) return null
   if (!inv.input) return inv.status === 'running'
     ? <div className={s.preparando}><Loader2 size={13} className="animate-spin" aria-hidden /> {tr('Preparando la vista…')}</div>
     : null
@@ -477,8 +488,7 @@ function Llevar({ inv, streaming }: { inv: Extract<Invocacion, { verbo: 'abrir' 
     return () => clearTimeout(t)
   }, [cuenta, input, ir])
 
-  if (inv.error) return <p className={s.error}><AlertTriangle size={13} aria-hidden /> {tr('No se pudo preparar la navegación: {error}', { error: inv.error })}</p>
-  if (!input) return null
+  if (inv.error || !input) return null
   const fecha = input.fecha ? ` · ${new Date(input.fecha + 'T12:00:00Z').toLocaleDateString(localeIntl(), { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''
   return <div className={s.llevar} data-cabina-abrir={input.destino}>
     <Navigation size={14} aria-hidden />
@@ -491,7 +501,7 @@ function Llevar({ inv, streaming }: { inv: Extract<Invocacion, { verbo: 'abrir' 
 
 /** Todas las invocaciones de la cabina de un mensaje de Levy. */
 export function CabinaDelMensaje({ msg }: { msg: ChatMessage }) {
-  const invs = useMemo(() => sinEcoDeDelegar(msg, invocacionesDe(msg)), [msg])
+  const invs = useMemo(() => vistasDelHilo(msg), [msg])
   if (!invs.length) return null
   return <div className={s.cabina}>
     {invs.map(inv => inv.verbo === 'mostrar'

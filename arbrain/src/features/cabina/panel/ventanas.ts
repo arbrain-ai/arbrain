@@ -26,15 +26,24 @@ import { esquinaDeVentana, rectEnPantalla, type Blanco, type EstadoFantasma, typ
 import type { Medida } from './destino-levy'
 import { fijarFuenteGeometria, geometriaDeNativa, geometriaVentana, refrescarGeometria } from './geometria-ventana'
 import {
-  esVentana, etiquetaDeVentana, PRINCIPAL, pestanaActiva, rutaDeVentana, tiraDe, todasFuera as sinColumna, ventanaDe, ventanaNueva, ventanasCon, type EnVentana,
+  esVentana, etiquetaDeVentana, PRINCIPAL, pestanaActiva, recuperables, rutaDeVentana, tiraDe, todasFuera as sinColumna, ventanaDe, ventanaNueva, ventanasCon, type EnVentana,
 } from './pestanas-fuera'
 
 const CANAL = 'arbrain-ventanas'
 const CLAVE_PANEL = 'arbrain.panelDerecho'
 const CLAVE_LUGAR = 'arbrain.ventanas.lugar'
+/** sessionStorage de cada ventana aparte: las pestañas que pintaba por última vez (`viva.tenia`). */
+const CLAVE_TIRA = 'arbrain.ventanas.tira'
+/** Cuánto vale el reclamo de una ventana a la que se le quitaron sus pestañas por silencio. */
+const RECLAMO_MS = 10 * 60_000
+/** Cuánto espera una ventana que se quedó vacía por una devolución antes de cerrarse (su reclamo tarda milisegundos). */
+const ESPERA_RECLAMO_MS = 3000
 
 export type Mensaje =
-  | { tipo: 'viva'; ventana: string }
+  /** Latido de una ventana aparte. `tenia`: las pestañas que pintaba por última vez (para reclamarlas si se las quitaron). */
+  | { tipo: 'viva'; ventana: string; tenia?: string[] }
+  /** La principal se llevó al panel las pestañas de una ventana que no contestaba: si la ventana vive, las reclama (6 dic 2026). */
+  | { tipo: 'devuelta'; ventana: string }
   | { tipo: 'cerrada'; ventana: string }
   | { tipo: 'quien' }
   | { tipo: 'cierrate'; etiqueta: string }
@@ -106,7 +115,7 @@ interface PuertoFijadas {
   suscribir: (f: (ahora: EnVentana, antes: EnVentana) => void) => () => void
 }
 let puerto: PuertoFijadas = {
-  lista: () => [], claves: () => [], activa: () => 'tareas', activar: () => {},
+  lista: () => [], claves: () => [], activa: () => 'taller', activar: () => {},
   enVentana: () => ({}), mover: () => {}, propia: () => PRINCIPAL, suscribir: () => () => {},
 }
 export function enlazarFijadas(p: PuertoFijadas) { puerto = p }
@@ -398,15 +407,36 @@ export function seguirLlegadas() {
 export function vidaDeVentana(id: string) {
   const etiqueta = etiquetaDeVentana(id)
   void comprobarNativo()
-  const viva = () => publicar({ tipo: 'viva', ventana: id })
+  // Lo que esta ventana pintaba por última vez. En sessionStorage (es de ESTA ventana): sobrevive a recargarla y a que Chrome
+  // la restaure, que es justo cuando la principal pudo habérselas llevado por no contestar a tiempo.
+  const claveTira = `${CLAVE_TIRA}:${id}`
+  let tenia: string[] = []
+  try { const t = JSON.parse(sessionStorage.getItem(claveTira) ?? '[]'); if (Array.isArray(t)) tenia = t.filter((c): c is string => typeof c === 'string') } catch { /* sin almacenamiento */ }
+  const anotar = (t: string[]) => { tenia = t; try { sessionStorage.setItem(claveTira, JSON.stringify(t)) } catch { /* idem */ } }
+  if (tira(id).length) anotar(tira(id))
+  const viva = () => publicar({ tipo: 'viva', ventana: id, ...(tenia.length ? { tenia } : {}) })
   viva()
+  // La principal acaba de llevarse nuestras pestañas por silencio: contestamos de inmediato (las reclama) y no nos cerramos
+  // por quedarnos vacíos un instante.
+  let reclamo = 0
   const quitar = escuchar(m => {
     if (m.tipo === 'quien') viva()
-    else if (m.tipo === 'cierrate' && m.etiqueta === etiqueta) void cerrarEstaVentana(etiqueta)
+    else if (m.tipo === 'devuelta' && m.ventana === id) { reclamo = Date.now(); viva() }
+    // Al vaciarnos, la principal también manda «ciérrate»; tras su aviso de devolución lo decide `revisar` (si el reclamo no trae
+    // nada de vuelta, igual nos cerramos en ESPERA_RECLAMO_MS).
+    else if (m.tipo === 'cierrate' && m.etiqueta === etiqueta) { if (Date.now() - reclamo < ESPERA_RECLAMO_MS) revisar(); else void cerrarEstaVentana(etiqueta) }
   })
   // Sin pestañas (la última se fue a otra ventana, o nació huérfana): se cierra, como en Chrome.
   let tuvo = tira(id).length > 0
-  const revisar = () => { const n = tira(id).length; if (n) tuvo = true; else if (tuvo) void cerrarEstaVentana(etiqueta) }
+  let reintento: ReturnType<typeof setTimeout> | null = null
+  const revisar = () => {
+    const t = tira(id)
+    if (t.length) { tuvo = true; anotar(t); return }
+    if (!tuvo) return
+    const falta = reclamo + ESPERA_RECLAMO_MS - Date.now()
+    if (falta > 0) { if (!reintento) reintento = setTimeout(() => { reintento = null; revisar() }, falta); return }
+    void cerrarEstaVentana(etiqueta)
+  }
   const quitarSub = puerto.suscribir(revisar)
   const huerfana = setTimeout(() => { if (!tira(id).length) void cerrarEstaVentana(etiqueta) }, 4000)
   const latido = setInterval(viva, 4000)
@@ -418,7 +448,7 @@ export function vidaDeVentana(id: string) {
   window.addEventListener('resize', medir)
   window.addEventListener('pagehide', adios)
   return () => {
-    quitar(); quitarSub(); clearTimeout(huerfana); clearInterval(latido); if (vigia) clearInterval(vigia)
+    quitar(); quitarSub(); clearTimeout(huerfana); clearInterval(latido); if (vigia) clearInterval(vigia); if (reintento) clearTimeout(reintento)
     window.removeEventListener('resize', medir); window.removeEventListener('pagehide', adios)
   }
 }
@@ -446,12 +476,27 @@ export function coordinarPrincipal() {
   const st = useVentanas
   const vivas = () => ventanasCon(puerto.enVentana())
   vivas().forEach(marcarVida)
+  // Lo que se devolvió al panel SOLO porque la ventana no contestaba (6 dic 2026). Si la ventana despierta, lo reclama.
+  const devueltas = new Map<string, { claves: string[]; en: number }>()
+  const devolverPorSilencio = (id: string) => {
+    const suyas = tira(id)
+    if (!suyas.length) return
+    devueltas.set(id, { claves: suyas, en: Date.now() })
+    // Primero el aviso y luego el cambio: una ventana congelada los recibe en ese orden al despertar y no se cierra por vacía.
+    publicar({ tipo: 'devuelta', ventana: id })
+    devolverAlPanel(id)
+  }
 
   const quitar = escuchar(m => {
     if (m.tipo === 'viva') {
       const espera = esperas.get(m.ventana)
       if (espera) { clearTimeout(espera); esperas.delete(m.ventana) }
       marcarVida(m.ventana)
+      const d = devueltas.get(m.ventana)
+      if (d && m.tenia?.length) {
+        devueltas.delete(m.ventana)
+        if (Date.now() - d.en < RECLAMO_MS) for (const c of recuperables(d.claves, m.tenia, claves(), puerto.enVentana())) puerto.mover(c, m.ventana)
+      }
     } else if (m.tipo === 'cerrada') {
       // Su número queda libre para la próxima ventana nueva (si solo se recargó, su «viva» lo vuelve a apartar).
       st.setState(s => { const { [m.ventana]: _fuera, ...vistaEn } = s.vistaEn; return { vistaEn } })
@@ -461,7 +506,7 @@ export function coordinarPrincipal() {
       // Un recargo de la ventana también avisa «cerrada»: se espera un momento a que vuelva. Si no, sus pestañas vuelven al panel.
       const antes = esperas.get(m.ventana); if (antes) clearTimeout(antes)
       const desde = Date.now()
-      esperas.set(m.ventana, setTimeout(() => { esperas.delete(m.ventana); if ((st.getState().vistaEn[m.ventana] ?? 0) < desde) devolverAlPanel(m.ventana) }, 1500))
+      esperas.set(m.ventana, setTimeout(() => { esperas.delete(m.ventana); if ((st.getState().vistaEn[m.ventana] ?? 0) < desde) devolverPorSilencio(m.ventana) }, 1500))
     } else if (m.tipo === 'ver') {
       verPestana(m.pestana)
     }
@@ -479,12 +524,17 @@ export function coordinarPrincipal() {
       // Estrictamente posterior: la marca inicial se pone en el mismo milisegundo que `antes` y no cuenta como respuesta.
       if (!vivas().includes(id) || (st.getState().vistaEn[id] ?? 0) > antes) continue
       if (isDesktopRuntime() && alArrancar && puedeDesprender(st.getState().nativo) && await abrirVentana(etiquetaDeVentana(id), rutaDeVentana(id), 'Arbrain', undefined, true)) marcarVida(id)
-      else devolverAlPanel(id)
+      else devolverPorSilencio(id)
     }
   }
   void revisar(vivas(), true)
-  // Si una ventana murió sin despedirse, se nota a lo más en ~15 s.
   const latido = setInterval(() => {
+    // Una emergente que esta pestaña abrió y ya está cerrada: cerrada de verdad, sus pestañas vuelven sin esperar.
+    for (const id of vivas()) if (emergentes.get(etiquetaDeVentana(id))?.closed) { emergentes.delete(etiquetaDeVentana(id)); devolverAlPanel(id) }
+    // Si una ventana murió sin despedirse, se nota a lo más en ~15 s. Solo en el escritorio: en el navegador, una ventana que
+    // calla a media sesión está oculta o congelada por Chrome, no cerrada (6 dic 2026, Daniel: «volvieron a aparecer del lado
+    // derecho sin que yo lo pidiera»). Cerrarla con la X avisa «cerrada» (pagehide) y eso sí las devuelve.
+    if (!isDesktopRuntime()) return
     const muertas = vivas().filter(id => Date.now() - (st.getState().vistaEn[id] ?? 0) > 10_000)
     if (muertas.length) void revisar(muertas, false)
   }, 5000)

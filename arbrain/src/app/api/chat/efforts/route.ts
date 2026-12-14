@@ -53,13 +53,14 @@ export async function GET(req: Request) {
 
 /** Cambia el esfuerzo (o Ultracode) de una conversación ya creada, directo al daemon (2 oct 2026).
  * Por /chat/stream el cambio se perdía en silencio si había un turno en curso.
- * Body: { session, account?, effort? | ultracode? }. */
+ * Body: { session, account?, effort? | ultracode? | fast? }. `fast` (11 dic 2026): la velocidad del selector, sin turno. */
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => null) as { session?: unknown; account?: unknown; effort?: unknown; ultracode?: unknown } | null
+  const body = await req.json().catch(() => null) as { session?: unknown; account?: unknown; effort?: unknown; ultracode?: unknown; fast?: unknown } | null
   const session = typeof body?.session === 'string' ? body.session.trim() : ''
   const effort = typeof body?.effort === 'string' ? body.effort.trim() : ''
   const ultracode = typeof body?.ultracode === 'boolean' ? body.ultracode : null
-  if (!session || (!effort && ultracode === null)) return Response.json({ error: tr('Falta la conversación o el esfuerzo a aplicar.') }, { status: 400 })
+  const fast = typeof body?.fast === 'boolean' ? body.fast : null
+  if (!session || (!effort && ultracode === null && fast === null)) return Response.json({ error: tr('Falta la conversación o el esfuerzo a aplicar.') }, { status: 400 })
   let params: URLSearchParams
   try { params = await alcance(new URLSearchParams({ session, ...(typeof body?.account === 'string' && { account: body.account }) })) } catch (error) { return chatAccessResponse(error) }
 
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         session: params.get('session') ?? session, account: params.get('account'), ownerId: params.get('ownerId'),
         verifiedConversation: params.get('verifiedConversation') === '1', verifiedNativeOwner: params.get('verifiedNativeOwner') === '1',
-        ...(ultracode !== null ? { ultracode } : { effort }),
+        ...(fast !== null ? { fast } : ultracode !== null ? { ultracode } : { effort }),
       }),
       signal: AbortSignal.timeout(20_000),
     })

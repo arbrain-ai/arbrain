@@ -98,7 +98,10 @@ case "movimiento":
         if p.count > 5 { parametros.ritmo = p[5] }
         let m = Movimiento(desde: CGPoint(x: p[0], y: p[1]), hasta: CGPoint(x: p[2], y: p[3]), parametros: parametros, semilla: UInt64(p.count > 4 ? p[4] : 1))
         if exacto { return m.muestras(hz: 120).map { [$0.1, $0.0.x, $0.0.y] } }
-        return m.muestras(hz: 120).map { [($0.1 * 10).rounded() / 10, ($0.0.x * 100).rounded() / 100, ($0.0.y * 100).rounded() / 100] }
+        return m.muestras(hz: 120).map { s -> [Double] in
+            let t = Double(s.1), x = Double(s.0.x), y = Double(s.0.y)
+            return [(t * 10).rounded() / 10, (x * 100).rounded() / 100, (y * 100).rounded() / 100]
+        }
     }
     FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: salida))
     exit(0)

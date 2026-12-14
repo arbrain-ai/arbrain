@@ -373,6 +373,12 @@ export interface EmbedElement extends Base {
    */
   isla?: unknown
   /**
+   * La MANO de los diagramas de la isla (11 dic 2026, `islas/bloques/diagrama/modelo.ts › ManoIsla`): lo que Daniel movió,
+   * recoloreó, renombró, agregó o quitó encima de la receta. Vive aparte de `isla` para que regenerar la receta nunca la
+   * borre (un generador solo modifica lo que posee). Llega sin validar: leerla con `leerManoIsla`.
+   */
+  islaMano?: unknown
+  /**
    * Lienzo v17 (15 nov 2026): una PIEZA LIBRE. `"doc:…/pieza.html"`, el archivo de código visual propio que corre en el host
    * compartido y aislado de la página (`piezas/usePiezas.tsx`, contrato `docs/builds/lienzo-v17/MOTOR.md`). `url` dice
    * `pieza:<id>` para que una app vieja no pinte nada raro.

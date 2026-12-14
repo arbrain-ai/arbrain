@@ -11,6 +11,7 @@ import { useAtajosCtrl } from '@/shared/hooks/useAtajosCtrl'
 import { useAskLevy } from '@/shared/hooks/useAskLevy'
 import { useAnchoBarra, BARRA_MIN, BARRA_MAX } from '@/shared/hooks/useAnchoBarra'
 import { KeyboardShortcutsHelp } from '@/shared/components/KeyboardShortcutsHelp'
+import { VistaUso } from '@/features/uso/VistaUso'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { RouteGuard } from '@/shared/components/RouteGuard'
 import { KeepAliveRouter } from '@/shared/components/KeepAliveRouter'
@@ -30,7 +31,7 @@ const EDICION_CLIENTE = esEdicionCliente()
 import { PanelDerechoShell, recordarSegmentoTaller } from '@/features/cabina/panel/PanelDerecho'
 import { FilaPestanas } from '@/features/cabina/panel/FilaPestanas'
 import { esSeccionCompleta, useReabrirEnChat, useVistaTelefono } from '@/features/cabina/panel/telefono-pestanas'
-import { abrirCasa } from '@/features/cabina/panel/Secciones'
+import { abrirCasa, abrirDia } from '@/features/cabina/panel/Secciones'
 import { TerminalInferior } from '@/features/cabina/terminal/TerminalInferior'
 import { LLAVE_PARTE_MEMORIA } from '@/features/cabina/panel/MemoriaTaller'
 import { OcultoPorDirecto } from '@/features/modo-directo/ModoDirecto'
@@ -74,13 +75,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   // `?panel=tareas` o `?panel=taller[&taller=registro]` (5 oct 2026): las redirecciones de las pantallas retiradas
   // (/todotask, /ops, /activity) aterrizan con su pestaña abierta en el panel. El parámetro se consume y se borra.
+  // `tareas` abre el Día del Calendario desde el 3 dic 2026 (la pestaña Tareas se retiró: ahí viven las tareas y las decisiones).
   useEffect(() => {
     const q = new URLSearchParams(window.location.search), panel = q.get('panel')
     if (panel !== 'tareas' && panel !== 'taller') return
     if (panel === 'taller' && q.get('taller')) recordarSegmentoTaller(q.get('taller')!)
     // `&cerebro=1` (/segundo-cerebro, 5 oct 2026): Taller › Memoria abre en «Ver tu cerebro».
     if (q.get('cerebro')) try { localStorage.setItem(LLAVE_PARTE_MEMORIA, 'cerebro') } catch { /* sin almacenamiento */ }
-    abrirCasa(panel)
+    if (panel === 'tareas') abrirDia()
+    else abrirCasa(panel)
     q.delete('panel'); q.delete('taller'); q.delete('cerebro')
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${q.size ? `?${q}` : ''}${window.location.hash}`)
   }, [pathname])
@@ -446,6 +449,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {/* El editor de video (19 nov 2026): ⌘⌥E y «Abrir en el editor» de la galería lo abren en la otra pantalla. */}
           {!EDICION_CLIENTE && <AtiendeEditor />}
           <KeyboardShortcutsHelp isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
+          {/* «Uso» (24 nov 2026): una sola vista para el botón del pie de la barra y ⌘U. */}
+          <VistaUso />
         </>
       )}
     </div>

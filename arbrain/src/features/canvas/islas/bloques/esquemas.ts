@@ -12,6 +12,8 @@
 import { FORMA_FUENTE } from '../protocolo'
 import { ESQUEMAS_ISLAS } from '@/features/mapa/esquemas'
 import { fuentesDeTexto } from '../receta'
+import { destinosDiagrama, fuentesDiagrama, leerDiagrama, type DiagramaP } from './diagrama/modelo'
+import { disponer } from './diagrama/geometria'
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const txt = (x: unknown, max = 600) => (typeof x === 'string' && x.trim() && x.length <= max ? x.trim() : null)
@@ -35,6 +37,22 @@ export type PropsDe = {
   'linea-tiempo': { hitos: Array<{ fecha?: string; texto: string; estado: 'hecho' | 'hoy' | 'viene' }> }
   lista: { items: string[]; estilo: 'chips' | 'puntos' }
   separador: { etiqueta?: string }
+  /** v21 (30 nov): el foco del mapa, un anillo con los videos largos de la semana contra su piso y los del mes (fuente `foco`). */
+  foco: { fuente: string; titulo?: string; botones: BotonP[] }
+  /** v21 (30 nov): el calendario REAL de la app (Día, Semana, Mes y Hábitos) dentro del lienzo; de lejos, la semana de `agenda`. */
+  calendario: { modo: 'day' | 'week' | 'month' | 'habits'; titulo?: string; fuente: string; boton?: BotonP }
+  /** v22 (4 dic): el cuello actual, leído de `hipotesis.json` (fuente `hipotesis`): su etapa, su frase y su fecha. */
+  cuello: { fuente: string; titulo?: string; botones: BotonP[] }
+  /** v22 (4 dic): «Qué perilla mueve qué»: las hipótesis del modelo con su estado y su fecha (fuente `hipotesis`). */
+  perillas: { fuente: string; titulo?: string; max: number }
+  /** v22 (4 dic): una decisión abierta de Daniel y sus opciones, sin elegir hasta que él firme (fuente `hipotesis`). */
+  juegos: { fuente: string; decision?: string; titulo?: string }
+  /** v22 (6 dic): un embudo del BI (`bi:embudo-web`) con sus pasos tal cual: «sin medir» nunca es 0, los «aparte» sin
+   *  porcentaje y el paso donde más se cae, marcado. */
+  embudo: { fuente: string; titulo?: string }
+  /** 11 dic 2026: nodos y aristas, la función permanente de diagramas del lienzo (`diagrama/modelo.ts`): forma, color y
+   *  tamaño libres, un dato vivo y una acción por nodo, la mano encima de la receta y lo de adentro de cada nodo. */
+  diagrama: DiagramaP
 }
 export type TipoBloque = keyof PropsDe
 
@@ -43,6 +61,10 @@ export interface EsquemaBloque<T extends TipoBloque = TipoBloque> {
   leer(x: Record<string, unknown>): { p: PropsDe[T] } | { errores: string[] }
   fuentes(p: PropsDe[T]): string[]
   destinos(p: PropsDe[T]): string[]
+  /** Enlaces de nodo (11 dic): se validan como los del lienzo (`destinos.ts › leerEnlace`), no con la lista blanca. */
+  enlaces?(p: PropsDe[T]): string[]
+  /** Lo que se leyó con tolerancia y conviene corregir (el bloque se pinta igual). */
+  avisos?(p: PropsDe[T]): string[]
   /** Filas de la rejilla cuando el bloque no trae `en`. */
   filas(p: PropsDe[T]): number
 }
@@ -171,12 +193,76 @@ export const ESQUEMAS: { [T in TipoBloque]: EsquemaBloque<T> } = {
     fuentes: () => [], destinos: () => [],
     filas: () => 1,
   },
+  foco: {
+    leer: x => {
+      const botones = Array.isArray(x.botones) ? x.botones.map(boton).filter((b): b is BotonP => !!b).slice(0, 3) : []
+      if (!fuenteOk(x.fuente)) return { errores: ['«fuente» es obligatoria (la del foco es «foco»).'] }
+      return { p: { fuente: fuenteOk(x.fuente)!, ...(txt(x.titulo, 80) ? { titulo: txt(x.titulo, 80)! } : {}), botones } }
+    },
+    fuentes: p => [p.fuente], destinos: p => p.botones.map(b => b.destino),
+    filas: () => 10,
+  },
+  calendario: {
+    leer: x => {
+      const b = boton(x.boton)
+      if (!['day', 'week', 'month', 'habits'].includes(x.modo as string)) return { errores: ['«modo» es day, week, month o habits (con qué escala abre).'] }
+      return { p: { modo: x.modo as 'day' | 'week' | 'month' | 'habits', fuente: fuenteOk(x.fuente) ?? 'agenda',
+        ...(txt(x.titulo, 80) ? { titulo: txt(x.titulo, 80)! } : {}), ...(b ? { boton: b } : {}) } }
+    },
+    fuentes: p => [p.fuente], destinos: p => (p.boton ? [p.boton.destino] : []),
+    filas: () => 14,
+  },
+  cuello: {
+    leer: x => {
+      if (!fuenteOk(x.fuente)) return { errores: ['«fuente» es obligatoria (la del cuello es «hipotesis»).'] }
+      const botones = Array.isArray(x.botones) ? x.botones.map(boton).filter((b): b is BotonP => !!b).slice(0, 3) : []
+      return { p: { fuente: fuenteOk(x.fuente)!, ...(txt(x.titulo, 80) ? { titulo: txt(x.titulo, 80)! } : {}), botones } }
+    },
+    fuentes: p => [p.fuente], destinos: p => p.botones.map(b => b.destino),
+    filas: () => 4,
+  },
+  perillas: {
+    leer: x => {
+      if (!fuenteOk(x.fuente)) return { errores: ['«fuente» es obligatoria (la de las perillas es «hipotesis»).'] }
+      const max = typeof x.max === 'number' && Number.isInteger(x.max) && x.max >= 1 && x.max <= 8 ? x.max : 6
+      return { p: { fuente: fuenteOk(x.fuente)!, max, ...(txt(x.titulo, 80) ? { titulo: txt(x.titulo, 80)! } : {}) } }
+    },
+    fuentes: p => [p.fuente], destinos: () => [],
+    filas: () => 8,
+  },
+  juegos: {
+    leer: x => {
+      if (!fuenteOk(x.fuente)) return { errores: ['«fuente» es obligatoria (la de las decisiones abiertas es «hipotesis»).'] }
+      const decision = typeof x.decision === 'string' && /^[a-z0-9-]{1,80}$/.test(x.decision) ? x.decision : undefined
+      return { p: { fuente: fuenteOk(x.fuente)!, ...(decision ? { decision } : {}), ...(txt(x.titulo, 80) ? { titulo: txt(x.titulo, 80)! } : {}) } }
+    },
+    fuentes: p => [p.fuente], destinos: () => [],
+    filas: () => 8,
+  },
+  embudo: {
+    leer: x => {
+      const fuente = fuenteOk(x.fuente)
+      if (!fuente || !fuente.startsWith('bi:')) return { errores: ['«fuente» es obligatoria y es un embudo del BI (p. ej. "bi:embudo-web").'] }
+      return { p: { fuente, ...(txt(x.titulo, 120) ? { titulo: txt(x.titulo, 120)! } : {}) } }
+    },
+    fuentes: p => [p.fuente], destinos: () => [],
+    filas: () => 9,
+  },
+  diagrama: {
+    leer: x => { const r = leerDiagrama(x); return 'p' in r ? { p: r.errores.length ? { ...r.p, avisos: r.errores } : r.p } : { errores: r.errores } },
+    fuentes: p => fuentesDiagrama(p),
+    avisos: p => p.avisos ?? [],
+    destinos: () => [],
+    enlaces: p => destinosDiagrama(p),
+    // Su alto natural (la cuenta de `disponer`) en filas de la rejilla por defecto (64 + 16), más cabeza y pie.
+    filas: p => { const g = disponer(p); return Math.max(6, Math.min(60, Math.ceil((Math.min(g.limites.h, 2400) + (p.titulo || p.pregunta ? 150 : 40) + 60) / 80))) },
+  },
 }
 
 export const TIPOS_BLOQUE = Object.keys(ESQUEMAS) as TipoBloque[]
 /**
  * Los tipos del agente ISLAS (`features/mapa`: estrella, organo-vivo, meta-error, escalera-valor, modulos…) se suman con
- * su propio nombre, sin pisar ninguno de estos 12. Sus esquemas son puros (`features/mapa/esquemas.ts`); su componente
+ * su propio nombre, sin pisar ninguno de estos 14. Sus esquemas son puros (`features/mapa/esquemas.ts`); su componente
  * vivo y su dibujo ligero entran por el mismo respaldo en `registro.tsx` y `pintar.ts`.
  */
 export const esquemaDe = (tipo: string): EsquemaBloque | null =>

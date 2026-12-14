@@ -97,6 +97,11 @@ const nextConfig: NextConfig = {
     // hasta 10 MB: lo demás se corta en silencio y la ruta recibe un cuerpo truncado («Failed to parse body as
     // FormData»). /api/storage/upload acepta archivos de 10 MB más el sobre multipart, así que el tope sube.
     proxyClientMaxBodySize: '25mb',
+    // Recordatorios de upgrade del CLI de Next (9 dic 2026): con el default 'security', cuando un agente corre
+    // `next build` el primer aviso DETIENE el comando («SecurityFatalError») y tumba desktop:install y el deploy;
+    // además `next dev` escribe en AGENTS.md un bloque que ordena a los agentes seguir esa salida. Las subidas
+    // de Next se deciden aquí y se hacen con npm; la señal de seguridad llega por `npm audit`.
+    agentUpgrade: false,
   },
   // Allow images from Supabase Storage (generated images, avatars, etc.)
   images: {

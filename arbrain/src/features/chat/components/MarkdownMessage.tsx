@@ -15,8 +15,11 @@ import { HtmlPreview } from './HtmlPreview'
 // Se re-exporta para no romper a los consumidores existentes (ChatPanel).
 import { ImageLightbox } from '@/shared/components/ImageLightbox'
 import { localImagePath, localImageUrl } from '@/lib/local-image-path'
-import { rutaArchivoLocal, rutaEntregableEnCodigo } from '@/lib/archivos-chat'
-import { EnlaceArchivo } from './EnlaceArchivo'
+import { nombreArchivo, rutaArchivoLocal, rutaEntregableEnCodigo, urlArchivoMismoOrigen } from '@/lib/archivos-chat'
+import { abreDentro, EnlaceArchivo } from './EnlaceArchivo'
+import { VisorArchivo } from './VisorArchivo'
+import { sesionDeEnlace } from '../lib/conversacion-al-abrir'
+import { useAbrirConversacion } from '@/features/cabina/conversaciones'
 import { urlPublicaDeStorage } from '../lib/adjuntos'
 import { ImagenRapida, useMetaImagen } from '@/shared/components/ImagenRapida'
 import { esStorageOptimizable } from '@/lib/imagenes/variantes'
@@ -53,6 +56,8 @@ function urlTransformChat(url: string) {
 
 function Enlace({ href, children }: { href?: string; children?: ReactNode }) {
   const ruta = rutaArchivoLocal(href)
+  const [visor, setVisor] = useState<string | null>(null)
+  const abrirConversacion = useAbrirConversacion()
   if (ruta) return <DentroDeEnlaceContext.Provider value><EnlaceArchivo ruta={ruta}>{children}</EnlaceArchivo></DentroDeEnlaceContext.Provider>
   return (
     <DentroDeEnlaceContext.Provider value>
@@ -60,10 +65,20 @@ function Enlace({ href, children }: { href?: string; children?: ReactNode }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(e) => {
+          // Una conversación de la app (`/chat?session=`, la línea «Conversación completa» de una memoria): se abre aquí,
+          // no en el navegador, por el mismo camino que «Recientes».
+          const sesion = sesionDeEnlace(href, window.location.href)
+          if (sesion) { e.preventDefault(); abrirConversacion(sesion); return }
+          // Un archivo de la propia app (`/api/…`) en el teléfono: visor con salida, no la misma ventana sin atrás.
+          const dentro = urlArchivoMismoOrigen(href, window.location.origin)
+          if (dentro && abreDentro()) { e.preventDefault(); setVisor(dentro) }
+        }}
         className="text-brand-ink hover:opacity-80 underline underline-offset-2 transition-opacity"
       >
         {children}
       </a>
+      {visor && <VisorArchivo url={visor} nombre={nombreArchivo(new URL(visor, window.location.origin).pathname)} onClose={() => setVisor(null)} />}
     </DentroDeEnlaceContext.Provider>
   )
 }

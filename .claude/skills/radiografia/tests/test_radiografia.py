@@ -211,3 +211,25 @@ class Armar(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_diagrama_vivo_desde_la_radiografia():
+    """11 dic 2026: la Radiografía sale como diagrama vivo: un nodo por etapa, el cuello encendido, los clics a los enlaces
+    https que dio el dueño (nada más), «por medir» en vez de 0 y el lazo que se cierra con la Expansión."""
+    import copy
+    d = copy.deepcopy(json.loads((Path(__file__).resolve().parents[1] / "references" / "ejemplo.json").read_text(encoding="utf-8")))
+    d["etapas"][0]["enlace"] = "https://ejemplo.com/landing"
+    d["etapas"][1]["enlace"] = "javascript:alert(1)"
+    r = R.receta_diagrama(d)
+    assert r["esquema"] == "arbrain.isla/v1" and r["vida"] == "siempre"
+    b = r["bloques"][0]
+    assert b["tipo"] == "diagrama" and len(b["nodos"]) == len(d["etapas"])
+    ids = [n["id"] for n in b["nodos"]]
+    assert ids[0] == "adquisicion" and b["nodos"][0]["destino"] == "url:https://ejemplo.com/landing"
+    assert "destino" not in b["nodos"][1], "un enlace que no es https no se vuelve clic"
+    cuello = [n for n in b["nodos"] if n.get("cuello")]
+    assert len(cuello) == 1 and cuello[0]["texto"]
+    assert all("por medir" in n["detalle"] or ":" in n["detalle"] or n["detalle"] for n in b["nodos"])
+    assert not any(" 0 " in n["detalle"] for n in b["nodos"] if "por medir" in n["detalle"])
+    vuelta = [a for a in b["aristas"] if a.get("tipo") == "vuelta"]
+    assert len(vuelta) == 1 and b.get("disposicion") == "lazo" and b["centro"]["texto"]

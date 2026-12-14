@@ -12,7 +12,7 @@
   border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card);
 }
 :global(.dark) .tabla { --t-rojo: var(--l-tinta-rojo, #ff6d72); --t-par: color-mix(in srgb, var(--card) 96.5%, var(--l-gris-16, #fff) 3.5%); --t-cabeza: color-mix(in srgb, var(--card) 90%, var(--l-gris-16, #fff) 10%); --t-cabeza-2: color-mix(in srgb, var(--card) 95%, var(--l-gris-16, #fff) 5%); }
-.tabla[data-grande] { height: calc((100vh - 170px) / var(--ui-zoom, 1)); min-height: 420px; }
+.tabla[data-grande] { height: var(--alto-visor, calc((100vh - 170px) / var(--ui-zoom, 1))); min-height: 420px; }
 
 /* ── Barra ── */
 .barra { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--t-cabeza-2); min-width: 0; }

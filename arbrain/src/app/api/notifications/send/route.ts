@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { decidir } from '@/features/avisos/policy'
 import { ownerIds, registrar } from '@/features/avisos/server'
+import { compuerta, desdeVentana, type AvisoPrevio } from '@/features/avisos/compuerta'
 import { sameSecret } from '@/lib/desktop-auth'
 import { prepararVapid } from '@/features/notifications/lib/vapid'
 import { esEdicionCliente } from '@/lib/edicion'
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { title, body: msgBody, url, tag, userId, kind, source, quiet } = body as {
+    const { title, body: msgBody, url, tag, userId, kind, source, quiet, interrumpir, empeora } = body as {
       title?: string
       body?: string
       url?: string
@@ -69,6 +70,10 @@ export async function POST(req: NextRequest) {
       kind?: string
       source?: string
       quiet?: boolean
+      /** Clase «interrumpir» (14 dic 2026): miembros sin servicio > 30 min, dinero real o seguridad real. Suena de noche. */
+      interrumpir?: boolean
+      /** El emisor dice que la causa empeoró: vuelve a sonar aunque la misma huella ya haya sonado en 24 h. */
+      empeora?: boolean
     }
 
     // Use service client to bypass RLS (needed when called via bearer token)
@@ -77,7 +82,7 @@ export async function POST(req: NextRequest) {
     // Política única (25 sep 2026): decide ANTES de escribir o sonar. La telemetría
     // queda en la bitácora y nunca llega al teléfono ni a la campana. Todo lo demás
     // deja fila en `avisos` (la campana) antes del push. Ver features/avisos/policy.ts.
-    const decision = decidir({ kind, source: source ?? tag, quiet })
+    let decision = decidir({ kind, source: source ?? tag, quiet })
     const aviso = { title: title ?? 'Arbrain', body: msgBody ?? '', url: url ?? '/', clave: typeof tag === 'string' ? tag : null }
     if (decision.entrega === 'bitacora') {
       const recorded = await registrar(supabase, decision, aviso, [])
@@ -91,9 +96,19 @@ export async function POST(req: NextRequest) {
     if (targets.length === 0) {
       return NextResponse.json({ sent: 0, reason: 'no userId provided and no owner profile found' })
     }
+    // La compuerta (14 dic 2026, features/avisos/compuerta.ts): ANTES de sonar, no después. Lo repetido en 24 h y lo de
+    // la noche (21:30 a 05:30) quedan en la campana sin push; la mañana lo recoge en el reporte de las 05:30.
+    let callado: string | null = null
+    if (decision.entrega === 'push') {
+      const { data: previos } = await supabase.from('avisos').select('created_at,source,title,body,url')
+        .in('user_id', targets).eq('source', decision.source).eq('pushed', true).gte('created_at', desdeVentana(new Date()))
+        .order('created_at', { ascending: false }).limit(50)
+      const v = compuerta({ aviso: { source: decision.source, title: aviso.title, body: aviso.body, url: aviso.url }, previos: (previos ?? []) as AvisoPrevio[], ahora: new Date(), interrumpir: interrumpir === true, empeora: empeora === true })
+      if (!v.sonar) { callado = v.motivo; decision = { ...decision, entrega: 'campana' } }
+    }
     const recorded = await registrar(supabase, decision, aviso, targets)
     if (decision.entrega === 'campana') {
-      return NextResponse.json({ sent: 0, entrega: 'campana', recorded })
+      return NextResponse.json({ sent: 0, entrega: 'campana', recorded, ...(callado ? { callado } : {}) })
     }
 
     if (!prepararVapid()) {

@@ -75,15 +75,23 @@ export function _sandboxParaPruebas(p: { prueba?: boolean | null; fallo?: string
   motivoFallo = p.fallo ?? null
 }
 
+/**
+ * Lo que el sandbox no deja LEER, relativo a la carpeta personal (lo comparten el sandbox del SDK y el perfil de
+ * permisos de Codex, `guardia-codex.ts`).
+ */
+export function lecturaNegadaUsuario(): string[] {
+  return ['.ssh', '.gnupg', '.aws', '.kube', '.docker', '.azure', '.password-store', '.config/gcloud', '.config/gh', '.netrc', '.git-credentials', 'Library/Keychains', 'Library/Cookies',
+    // M3 (seguridad noche 21 oct): sesión, historial y ajustes personales de Claude Code y Codex.
+    '.claude', '.claude.json', '.codex',
+    // Muro de carpeta (12 oct 2026): perfiles de navegador, gestores de contraseñas, carteras, correo y mensajes. La
+    // política ya los niega por secuencia de carpetas; aquí, la misma lista para el Bash dentro del sandbox.
+    ...PERFILES_PRIVADOS]
+}
+
 /** Opciones `sandbox` del SDK para el contexto de la política. */
 export function opcionesSandbox(ctx: ContextoPolitica): NonNullable<Options['sandbox']> {
   const u = ctx.usuario
-  const llaves = ['.ssh', '.gnupg', '.aws', '.kube', '.docker', '.azure', '.password-store', '.config/gcloud', '.config/gh', '.netrc', '.git-credentials', 'Library/Keychains', 'Library/Cookies',
-    // M3 (seguridad noche 21 oct): sesión, historial y ajustes personales de Claude Code y Codex.
-    '.claude', '.claude.json', '.codex']
-  // Muro de carpeta (12 oct 2026): perfiles de navegador, gestores de contraseñas, carteras, correo y mensajes. La
-  // política ya los niega por secuencia de carpetas; aquí, la misma lista para el Bash dentro del sandbox.
-  llaves.push(...PERFILES_PRIVADOS)
+  const llaves = lecturaNegadaUsuario()
   return {
     enabled: true,
     // Red team 3 A-6: si el CLI no puede aplicar el sandbox, el turno falla (nunca corre «lectura sin clic» sin

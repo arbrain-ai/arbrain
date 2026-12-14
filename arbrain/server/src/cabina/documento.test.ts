@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { REPO, resolverRuta, tipoDocumento, validarDocumento } from './documento.js'
+import { REPO, destinoPermitido, resolverRuta, tipoDocumento, validarDocumento, volumenExterno } from './documento.js'
 import { callCabina, parseMostrar } from './tools.js'
 
 const raices = { repo: '/Users/x/Developer/artificial-brain', home: '/Users/x' }
@@ -72,3 +72,54 @@ describe('soltar por id de pestaña', () => {
     expect(parseMostrar({ vista: 'calendario', soltar: true, pestana: 'levy-1' }).pestana).toBe('levy-1')
   })
 })
+
+// 3 dic 2026: la videoteca de ~/Developer quedó con enlaces hacia /Volumes/KINGSTON (mover del 13 nov) y mostrar los
+// rechazaba con un aviso naranja. Un enlace cuyo destino real está en un disco externo montado del dueño se muestra.
+describe('vista documento: enlaces hacia un disco externo del dueño', () => {
+  const dueno = { ...raices, volumenes: true }
+  it('discos del dueño sí; volúmenes del sistema, Time Machine y la edición cliente no', () => {
+    expect(volumenExterno('/Volumes/KINGSTON/a.mp4')).toBe('/Volumes/KINGSTON')
+    for (const p of ['/Volumes/Recovery/a', '/Volumes/Preboot/a', '/Volumes/Data/a', '/Volumes/Macintosh HD/a', '/Volumes/Time Machine/a', '/Volumes/.timemachine/a', '/Users/x/a'])
+      expect(volumenExterno(p)).toBeNull()
+    expect(destinoPermitido('/Volumes/KINGSTON/practicas/final/a.mp4', dueno)).toBeNull()
+    expect(destinoPermitido('/Volumes/KINGSTON/practicas/final/a.mp4', raices)).toEqual(expect.any(String))
+    expect(destinoPermitido('/Volumes/Recovery/a.mp4', dueno)).toEqual(expect.any(String))
+    expect(resolverRuta('/Volumes/KINGSTON/a.mp4', raices)).toMatchObject({ error: expect.any(String) })
+  })
+  it('en el disco siguen fuera ~/.ssh, ~/.gnupg, ~/.aws, ~/.kube, ~/.docker, llaves y copias de seguridad', () => {
+    for (const p of ['/Volumes/KINGSTON/u/.ssh/a.md', '/Volumes/KINGSTON/u/.gnupg/a.txt', '/Volumes/KINGSTON/u/.aws/a.txt', '/Volumes/KINGSTON/u/.kube/a.md',
+      '/Volumes/KINGSTON/u/.docker/a.md', '/Volumes/KINGSTON/u/.env', '/Volumes/KINGSTON/u/id_rsa', '/Volumes/KINGSTON/Backups.backupdb/a.md'])
+      expect(destinoPermitido(p, dueno)).toEqual(expect.any(String))
+  })
+  it('validarDocumento: un enlace en /tmp hacia un archivo del disco montado pasa; uno a un disco sin montar no', () => {
+    const dir = `/tmp/cabina-doc-volumen-${process.pid}`
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
+    try {
+      symlinkSync('/Volumes/NO-EXISTE-3dic/a.mp4', `${dir}/desconectado.mp4`)
+      expect(validarDocumento(`${dir}/desconectado.mp4`)).toMatchObject({ error: expect.stringMatching(/No existe/) })
+      const destino = archivoEnDiscoMontado()
+      if (!destino) return // este equipo no tiene disco externo: lo puro de arriba cubre la política
+      const nombre = 'enlace' + destino.slice(destino.lastIndexOf('.'))
+      symlinkSync(destino, `${dir}/${nombre}`)
+      expect(validarDocumento(`${dir}/${nombre}`)).toMatchObject({ abs: `${dir}/${nombre}` })
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+function archivoEnDiscoMontado(): string | null {
+  if (!existsSync('/Volumes')) return null
+  for (const v of readdirSync('/Volumes')) {
+    const raiz = `/Volumes/${v}`
+    if (!volumenExterno(raiz)) continue
+    try { if (statSync(raiz).dev === statSync('/Volumes').dev) continue } catch { continue }
+    try {
+      for (const d of ['', ...readdirSync(raiz).filter(n => !n.startsWith('.')).slice(0, 20)]) {
+        const sub = d ? join(raiz, d) : raiz
+        if (!statSync(sub).isDirectory()) continue
+        const f = readdirSync(sub).find(n => !n.startsWith('.') && /\.(md|txt|mp4|png|jpg|pdf)$/i.test(n) && statSync(join(sub, n)).isFile())
+        if (f) return join(sub, f)
+      }
+    } catch { /* sin permiso */ }
+  }
+  return null
+}

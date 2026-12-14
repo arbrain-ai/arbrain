@@ -48,11 +48,21 @@ test('«Nuevo»: corrió bien después de la última vez que lo vio; un fallo o 
 test('la pestaña: sección «De Arbrain», Activar en un clic, probar sin activar y aviso de la suscripción', () => {
   const vista = readFileSync(join(__dirname, '../../src/features/rutinas/RutinasCliente.tsx'), 'utf8')
   assert.match(vista, />\{tr\('De Arbrain'\)\}</)
-  assert.match(vista, /Vienen en pausa: actívalas en un clic/)
+  // 4 dic 2026: «Tu memoria de la noche» puede venir activa; la nota ya no dice que todas vienen en pausa.
+  assert.match(vista, /Las que están en pausa se activan en un clic/)
   assert.match(vista, /'Activar'/)
   assert.match(vista, /'Probar una vez'/)
   assert.match(vista, /data\.suscripcion && .*no corren solas/)
   assert.match(vista, /No volverá a aparecer/)
+})
+
+test('la web pinta las «De Arbrain» en el orden que manda el daemon (la memoria de la noche, primera)', async () => {
+  const { separarRutinas } = await import('../../src/lib/rutinas-cliente')
+  const t = (id: string, created_at: number) => ({ id, prompt: id, schedule: '0 7 * * *', status: 'paused' as const, next_run: null, last_run: null, last_result: null, created_at })
+  const meta = (nombre: string) => ({ nombre, paraQue: 'p', carpeta: '.claude/reportes/x/' })
+  // listTasks llega por fecha de creación (la más nueva arriba); el orden de las llaves de `precargadas` manda.
+  const l = { tasks: [t('arbrain-reporte-manana', 2), t('arbrain-memoria-noche', 1), t('arbrain-cierre-dia', 3)], precargadas: { 'arbrain-memoria-noche': meta('Tu memoria de la noche'), 'arbrain-reporte-manana': meta('Reporte de la mañana'), 'arbrain-cierre-dia': meta('Cierre del día') } }
+  assert.deepEqual(separarRutinas(l, Date.now()).deArbrain.map(r => r.id), ['arbrain-memoria-noche', 'arbrain-reporte-manana', 'arbrain-cierre-dia'])
 })
 
 test('varios días sueltos se dicen en palabras: «Martes y jueves a las 9:00»', async () => {

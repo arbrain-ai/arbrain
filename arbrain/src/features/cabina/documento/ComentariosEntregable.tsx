@@ -29,21 +29,22 @@ export function useAgentesAbiertos(demo?: AgenteAbierto[]): AgenteAbierto[] {
 const corta = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 const donde = (o: { ruta: string; linea?: number }) => `${o.ruta.split('/').slice(-2).join('/')}${o.linea ? `:${o.linea}` : ''}`
 
-export function Redactor({ objetivo, pista, agentes, onCerrar }: { objetivo: Objetivo; pista?: Pista; agentes: AgenteAbierto[]; onCerrar: () => void }) {
+/** `pregunta` (7 dic 2026, editor .md): la misma caja para preguntarle a Levy sobre lo citado; viaja por el mismo canal. */
+export function Redactor({ objetivo, pista, agentes, onCerrar, pregunta }: { objetivo: Objetivo; pista?: Pista; agentes: AgenteAbierto[]; onCerrar: () => void; pregunta?: boolean }) {
   const [texto, setTexto] = useState('')
   const caja = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { caja.current?.focus() }, [objetivo])
   const agregar = () => {
     if (!texto.trim()) return
-    comentarios.agregar({ ...objetivo, texto: texto.trim(), agente: agenteParaRuta(objetivo.ruta, agentes, pista ?? {}) })
+    comentarios.agregar({ ...objetivo, texto: pregunta ? `${tr('Pregunta')}: ${texto.trim()}` : texto.trim(), agente: agenteParaRuta(objetivo.ruta, agentes, pista ?? {}) })
     setTexto(''); onCerrar()
   }
-  return <form className={c.redactor} data-redactor onSubmit={e => { e.preventDefault(); agregar() }}>
+  return <form className={c.redactor} data-redactor data-pregunta={pregunta || undefined} onSubmit={e => { e.preventDefault(); agregar() }}>
     <p className={c.donde}><MessageSquarePlus size={13} aria-hidden /><b>{donde(objetivo)}</b>{objetivo.cita && <q>{corta(objetivo.cita, 140)}</q>}</p>
-    <textarea ref={caja} value={texto} onChange={e => setTexto(e.target.value)} rows={3} placeholder={tr('Qué quieres que cambie aquí')} aria-label={tr('Tu comentario')}
+    <textarea ref={caja} value={texto} onChange={e => setTexto(e.target.value)} rows={3} placeholder={pregunta ? tr('Qué quieres preguntarle a Levy sobre esto') : tr('Qué quieres que cambie aquí')} aria-label={pregunta ? tr('Tu pregunta') : tr('Tu comentario')}
       onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); agregar() } if (e.key === 'Escape') { e.preventDefault(); onCerrar() } }} />
     <div className={c.pie}>
-      <button type="submit" className={c.fuerte} disabled={!texto.trim()}>{tr('Agregar comentario')}</button>
+      <button type="submit" className={c.fuerte} disabled={!texto.trim()}>{pregunta ? tr('Agregar pregunta') : tr('Agregar comentario')}</button>
       <button type="button" className={c.boton} onClick={onCerrar}>{tr('Cancelar')}</button>
       <small>{tr('⌘↵ agrega · no se envía hasta que mandes el lote')}</small>
     </div>

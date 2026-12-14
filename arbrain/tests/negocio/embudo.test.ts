@@ -13,6 +13,7 @@ import {
   nombreEmbudo, numero, panelNegocioEncendido, porConstruir, puentes, quien, resumenGrupos, RUTA_EMBUDO, rutaSkill, skillDeRuta,
   skillsPorEtapa, subidasDe, validarEmbudo, type Embudo, type Etapa,
 } from '../../src/features/negocio/embudo'
+import { RUTA_HIPOTESIS } from '../../src/features/negocio/hipotesis'
 
 const leer = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const esquema = JSON.parse(leer('docs/embudo/embudo.schema.json'))
@@ -58,7 +59,10 @@ test('el embudo de Daniel, primer ejemplo del estándar: pisos arriba, escalera 
   assert.equal(resumenGrupos(grupos), '5 pisos y 2 embudos encadenados')
   assert.deepEqual(grupos.slice(5).map(g => g.etapas.length), [6, 6])
   assert.deepEqual(grupos[5].etapas.map(et => et.orden), [1, 2, 3, 4, 5, 6])
-  assert.equal(cuelloDe(e)?.id, 'lista.conversion', 'el cuello: convertir cada video en contactos tuyos')
+  // El cuello vive en UN lugar (4 dic 2026): `hipotesis.json › cuello.etapa`, que Levy edita; embudo.json lo marca igual.
+  // Se valida el contrato, no el estado del día (el cuello cambia: el 4 dic pasó de la lista a Tu show).
+  const cuelloHip = JSON.parse(readFileSync(new URL(`../../../${RUTA_HIPOTESIS}`, import.meta.url), 'utf8')).cuello?.etapa
+  assert.equal(cuelloDe(e)?.id, cuelloHip, 'el cuello del embudo es el de hipotesis.json')
   // La escalera de valor: el show, el canal de Levy y el repo mandan a la página; la página y la gratuita suben a las dos
   // ofertas; SaaS Factory, al Acompañamiento.
   for (const i of [0, 1, 2]) assert.deepEqual(subidasDe(e, grupos[i]).map(s => s.hacia), ['Tráfico propio'], `${grupos[i].info.nombre} sube a la página`)

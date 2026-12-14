@@ -31,7 +31,8 @@ import { logger } from './logger.js'
 import { opsLogger } from './ops-logger.js'
 import { claudeRuntimePool, type ClaudeTurnScope } from './chat-runtime/claude-pool.js'
 import { opcionesCheckpoint } from './chat-runtime/deshacer.js'
-import { registrarTurno, type UsoLlamada } from './cabina/contexto.js'
+import { registrarTurno, registrarArranque, type UsoLlamada } from './cabina/contexto.js'
+import { ajustesTrabajo, ENTORNO_TRABAJO, type Perfil } from './perfil-trabajo.js'
 import { ClaudeExecutionUncertain, ClaudeSubmissionCancelled, confirmClaudeSubscription, type ClaudeBackgroundEvent } from './chat-runtime/claude-session.js'
 import { validateClaudeSelection, claudeSelectionOptions, type ClaudeSelection } from './chat-runtime/claude-selection.js'
 import { CUENTA_ALTERNA_NO_DISPONIBLE, dirClaudeAlterna } from './cuentas-alternas.js'
@@ -261,7 +262,7 @@ export type SSEEvent =
   | { type: 'todos_update'; todos: TodoItem[] }
   | { type: 'status'; status: string }
   | { type: 'compact'; tokensBefore?: number; tokensAfter?: number }
-  | { type: 'usage'; accounting?: { estimatedCostUsd: number; cumulativeEstimatedCostUsd: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; scope: string; kind: string; billing: 'subscription' }; costUsd: number; inputTokens: number; outputTokens: number; durationMs: number; numTurns: number; model?: string; contextUsed?: number; contextTotal?: number; /** Esfuerzo con que corrió el turno; ausente si el motor no lo confirma (2 oct 2026). */ effort?: string; /** Motor que corrió el turno: 'claude' o 'codex' (2 oct 2026). */ engine?: 'claude' | 'codex' }
+  | { type: 'usage'; accounting?: { estimatedCostUsd: number; cumulativeEstimatedCostUsd: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; scope: string; kind: string; billing: 'subscription' }; costUsd: number; inputTokens: number; outputTokens: number; durationMs: number; numTurns: number; model?: string; contextUsed?: number; contextTotal?: number; /** Esfuerzo con que corrió el turno; ausente si el motor no lo confirma (2 oct 2026). */ effort?: string; /** Motor que corrió el turno: 'claude', 'codex' (2 oct 2026) o 'antigravity' (11 dic 2026). */ engine?: 'claude' | 'codex' | 'antigravity' }
   | { type: 'result'; text: string; terminalReason?: string }
   // La meta (`/goal`) de Claude dentro del turno (27 oct 2026): cada revisión del evaluador y el estado al cerrar.
   // El texto que llega DESPUÉS de una revisión es de su vuelta, no de la respuesta (ver chat-runtime/meta-claude.ts).
@@ -1438,7 +1439,7 @@ export async function runAgent(
   source: OpsSource = 'web',
   timeoutMs?: number,
   /** Loops de negocio (cliente/loops.ts): el modelo y el esfuerzo que el dueño ve en su chip. Solo en crons. */
-  cronOpciones?: { model?: string; effort?: EffortLevel },
+  cronOpciones?: { model?: string; effort?: EffortLevel; perfil?: Perfil; jobId?: string },
 ): Promise<AgentResult> {
   let resultText: string | null = null
   let newSessionId: string | undefined
@@ -1475,6 +1476,8 @@ export async function runAgent(
   // calls don't dead-end waiting for an approval that will never come.
   // OAuth Max blocks `bypassPermissions`, so we use canUseTool instead.
   const isCron = source === 'cron'
+  // Perfil de trabajo (14 dic 2026, perfil-trabajo.ts): sin RETRATO, MAPA, now ni negocio; hooks, candados y skills iguales.
+  const trabajo = isCron && !esEdicionCliente() && cronOpciones?.perfil === 'trabajo'
 
   try {
     const stream = query({
@@ -1508,7 +1511,8 @@ export async function runAgent(
         }, ev => logger.warn(ev, 'guardia de agentes (cron, canUseTool)'), { origen: 'cron' }),
         ...(esEdicionCliente() && opcionesSesionCliente(undefined, { registrar: ev => logger.warn(ev, 'ganchos del proyecto (cron)') })),
         abortController: ac,
-        env: (isCron ? configuredCronEnvironment() : { ...entornoClaude(process.env, esEdicionCliente()), CLAUDECLAW_DAEMON: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }) as Record<string, string>,
+        env: (isCron ? { ...configuredCronEnvironment(), ...(trabajo ? ENTORNO_TRABAJO : {}) } : { ...entornoClaude(process.env, esEdicionCliente()), CLAUDECLAW_DAEMON: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }) as Record<string, string>,
+        ...(trabajo ? { settings: ajustesTrabajo() } : {}),
         betas: ['context-1m-2025-08-07'],
         // Block claude.ai web MCPs that require interactive OAuth popups —
         // ClaudeClaw runs headless, so the popup never shows. Use `gog` CLI
@@ -1534,6 +1538,11 @@ export async function runAgent(
         newSessionId = e['session_id'] as string | undefined
         slashCommands = e['slash_commands'] as string[] | undefined
         if (e['model']) cronResolvedModel = e['model'] as string
+        // Arranque medido por corrida (14 dic 2026): el desglose del SDK va a contexto.db (`cron:<id>`), en segundo plano.
+        if (isCron && cronOpciones?.jobId && !esEdicionCliente()) registrarArranque({
+          conversacion: `cron:${cronOpciones.jobId}`, cuenta: readEnvFile(['CLAUDECLAW_CRON_ACCOUNT']).CLAUDECLAW_CRON_ACCOUNT ?? 'default', perfil: trabajo ? 'trabajo' : 'completo',
+          sesion: newSessionId, modelo: cronResolvedModel,
+        }, stream as unknown as Parameters<typeof registrarArranque>[1])
         opsLogger.log('session_start', source, {
           model: cronResolvedModel,
           prompt: message.slice(0, 200),

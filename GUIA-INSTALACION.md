@@ -96,8 +96,8 @@ Node, Python, Git y Claude Code se quedan. Para volver a instalarlo, pega el men
 
 - **Tu cerebro** (memoria, plan, skills): la carpeta `Arbrain` de tu carpeta personal. Es tuya, en tu propia rama.
 - **Tus conversaciones, lienzos, contraseña y llaves:** Mac `~/Library/Application Support/ai.arbrain.servidor/`;
-  Windows `%APPDATA%\ai.arbrain.servidor\`; Linux `~/.local/share/ai.arbrain.servidor/`. Las llaves viven en un
-  archivo privado que tus agentes no pueden leer.
+  Windows `%APPDATA%\ai.arbrain.servidor\`; Linux `~/.local/share/ai.arbrain.servidor/`. Tus llaves no viven
+  ahí: la app las guarda en el llavero de tu sistema y tus agentes no pueden leerlas.
 - **Registros** (si soporte te los pide): la carpeta `logs/` dentro de la anterior.
 
 ## Privacidad en cinco líneas

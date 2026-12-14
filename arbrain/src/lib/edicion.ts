@@ -78,9 +78,13 @@ export const NOMBRE_LOCAL_CLIENTE = 'Tú'
 
 /**
  * Páginas que existen en cliente. Lo demás de la app redirige a `/chat`. `/pantalla` (1 nov 2026): la pantalla virtual
- * del servidor, solo para mirar (sin pantalla virtual, la página lo dice y no pide nada al daemon).
+ * del servidor, solo para mirar (sin pantalla virtual, la página lo dice y no pide nada al daemon). `/finanzas` (26 nov
+ * 2026): en cliente pinta las finanzas DEL ALUMNO (features/finanzas-alumno), nunca la sección de Daniel; sus subpáginas
+ * (`/finanzas/cobros`, Polar) quedan fuera (PAGINAS_CLIENTE_EXCLUIDAS).
  */
-export const PAGINAS_CLIENTE = ['/chat', '/lienzo', '/calendar', '/panel', '/settings', '/bienvenida', '/sin-sesion', '/pantalla', '/negocio', '/estrategia', '/bi', '/extensiones'] as const
+export const PAGINAS_CLIENTE = ['/chat', '/lienzo', '/calendar', '/panel', '/settings', '/bienvenida', '/sin-sesion', '/pantalla', '/negocio', '/estrategia', '/bi', '/extensiones', '/finanzas'] as const
+/** Subpáginas de una página permitida que aun así no existen en cliente. */
+export const PAGINAS_CLIENTE_EXCLUIDAS = ['/finanzas/cobros'] as const
 
 /**
  * APIs que existen en cliente (prefijos exactos de segmento). Lo demás responde 404 desde el proxy: el negocio de
@@ -92,6 +96,12 @@ export const APIS_CLIENTE = [
   '/api/chat/active', '/api/chat/sessions', '/api/chat/complete', '/api/chat/commands', '/api/chat/model',
   '/api/chat/models', '/api/chat/modelos', '/api/chat/modelos-catalogo', '/api/chat/selection', '/api/chat/efforts',
   '/api/chat/limits', '/api/chat/title', '/api/chat/preferencia-motor', '/api/chat/despertadores',
+  // Selector de modelos al estilo T3 (11 dic 2026; v0.2.32): reemplazó al selector anterior, así que sin esta línea el alumno
+  // no podía elegir modelo. SU daemon ya filtra las fuentes de la edición cliente (proveedores/registro.ts).
+  '/api/chat/proveedores',
+  // Notas de voz desde el «+» (11 dic 2026; v0.2.32): la ruta ya transcribe por SU daemon con su llave de Groq y guarda
+  // en su carpeta de datos (features/chat/server/audio-adjunto.ts); el proxy la cerraba con 404.
+  '/api/chat/audio',
   // Quitar o editar un mensaje con fotos que espera en el servidor a que Levy termine (1 nov 2026).
   '/api/chat/inyeccion',
   // Ver y deshacer (v0.2.13): «Deshacer desde aquí» y Rehacer sobre el checkpoint de archivos de SU daemon; y los botones
@@ -153,6 +163,8 @@ export const APIS_CLIENTE = [
   // (autonomía v2): su ruta ya tenía la rama del alumno (cookie de la app + secreto de confirmar al decidir), pero el
   // proxy la cerraba con 404 y la excepción de un loop no se podía decidir en la app del alumno.
   '/api/loops', '/api/decisiones',
+  // Llave segura (24 nov 2026): la tarjeta de `pedir_llave` manda la llave a SU daemon, que la escribe en el .env del proyecto.
+  '/api/llave-segura',
   // Tu primer día (5 nov 2026, encendido en la edición del alumno, ARBRAIN_PRIMER_DIA=0 lo apaga; features/primer-dia): el avance de los cinco
   // pasos leído de SU cerebro y SU daemon. Apagado responde { activo: false } y no cambia nada.
   '/api/primer-dia',
@@ -181,9 +193,16 @@ export const APIS_CLIENTE = [
   // panel de cada neurona, de solo lectura, sobre SU cerebro (`ARBRAIN_HOME`, features/cerebro/server/graph.ts). La
   // síntesis (`/api/cerebro/synthesize`) sigue fuera: llama al CLI de Claude del equipo; la pantalla no ofrece el botón.
   '/api/cerebro/graph', '/api/cerebro/node',
+  // «Ver tu cerebro › Campos» (6 dic 2026): sus campos del conocimiento y a cuáles se engancha cada memoria, sobre SU
+  // cerebro. Sin su campos-del-conocimiento.json la vista lo dice en una frase (features/cerebro/server/campos.ts).
+  '/api/cerebro/campos',
   // Extensiones (21 nov 2026, SPEC docs/builds/extensiones-2026-11-20): la tienda la resuelve SU daemon (catálogo curado,
   // instalar en su cerebro, sus tareas) y los paneles se sirven aislados por URL firmada (`/api/extensiones/crudo`).
   '/api/extensiones',
+  // Finanzas del alumno (26 nov 2026, Daniel para Rumbo: «lo unico que debe hacer es subir sus estado de cuenta cada mes»):
+  // el espejo por mes de SU cerebro (`.claude/memory/project/mi-rumbo/finanzas/`) y subir sus estados. `/api/finanzas`
+  // (Polar y Finance OS de la instalación original) sigue fuera.
+  '/api/mis-finanzas',
 ] as const
 
 function coincidePrefijo(ruta: string, prefijo: string) {
@@ -200,23 +219,25 @@ export function apiPermitidaEnCliente(ruta: string): boolean {
 
 export function paginaPermitidaEnCliente(ruta: string): boolean {
   if (ruta === '/') return true
+  if (PAGINAS_CLIENTE_EXCLUIDAS.some((p) => coincidePrefijo(ruta, p))) return false
   return PAGINAS_CLIENTE.some((p) => coincidePrefijo(ruta, p))
 }
 
 /**
  * Secciones del «+» del panel que existen en cliente. Calendario (21 oct 2026) lee su pluma local
  * (lib/planning/local.ts); Google Calendar se conecta después como otra fuente. Tareas pide Todoist (conectar después);
- * finanzas, salud, contenido, equipo, reporte y centro son de Daniel. Tu negocio, Estrategia y Business Intelligence (8 nov 2026)
- * viajan como motor vacío: el pulso y las gráficas leen el cerebro y las fuentes del dueño.
+ * salud, contenido, equipo, reporte y centro son de Daniel. Tu negocio, Estrategia y Business Intelligence (8 nov 2026)
+ * viajan como motor vacío: el pulso y las gráficas leen el cerebro y las fuentes del dueño. Finanzas (26 nov 2026) viaja
+ * como la del alumno: sus meses cerrados y sus estados de cuenta (features/finanzas-alumno), nunca la de Daniel.
  */
-export const SECCIONES_PANEL_CLIENTE = ['calendario', 'lienzo', 'negocio', 'estrategia', 'bi', 'explorador', 'extensiones', 'taller'] as const
+export const SECCIONES_PANEL_CLIENTE = ['calendario', 'lienzo', 'negocio', 'estrategia', 'bi', 'finanzas', 'explorador', 'extensiones', 'taller'] as const
 
 export function seccionPanelPermitida(id: string, cliente = esEdicionCliente()): boolean {
   return !cliente || (SECCIONES_PANEL_CLIENTE as readonly string[]).includes(id)
 }
 
 /** Vistas del panel (las que Levy puede abrir con `mostrar`) que existen en cliente. */
-export const VISTAS_CLIENTE = ['calendario', 'objetivos', 'lienzo', 'explorador', 'documento', 'memoria', 'negocio', 'estrategia', 'bi', 'extensiones'] as const
+export const VISTAS_CLIENTE = ['calendario', 'objetivos', 'lienzo', 'explorador', 'documento', 'memoria', 'negocio', 'estrategia', 'bi', 'finanzas', 'extensiones'] as const
 
 export function vistaPermitidaEnCliente(vista: string, cliente = esEdicionCliente()): boolean {
   return !cliente || (VISTAS_CLIENTE as readonly string[]).includes(vista)

@@ -93,16 +93,16 @@ test('dos ventanas (7 oct 2026): lo que Levy abre cae en la ventana elegida; el 
   const { usePanelFijadas } = await import('../../src/features/cabina/panel/fijadas')
   const { aplicar, estadoReal } = await import('../../src/features/cabina/panel/bus')
   const st = () => usePanelFijadas.getState()
-  // Estado limpio: Tareas y Taller viven en la Ventana 1 (la de la derecha, donde Daniel los tiene).
+  // Estado limpio: el Taller vive en la Ventana 1 (la de la derecha, donde Daniel lo tiene). Tareas ya no existe (3 dic 2026).
   for (const f of [...st().fijadas]) st().cerrar(f.id)
-  st().moverAVentana('tareas', 'ventana-1'); st().moverAVentana('taller', 'ventana-1')
-  assert.equal(estadoReal().casaEn.tareas, 'Ventana 1'); assert.equal(estadoReal().casaEn.taller, 'Ventana 1')
+  st().moverAVentana('taller', 'ventana-1')
+  assert.equal(estadoReal().casa.tareas, false); assert.equal(estadoReal().casaEn.taller, 'Ventana 1')
 
   // El destino resuelto es el panel principal (la izquierda): la pestaña nace ahí y la Ventana 1 no recibe nada.
   const a = aplicar({ id: 'c-izq', accion: 'fijar', input: { vista: 'documento', ruta: 'docs/a.html', titulo: 'A', fijar: true } as never }, { ventana: 'principal', texto: 'Panel principal (la de la izquierda)' })
   assert.deepEqual(a.abiertas, ['A']); assert.equal(a.donde, 'Panel principal (la de la izquierda)')
   assert.equal(st().enVentana['levy-c-izq'], undefined)
-  assert.deepEqual(Object.entries(st().enVentana).sort(), [['taller', 'ventana-1'], ['tareas', 'ventana-1']])
+  assert.deepEqual(Object.entries(st().enVentana).sort(), [['taller', 'ventana-1']])
 
   // Si Daniel pone el destino en la Ventana 1: nace allí, directo (sin pasar por el panel principal), y el acuse lo dice.
   const b = aplicar({ id: 'c-der', accion: 'fijar', input: { vista: 'documento', ruta: 'docs/b.html', titulo: 'B', fijar: true } as never }, { ventana: 'ventana-1', texto: 'Ventana 1 (la de la derecha)' })

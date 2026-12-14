@@ -37,6 +37,23 @@ export function enPantalla(c: Caja, cam: Camara, vp: Pantalla): { x: number; y: 
   return { x, y, ancho, alto, cubre: area > 0 ? (vx * vy) / area : 0 }
 }
 
+/** ¿Ocupa lo bastante de la vista para leerse y tocarse? (la regla de despertar). */
+export function seLee(p: { ancho: number; cubre: number }, vp: Pantalla): boolean {
+  return p.cubre >= UMBRAL && Math.min(p.ancho, vp.width) >= Math.min(ANCHO_MIN, vp.width * 0.5)
+}
+
+/**
+ * 1 dic 2026 · islas de vida «siempre» (`receta.vida`): UNA sola interfaz a cualquier zoom. Nunca duermen ni se cambian por
+ * su dibujo: el componente se ve siempre que asoma en pantalla y sigue a la cámara cuadro a cuadro. Lo único que cambia con
+ * la cámara es si se puede TOCAR (quieta y legible, la misma regla de despertar): de lejos o en movimiento, la rueda y el
+ * arrastre son del lienzo. Puro.
+ */
+export function vidaSiempre(caja: Caja, cam: Camara, vp: Pantalla, moviendo: boolean): { visible: boolean; tocable: boolean } {
+  const p = enPantalla(caja, cam, vp)
+  const visible = p.cubre > 0
+  return { visible, tocable: visible && !moviendo && seLee(p, vp) }
+}
+
 export interface Decision {
   /** Iframes montados, del menos al más reciente. */
   lru: string[]
@@ -54,7 +71,7 @@ export function decidirVida(prevLru: readonly string[], islas: ReadonlyArray<{ i
   if (moviendo) return { lru, despiertas: [] }
   const medidas = islas.map(i => ({ id: i.id, p: enPantalla(i.caja, cam, vp) }))
   const despiertas = medidas
-    .filter(m => m.p.cubre >= UMBRAL && Math.min(m.p.ancho, vp.width) >= Math.min(ANCHO_MIN, vp.width * 0.5))
+    .filter(m => seLee(m.p, vp))
     .sort((a, b) => b.p.cubre - a.p.cubre)
     .slice(0, max)
     .map(m => m.id)

@@ -124,6 +124,8 @@ export const CALENDARIO_RUTINA = instalacion().calendarioRutinaId
 
 export interface EventoAgenda extends EventoRutina {
   calendarId: string
+  /** Dónde caía la ocurrencia en su serie (Google `originalStartTime`). */
+  originalStart?: string | null
   description?: string | null
   meetUrl?: string | null
   attendees?: { self: boolean }[]
@@ -132,11 +134,25 @@ export interface EventoAgenda extends EventoRutina {
 /** Con otras personas: invitados que no son uno o videollamada. Lo mismo que `esCompromiso` (categorias.ts), sin su dependencia. */
 const conOtros = (e: EventoAgenda) => Boolean(e.meetUrl) || (e.attendees ?? []).some(a => !a.self)
 
+/**
+ * Una ocurrencia que el dueño movió a otra hora ya no es «la rutina que ya me sé»: es una decisión suya de hoy, como la renombrada.
+ * Origen (3 dic 2026, el dueño: «en el calendario arrastré el evento del gym 9:30 a 11, y desapareció!!»): a las 10:00 el GYM de las
+ * 9:30 ya había empezado (se veía); movido a las 11:00 pasó a ser rutina futura y `rutinaOculta` lo escondió. Se compara contra
+ * `originalStart` (Google lo conserva en cada ocurrencia de una serie); la capa optimista del arrastre cambia `start` y no
+ * `originalStart`, así que se ve desde el primer instante, antes de releer a Google.
+ */
+export function movida(e: Pick<EventoAgenda, 'start' | 'originalStart'>): boolean {
+  if (!e.originalStart) return false
+  const a = Date.parse(e.originalStart), b = Date.parse(e.start)
+  return Number.isFinite(a) && Number.isFinite(b) && a !== b
+}
+
 /** Los ids de la rutina en lo leído (conviene pasar más que lo visible: la serie se mide entera). `noNegociables`: el Mes (17 nov
  *  2026) cuenta también lo «no negociable» como ritmo; en Día y Semana nunca se oculta (default). */
 export function rutinaDeAgenda(eventos: readonly EventoAgenda[], diaDe?: (iso: string) => string, calendario: string = CALENDARIO_RUTINA, { noNegociables = false }: { noNegociables?: boolean } = {}): Set<string> {
-  // Lo marcado «no negociable» (secciones.ts) nunca es rutina oculta: despertar y gym se ven siempre.
-  const puede = (e: EventoAgenda) => !e.allDay && Boolean(e.recurringEventId) && !conOtros(e) && (noNegociables || !esNoNegociable(e))
+  // Lo marcado «no negociable» (secciones.ts) nunca es rutina oculta: despertar y gym se ven siempre. Lo movido a mano tampoco
+  // (`movida`); el Mes, que solo lleva piedras grandes, sigue contándolo como ritmo.
+  const puede = (e: EventoAgenda) => !e.allDay && Boolean(e.recurringEventId) && !conOtros(e) && (noNegociables || (!esNoNegociable(e) && !movida(e)))
   const ids = new Set<string>()
   if (!eventos.some(e => e.calendarId === calendario)) {
     const diarias = rutinasDiarias(eventos, diaDe)

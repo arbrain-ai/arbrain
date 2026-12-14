@@ -35,16 +35,15 @@ test('Día: el objetivo va arriba en la franja del objetivo, plegable, y tocarlo
   // vive solo en la vista H (08:10) y «Acepto mi día» se fue.
   // 26 oct 2026: los hábitos (N de 3 con puntitos de racha) bajaron al pie del Día; el detalle lleva solo el objetivo.
   assert.match(dia, /detalle=\{objetivoDetalle\}/)
-  assert.ok(dia.indexOf('{agendaMini}') < dia.indexOf('<div className={d.pieHabitos}>{habitos}</div>'), 'agenda → hábitos al pie')
+  // 30 nov 2026 (el dueño: «hábitos de hoy… lo desaparecería o lo pondría en la carpeta de hábitos»): el Día ya no lleva la fila de hábitos.
+  assert.doesNotMatch(dia, /<HabitosHoy |pieHabitos/, 'los hábitos viven en la vista H')
   // Un solo esqueleto (25 oct 2026, 08:54): Día, Semana y Mes abren su objetivo en FranjaPlan, ya sin la caja amarilla adentro.
   for (const f of [dia, semana, fuente('MesClaro.tsx')]) { assert.match(f, /<FranjaPlan /); assert.doesNotMatch(f, /<ObjetivoCaja /) }
   // El toggle solo existe si hay algo que abrir (Daniel: «el toggle no muestra nada»): la Semana sin entregables no lo pinta.
   assert.match(fuente('FranjaPlan.tsx'), /\{conDetalle && <button className=\{s\.chevron\}/)
   assert.match(semana, /detalle=\{goal && entregables\.length > 0 && /)
   assert.doesNotMatch(dia + semana, /ContadorPeriodo|ToqueManana/)
-  assert.match(dia, /<HabitosHoy [^>]*\bminimo\b/)
   assert.ok(dia.indexOf('{franja}') < dia.indexOf('{agendaMini}'), 'franja → agenda')
-  assert.equal(dia.match(/<HabitosHoy /g)?.length, 1, 'los hábitos salen una vez')
   assert.match(dia, /useCasillas\(casillas\?\.texto \?\? '', guardarCasillas\)/, 'las casillas del objetivo, con la misma pluma, en la lista del día')
   assert.doesNotMatch(dia, /objLinea|abrirObjetivo|titulo: titulo \?\? ''/, 'sin la línea de abajo ni el atajo a la hoja de tarea')
   assert.match(dia, /\{!titulo && !leyendoObjetivo && <button className=\{d\.objVacio\} onClick=\{fijarObjetivo\}/, 'solo el vacío ofrece fijar uno')

@@ -102,8 +102,8 @@ test('un solo engrane: la misma hoja en Día, Semana y Mes', () => {
   const engrane = fuente('Engrane.tsx')
   assert.doesNotMatch(engrane, /\{(semana|mes) && <Seccion/, 'ninguna sección depende de la escala')
   assert.doesNotMatch(engrane, /mode/, 'el engrane ya no sabe en qué escala está')
-  assert.match(engrane, /\{ v: 'auto' as const, t: 'Auto' \}/, '«Auto» es una opción de los días a la vista')
-  assert.match(engrane, /poner\(\{ dias: n === 'auto' \? null/)
+  // 30 nov 2026 (el 80/20 del dueño): los días a la vista ya no se eligen; van por el ancho («Auto») porque la Semana llena el alto sola.
+  assert.doesNotMatch(engrane, /Días a la vista|poner\(\{ dias:/, 'sin selector de días en el engrane')
   assert.doesNotMatch(fuente('PlanningCalendar.tsx'), /<Engrane mode=/)
 })
 

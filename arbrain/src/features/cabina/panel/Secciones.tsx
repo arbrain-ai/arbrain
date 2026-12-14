@@ -7,17 +7,18 @@
  *  · IconoVista   el ícono de la vista, en pestaña y ventana: el mismo de la barra izquierda (3 oct 2026, sin
  *                 submarcas: Calendario y Lienzo ya no llevan el logo de sfcal y sfmap).
  *  · MenuSecciones el «+» de la tira de pestañas: la entrada manual para abrir cualquier pestaña
- *                 (Tareas y Taller incluidas) y, debajo, «Guardadas» (el archivero, 3 oct 2026).
+ *                 (el Taller incluido) y, debajo, «Guardadas» (el archivero, 3 oct 2026). Tareas salió el 3 dic 2026:
+ *                 las tareas y «Esperan tu toque» viven en el Día del Calendario (`abrirDia`).
  *  · CuerpoSeccion lo que pinta la pestaña de Calendario o de Lienzo: la vista viva, no la del chat. El Calendario
  *                 es el MISMO editor de la sección (4 oct 2026, «el panel es la experiencia completa»).
  *  · Expandir     vive en la cabecera de la vista (AbrirCompleto, Cabina.tsx): lleva a la sección de la barra izquierda
  *                 en la misma fecha, página o zona. Sacarla a su propia ventana sigue con ⌘⌥B o arrastrando la pestaña.
  */
-import { useSoySegunda } from './segunda'
+import { esEdicionCliente } from '@/lib/edicion'
 import { useAccesosCasa } from '@/shared/components/AccesosCasa'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as TeclaReact, type PointerEvent as PunteroReact } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Bookmark, GripVertical, Hammer, ListChecks, Plus, Shapes, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowLeft, Bookmark, GripVertical, Hammer, Plus, Shapes, SlidersHorizontal, X } from 'lucide-react'
 import { ICONO } from '../Cabina'
 import { hoyCivil, NOMBRE, type Alcance, type MostrarInput, type Vista } from '../model'
 import { useTituloConversacion } from '../conversaciones'
@@ -32,6 +33,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { EVENTO_IR_CALENDARIO } from '@/features/planning/eventos'
+import { pedirEnfocarDecisiones } from '@/features/decisiones/FranjaDecisiones'
 import type { CalendarMode } from '@/features/planning/types'
 import { useAskLevy } from '@/shared/hooks/useAskLevy'
 import { esHoy, fechaViva, usePanelFijadas, ventanaPropia, type Fijada } from './fijadas'
@@ -53,6 +55,8 @@ import { localeIntl, tr, trMarca } from '@/shared/i18n'
 const PlanningCalendar = dynamic(() => import('@/features/planning/PlanningCalendar').then(m => m.PlanningCalendar), { ssr: false })
 const VistaPerro = dynamic(() => import('@/features/perro/VistaPerro').then(m => m.VistaPerro), { ssr: false })
 const PizarraEmbebida = dynamic(() => import('../vistas/PizarraEmbebida').then(m => m.PizarraEmbebida), { ssr: false })
+// El globo (MapLibre, WebGL) solo carga al abrir su pestaña (2 dic 2026).
+const VistaMundo = dynamic(() => import('@/features/mundo/VistaMundo').then(m => m.VistaMundo), { ssr: false })
 
 /** Ancho del menú «+» en px CSS (el mismo de `.menu` en secciones.module.css). */
 const ANCHO_MENU = 340
@@ -63,12 +67,12 @@ export function IconoVista({ vista, size = 14 }: { vista: Vista; size?: number }
   return <Icono size={size} aria-hidden />
 }
 
-/** Lo que el «+» ofrece, en el orden en que Daniel las usa (Calendario arriba, 5 oct 2026). Tareas y Taller también: ninguna pestaña es obligatoria (3 oct 2026). */
-type Opcion = { vista: Vista; nota: string } | { casa: 'tareas' | 'taller'; nota: string }
+/** Lo que el «+» ofrece, en el orden en que Daniel las usa (Calendario arriba, 5 oct 2026). El Taller también: ninguna pestaña es obligatoria (3 oct 2026).
+ *  Tareas salió el 3 dic 2026 (Daniel: «esta seccion de tareas no deberia estar porque añade variedad y las tareas ya las manejo en la vista del dia»). */
+type Opcion = { vista: Vista; nota: string } | { casa: 'taller'; nota: string }
 // Las notas van marcadas para el catálogo (13 nov 2026): se pintan con `tr(nota)`.
 const OPCIONES: Opcion[] = [
   { vista: 'calendario', nota: trMarca('Objetivo, tareas y agenda del día, la semana o el mes') },
-  { casa: 'tareas', nota: trMarca('Lo que espera tu decisión y tus tareas de hoy') },
   // Cohorte (1 nov 2026, de cero): el tablero del director técnico, quién te necesita esta semana y para qué.
   { vista: 'cohorte', nota: trMarca('Quién te necesita esta semana y para qué, con la ficha de cada fundador') },
   { vista: 'lienzo', nota: trMarca('Tus mapas y pizarras') },
@@ -83,7 +87,8 @@ const OPCIONES: Opcion[] = [
   { vista: 'equipo', nota: trMarca('Organigrama: qué le llega a cada quien y su último movimiento') },
   { vista: 'salud', nota: trMarca('Tu cuerpo hoy desde el reloj, contra tu propio normal') },
   { vista: 'contenido', nota: trMarca('Videos del mes contra la meta') },
-  { vista: 'finanzas', nota: trMarca('Lo que entra (Polar), lo registrado y runway') },
+  // Edición del alumno (26 nov 2026): sus finanzas, no las de la instalación original (features/finanzas-alumno).
+  { vista: 'finanzas', nota: esEdicionCliente() ? trMarca('Lo que entró, lo que salió y tu espacio, mes a mes. Sube tus estados de cuenta') : trMarca('Lo que entra (Polar), lo registrado y runway') },
   // La historia de tu cerebro (27 oct 2026) salió del «+» el 28 oct: vive en Taller › Historia.
   // Explorador de archivos (8 oct 2026, Daniel: «principalmente por control»). Visible por defecto; quien no lo quiera lo apaga en Ajustes › Panel.
   { vista: 'explorador', nota: trMarca('El árbol del repo: abre cualquier archivo en solo lectura') },
@@ -93,6 +98,10 @@ const OPCIONES: Opcion[] = [
   // Casa salió de aquí el 27 oct 2026 (Daniel: «porque esta este de casa arriba… todo bien organizado»): su único hogar en el
   // «+» es «Entorno físico», al pie, junto con Perro.
   { casa: 'taller', nota: trMarca('Tu cerebro por dentro: agentes, historia, rutinas, memoria y máquina') },
+  // Mundo (2 dic 2026): el planeta real y sus fronteras en el tiempo.
+  { vista: 'mundo', nota: trMarca('El planeta real: relieve, ríos y fronteras en el tiempo') },
+  // Marcador (2 dic 2026, etapa 2 del modelo del mundo): las 14 preguntas de la fase 1, el Brier al resolverse y el sello.
+  { vista: 'marcador', nota: trMarca('Mercado, IA y simulación contra la realidad: quién predice mejor el mundo') },
 ]
 const idOpcion = (o: Opcion) => 'casa' in o ? o.casa : o.vista
 // Las ids del «+» son las de SECCIONES_MENU (menu-orden.ts); un test vigila que no se separen de las del servidor.
@@ -100,12 +109,12 @@ const OPCION_DE = new Map<string, Opcion>(OPCIONES.map(o => [idOpcion(o), o]))
 
 /** Nombre, ícono y nota de una sección del «+», para el menú y para Ajustes › Panel (6 oct 2026). En español (son llaves
  *  del catálogo): quien los pinta los pasa por `tr()`. */
-export const nombreSeccion = (id: string) => { const o = OPCION_DE.get(id); return !o ? id : 'casa' in o ? (o.casa === 'tareas' ? trMarca('Tareas') : trMarca('Taller')) : NOMBRE[o.vista] }
+export const nombreSeccion = (id: string) => { const o = OPCION_DE.get(id); return !o ? id : 'casa' in o ? trMarca('Taller') : NOMBRE[o.vista] }
 export const notaSeccion = (id: string) => OPCION_DE.get(id)?.nota ?? ''
 export function IconoSeccion({ id, size = 16 }: { id: string; size?: number }) {
   const o = OPCION_DE.get(id)
   if (!o) return null
-  return 'casa' in o ? (o.casa === 'tareas' ? <ListChecks size={size} aria-hidden /> : <Hammer size={size - 1} aria-hidden />) : <IconoVista vista={o.vista} size={size} />
+  return 'casa' in o ? <Hammer size={size - 1} aria-hidden /> : <IconoVista vista={o.vista} size={size} />
 }
 
 const ALCANCES_CAL: { id: Alcance; nombre: string }[] = [{ id: 'dia', nombre: trMarca('Día') }, { id: 'semana', nombre: trMarca('Semana') }, { id: 'mes', nombre: trMarca('Mes') }]
@@ -120,11 +129,21 @@ export function abrirSeccion(input: MostrarInput) {
   return id
 }
 
-/** Tareas o Taller de vuelta a la barra. */
-export function abrirCasa(clave: 'tareas' | 'taller') {
+/** El Taller de vuelta a la barra. */
+export function abrirCasa(clave: 'taller') {
   usePanelFijadas.getState().abrirCasa(clave)
   aEstaVentana(clave)
   mostrarPanel(clave)
+}
+
+/**
+ * El Día de hoy en el Calendario (3 dic 2026): adonde va todo lo que antes abría la pestaña Tareas (`?panel=tareas`, /board,
+ * «N pregunta», el tour, los lienzos). Las tareas de hoy y «Esperan tu toque» viven ahí. Con `decisiones`, además abre la
+ * tarjeta HOY en esa sección (el mismo pedido que el aviso «N te esperan»).
+ */
+export function abrirDia({ decisiones = false }: { decisiones?: boolean } = {}) {
+  if (decisiones) pedirEnfocarDecisiones()
+  return abrirSeccion({ vista: 'calendario', alcance: 'dia' })
 }
 
 /** Lo que se abre desde el «+» de una ventana aparte se queda en ESA ventana (5 oct 2026). */
@@ -167,10 +186,9 @@ export function MenuSecciones({ clase }: { clase?: string } = {}) {
 export function OpcionesPanel({ grande, onElegido }: { grande?: boolean; onElegido?: () => void }) {
   const [paso, setPaso] = useState<'secciones' | 'lienzos'>('secciones')
   const fijadas = usePanelFijadas(st => st.fijadas)
-  const orden = usePanelFijadas(st => st.orden)
   const taller = usePanelFijadas(st => st.taller)
   const listo = () => { setPaso('secciones'); onElegido?.() }
-  const abierta = (o: Opcion) => 'casa' in o ? (o.casa === 'taller' ? taller : orden.includes('tareas')) : fijadas.some(f => f.input.vista === o.vista)
+  const abierta = (o: Opcion) => 'casa' in o ? taller : fijadas.some(f => f.input.vista === o.vista)
   const elegir = (o: Opcion, alcance?: Alcance) => {
     if ('casa' in o) { abrirCasa(o.casa); listo(); return }
     if (o.vista === 'lienzo') { setPaso('lienzos'); return }
@@ -180,9 +198,7 @@ export function OpcionesPanel({ grande, onElegido }: { grande?: boolean; onElegi
   const ajustes = usePanelAjustes(st => st.ajustes), cargarAjustes = usePanelAjustes(st => st.cargar), guardarAjustes = usePanelAjustes(st => st.guardar)
   useEffect(() => { cargarAjustes() }, [cargarAjustes])
   const ordenMenu = visibles(ajustes.orden, ajustes.ocultas)
-  // La segunda persona (2 nov 2026): Tareas es el Todoist del dueño; a ella no se le ofrece (fijadas.ts › acomodoSegunda).
-  const soySegunda = useSoySegunda()
-  const opciones = ordenMenu.map(id => OPCION_DE.get(id)!).filter(o => o && !(soySegunda && idOpcion(o) === 'tareas'))
+  const opciones = ordenMenu.map(id => OPCION_DE.get(id)!).filter(Boolean)
   const cajaRef = useRef<HTMLDivElement>(null)
   const mover = (id: string, destino: number) => { void guardarAjustes({ orden: moverVisible(ajustes.orden, ajustes.ocultas, id, destino) }) }
   const enfocarManija = (id: string) => requestAnimationFrame(() => cajaRef.current?.querySelector<HTMLElement>(`[data-opcion="${id}"] [data-manija]`)?.focus())
@@ -318,6 +334,8 @@ export function CuerpoSeccion({ f }: { f: Fijada }) {
   const directo = useDirecto()
   // Perro (27 oct 2026): el mando completo a lo alto de la pestaña, con el STOP fijo abajo fuera del scroll.
   if (f.input.vista === 'perro') return <div className={`${p.seccionLlena} ${p.editor}`}>{directo ? <OcultoPorDirecto que="Perro" /> : <VistaPerro llena />}</div>
+  // Mundo (2 dic 2026): el globo a lo alto de la pestaña; «Expandir» (dentro del globo) lleva a /mundo con la misma cámara.
+  if (f.input.vista === 'mundo') return <div className={`${p.seccionLlena} ${p.editor}`}><VistaMundo llena /></div>
   // Lienzo (4 oct 2026): el editor completo de la sección, no solo mirar. Sus atajos, solo con el foco dentro.
   if (f.input.vista === 'lienzo' && f.input.paginaId) return <div className={`${p.seccionLlena} ${p.editor}`}>
     <PizarraEmbebida paginaId={f.input.paginaId} zona={f.input.zona} soloConFoco
@@ -351,4 +369,4 @@ export function alExpandir(f: Fijada) {
   if (f.input.vista === 'calendario' || f.input.vista === 'objetivos') window.dispatchEvent(new CustomEvent(EVENTO_IR_CALENDARIO, { detail: { fecha: f.input.fecha ?? hoyCivil(), modo: MODO_DE[f.input.alcance ?? 'semana'] } }))
 }
 
-export const esSeccion = (f: Fijada) => f.input.vista === 'perro' || f.input.vista === 'calendario' || f.input.vista === 'objetivos' || (f.input.vista === 'lienzo' && !!f.input.paginaId)
+export const esSeccion = (f: Fijada) => f.input.vista === 'perro' || f.input.vista === 'mundo' || f.input.vista === 'calendario' || f.input.vista === 'objetivos' || (f.input.vista === 'lienzo' && !!f.input.paginaId)

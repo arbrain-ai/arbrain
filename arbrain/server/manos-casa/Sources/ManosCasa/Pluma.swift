@@ -408,7 +408,7 @@ enum Pluma {
                 let desp = Firma.desplazamiento(antes: a0, despues: d) ?? 0
                 let ok = desp != 0 && (desp > 0) == (dy > 0)
                 if ok { filasMovidas += desp; antes = d }
-                return (ok, Double(desp) * zonaPt.height / 320)
+                return (ok, Double(desp) * Double(zonaPt.height) / 320)
             }
             let ok = Firma.cambio(antes: a0, despues: d, ruido: ruido)
             if ok { antes = d }

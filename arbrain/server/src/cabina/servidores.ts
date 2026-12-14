@@ -11,8 +11,9 @@
  *  · Las máquinas: Studio y VPS (por SSH, solo lectura): vivo, disco, memoria.
  *
  * Corre aquí, en el servidor (Studio), cada `cadenciaMin` aunque nadie abra la vista: es el sensor que avisa.
- * La vista lee la última foto cacheada. Si algo de «miembros» está caído 2 revisiones seguidas, aviso a la
- * campana (kind alerta: la única excepción a «telemetría a bitácora»); cuando vuelve, una línea a la bitácora.
+ * La vista lee la última foto cacheada. Si algo de «miembros» está caído 2 revisiones seguidas, abre UN incidente y
+ * avisa a la campana una vez (kind alerta: la única excepción a «telemetría a bitácora»); se cierra con 30 min estable
+ * y entonces deja una línea en la bitácora (histéresis del 14 dic 2026, ver `decidirAlarmas`).
  * «Sin dato» nunca es verde. La lista vive en arbrain/server/servidores.json.
  */
 import { execFile } from 'node:child_process'
@@ -24,6 +25,7 @@ import { promisify } from 'node:util'
 import { PROJECT_ROOT, STORE_DIR } from '../config.js'
 import { readEnvFile } from '../env.js'
 import { logger } from '../logger.js'
+import { enSilencio } from './silencio.js'
 
 const run = promisify(execFile)
 
@@ -164,25 +166,65 @@ export function evaluarMaquina(m: { discoLibre: number; discoTotal: number; memD
   return { estado: 'ok', frase: null, dato, detalle }
 }
 
-/** Alarma (pura): racha de caídas por fila de «miembros»; avisa al llegar a 2 y una sola vez por incidente. */
-export interface EstadoAlarma { rachas: Record<string, { racha: number; desde: string | null; avisado: string | null }> }
-export function decidirAlarmas(prev: EstadoAlarma, filas: Pick<Fila, 'id' | 'grupo' | 'estado' | 'revisado'>[], umbral = 2): { estado: EstadoAlarma; avisar: string[]; volvieron: string[] } {
-  const rachas: EstadoAlarma['rachas'] = {}, avisar: string[] = [], volvieron: string[] = []
+/**
+ * Alarma (pura) con histéresis (14 dic 2026, auditoría del regulador). Antes, una sola lectura «ok» cerraba el
+ * incidente y cada intermitencia volvía a avisar: 64 push entre el 7 dic 14:00 y el 8 dic 11:00, 32 de madrugada, dos
+ * filas por la misma causa. Ahora hay UN incidente para todo «miembros»:
+ *   · se abre tras `umbral` caídas seguidas de cualquier fila (2 revisiones = 10 min) y avisa una vez;
+ *   · las filas que caen mientras está abierto se suman a él sin sonar;
+ *   · se cierra solo con `estableMin` (30 min) sin ninguna caída, y entonces anota la vuelta;
+ *   · si sigue abierto, se repite como máximo cada `reavisoH` (24 h);
+ *   · de noche el push queda callado en la campana; si a los `interrumpirMin` (30 min) sigue caído, se declara la clase
+ *     «interrumpir» una sola vez (la única que suena de 21:30 a 05:30).
+ */
+export interface Incidente { desde: string; ids: string[]; avisado: string | null; callado: boolean; interrumpido: boolean; sanoDesde: string | null }
+export interface EstadoAlarma { rachas: Record<string, { racha: number; desde: string | null; avisado: string | null }>; incidente?: Incidente | null }
+export type AccionAlarma = 'abrir' | 'reavisar' | 'interrumpir'
+export const HISTERESIS = { umbral: 2, estableMin: 30, reavisoH: 24, interrumpirMin: 30 }
+export function decidirAlarmas(prev: EstadoAlarma, filas: Pick<Fila, 'id' | 'grupo' | 'estado' | 'revisado'>[], o: Partial<typeof HISTERESIS> & { noche?: boolean } = {}): { estado: EstadoAlarma; avisar: string[]; accion: AccionAlarma | null; volvieron: string[] } {
+  const h = { ...HISTERESIS, ...o }
+  const rachas: EstadoAlarma['rachas'] = {}
   for (const f of filas) {
     const p = prev.rachas[f.id] ?? { racha: 0, desde: null, avisado: null }
-    if (f.estado === 'caido') {
-      const r = { racha: p.racha + 1, desde: p.desde ?? f.revisado, avisado: p.avisado }
-      if (f.grupo === 'miembros' && r.racha >= umbral && !r.avisado) { avisar.push(f.id); r.avisado = f.revisado }
-      rachas[f.id] = r
-    } else if (f.estado === 'sin-dato') {
-      // Sin dato no cuenta como caída ni como recuperación: el incidente sigue abierto tal cual.
-      rachas[f.id] = p
-    } else {
-      if (p.avisado) volvieron.push(f.id)
-      rachas[f.id] = { racha: 0, desde: f.estado === 'lento' ? (p.desde ?? f.revisado) : null, avisado: null }
+    if (f.estado === 'caido') rachas[f.id] = { racha: p.racha + 1, desde: p.desde ?? f.revisado, avisado: null }
+    // Sin dato no cuenta como caída ni como recuperación: la racha sigue tal cual.
+    else if (f.estado === 'sin-dato') rachas[f.id] = { ...p, avisado: null }
+    else rachas[f.id] = { racha: 0, desde: f.estado === 'lento' ? (p.desde ?? f.revisado) : null, avisado: null }
+  }
+  const miembros = filas.filter(f => f.grupo === 'miembros')
+  const revisado = filas[0]?.revisado ?? new Date().toISOString()
+  const t = Date.parse(revisado), min = (iso: string) => (t - Date.parse(iso)) / 60_000
+  const caidos = miembros.filter(f => f.estado === 'caido')
+  const confirmados = caidos.filter(f => rachas[f.id].racha >= h.umbral).map(f => f.id)
+  let inc: Incidente | null = prev.incidente ? { ...prev.incidente, ids: [...prev.incidente.ids] } : null
+  // Estado viejo (antes del 14 dic): una fila ya avisada sigue siendo su incidente, no un aviso nuevo.
+  if (!inc && !('incidente' in prev)) {
+    const viejas = Object.entries(prev.rachas).filter(([id, r]) => r.avisado && miembros.some(f => f.id === id))
+    if (viejas.length) inc = { desde: viejas.map(([, r]) => r.desde ?? r.avisado!).sort()[0], ids: viejas.map(([id]) => id), avisado: viejas.map(([, r]) => r.avisado!).sort().pop()!, callado: false, interrumpido: false, sanoDesde: null }
+  }
+  let accion: AccionAlarma | null = null, volvieron: string[] = []
+  if (!inc) {
+    if (confirmados.length) {
+      inc = { desde: confirmados.map(id => rachas[id].desde ?? revisado).sort()[0], ids: confirmados, avisado: null, callado: false, interrumpido: false, sanoDesde: null }
+      accion = 'abrir'
+    }
+  } else {
+    for (const id of confirmados) if (!inc.ids.includes(id)) inc.ids.push(id)
+    const sinDato = miembros.some(f => f.estado === 'sin-dato' && inc!.ids.includes(f.id))
+    if (caidos.length) inc.sanoDesde = null
+    else if (!sinDato) {
+      inc.sanoDesde ??= revisado
+      if (min(inc.sanoDesde) >= h.estableMin) { volvieron = inc.ids; inc = null }
+    }
+    if (inc) {
+      if (!inc.avisado) accion = confirmados.length ? 'abrir' : null
+      // «Sin servicio más de 30 min confirmado» = caída CONTINUA (la racha de hoy), no la suma de parpadeos.
+      else if (h.noche && inc.callado && !inc.interrumpido && caidos.some(f => min(rachas[f.id].desde ?? revisado) >= h.interrumpirMin)) accion = 'interrumpir'
+      else if (caidos.length && min(inc.avisado) >= h.reavisoH * 60) accion = 'reavisar'
     }
   }
-  return { estado: { rachas }, avisar, volvieron }
+  if (inc) for (const id of inc.ids) if (rachas[id]) rachas[id].avisado = inc.avisado ?? revisado
+  return { estado: { rachas, incidente: inc }, avisar: accion ? inc!.ids : [], accion, volvieron }
 }
 
 // ─── Sondas (IO) ──────────────────────────────────────────────────────────────
@@ -419,20 +461,51 @@ interface Guardado { foto: Foto | null; alarma: EstadoAlarma }
 function leerGuardado(): Guardado { try { return JSON.parse(readFileSync(ARCHIVO(), 'utf8')) as Guardado } catch { return { foto: null, alarma: { rachas: {} } } } }
 function guardar(g: Guardado) { try { mkdirSync(dirname(ARCHIVO()), { recursive: true }); writeFileSync(ARCHIVO() + '.tmp', JSON.stringify(g)); renameSync(ARCHIVO() + '.tmp', ARCHIVO()) } catch (e) { logger.warn({ err: e }, 'servidores: no se pudo guardar el estado') } }
 
-export type Avisador = (aviso: { title: string; body: string; kind: 'alerta' | 'sistema'; tag: string }) => Promise<boolean>
+/** Lo que pasó con un aviso: sonó en el teléfono, quedó callado en la campana (silencio o repetido) o no llegó. */
+export type EntregaAviso = 'sono' | 'callado' | 'fallo'
+export type Avisador = (aviso: { title: string; body: string; kind: 'alerta' | 'sistema'; tag: string; interrumpir?: boolean; empeora?: boolean }) => Promise<boolean | EntregaAviso>
+const comoEntrega = (r: boolean | EntregaAviso): EntregaAviso => r === true ? 'sono' : r === false ? 'fallo' : r
+
+const destinoCampana = () => {
+  const env = readEnvFile(['OPENCLAW_GATEWAY_TOKEN', 'MC_URL'])
+  return { token: process.env.OPENCLAW_GATEWAY_TOKEN ?? env.OPENCLAW_GATEWAY_TOKEN, mc: process.env.MC_URL ?? env.MC_URL ?? 'http://127.0.0.1:3300' }
+}
 
 /** La campana de Arbrain (política única en arbrain/src/features/avisos). `ARBRAIN_SERVIDORES_AVISO_USUARIO` = pruebas contra QA. */
 export const avisarACampana: Avisador = async a => {
   if (process.env.ARBRAIN_SERVIDORES_AVISOS === '0') { logger.info({ aviso: a.title }, 'servidores: aviso apagado por env'); return false }
-  const env = readEnvFile(['OPENCLAW_GATEWAY_TOKEN', 'MC_URL'])
-  const token = process.env.OPENCLAW_GATEWAY_TOKEN ?? env.OPENCLAW_GATEWAY_TOKEN, mc = process.env.MC_URL ?? env.MC_URL ?? 'http://127.0.0.1:3300'
+  const { token, mc } = destinoCampana()
   if (!token) { logger.warn('servidores: sin OPENCLAW_GATEWAY_TOKEN, aviso perdido'); return false }
   const usuario = process.env.ARBRAIN_SERVIDORES_AVISO_USUARIO
   const url = '/panel?vista=' + encodeURIComponent(JSON.stringify({ id: 'aviso-servidores', input: { vista: 'servidores' } }))
   try {
-    const r = await fetch(`${mc}/api/notifications/send`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: a.title, body: a.body, url, tag: a.tag, source: 'servidores', kind: a.kind, ...(usuario ? { userId: usuario } : {}) }), signal: AbortSignal.timeout(15_000) })
-    return r.ok
-  } catch (e) { logger.warn({ err: e }, 'servidores: aviso no entregado'); return false }
+    const r = await fetch(`${mc}/api/notifications/send`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: a.title, body: a.body, url, tag: a.tag, source: 'servidores', kind: a.kind, ...(a.interrumpir ? { interrumpir: true } : {}), ...(a.empeora ? { empeora: true } : {}), ...(usuario ? { userId: usuario } : {}) }), signal: AbortSignal.timeout(15_000) })
+    if (!r.ok) return 'fallo'
+    const b = await r.json().catch(() => ({})) as { sent?: number; callado?: string; entrega?: string }
+    return b.callado ? 'callado' : 'sono'
+  } catch (e) { logger.warn({ err: e }, 'servidores: aviso no entregado'); return 'fallo' }
+}
+
+/** Al cerrar el incidente, su aviso sale de la campana (POST /api/avisos/resolver por su clave). Nunca lanza. */
+export async function cerrarEnCampana(clave: string): Promise<void> {
+  if (process.env.ARBRAIN_SERVIDORES_AVISOS === '0') return
+  const { token, mc } = destinoCampana()
+  if (!token) return
+  try { await fetch(`${mc}/api/avisos/resolver`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ clave, por: 'causa-resuelta' }), signal: AbortSignal.timeout(15_000) }) }
+  catch (e) { logger.warn({ err: e }, 'servidores: no pude cerrar el aviso en la campana') }
+}
+
+export const CLAVE_INCIDENTE = 'servidores-miembros'
+const horaMx = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit' })
+/** El aviso de un incidente: qué no abre (todas sus filas, una sola causa) y desde cuándo. */
+export function avisoDeIncidente(inc: Incidente, filas: Pick<Fila, 'id' | 'nombre' | 'frase'>[], accion: AccionAlarma, revisado: string): { title: string; body: string } {
+  const de = inc.ids.map(id => filas.find(f => f.id === id)).filter((f): f is Pick<Fila, 'id' | 'nombre' | 'frase'> => !!f)
+  const nombres = de.map(f => f.nombre)
+  const quien = nombres.length <= 1 ? (nombres[0] ?? 'Un servicio') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+  const min = Math.round((Date.parse(revisado) - Date.parse(inc.desde)) / 60_000)
+  const title = accion === 'abrir' ? `${quien} no ${nombres.length > 1 ? 'abren' : 'abre'} para tus miembros` : `${quien} ${nombres.length > 1 ? 'llevan' : 'lleva'} ${min >= 120 ? `${Math.round(min / 60)} h` : `${min} min`} sin abrir para tus miembros`
+  const body = `${de[0]?.frase ?? 'Caído'} (confirmado en 2 revisiones, desde las ${horaMx(inc.desde)}). Un solo aviso por incidente: vuelvo a escribir solo si sigue así en 24 h.`
+  return { title, body }
 }
 
 let enCurso: Promise<Foto> | null = null
@@ -451,22 +524,31 @@ export async function revisar(o: { config?: Config; avisar?: Avisador } = {}): P
       const detalle = { ...m.detalle, ...(x.servicio ? { servicio: x.servicio, pid: svc?.pid ?? null } : {}) }
       return { id: x.id, grupo: g, nombre: x.nombre, que: x.que, abrir: x.abrir ?? (x.tipo === 'web' ? x.url : undefined), endpoint: endpointDe(x), revisado, ...m, detalle }
     })
-    const { estado, avisar, volvieron } = decidirAlarmas(previo.alarma, base)
+    const { estado, accion, volvieron } = decidirAlarmas(previo.alarma, base, { noche: enSilencio(Date.parse(revisado)) })
     const filas: Fila[] = base.map(f => ({ ...f, racha: estado.rachas[f.id]?.racha ?? 0, desde: estado.rachas[f.id]?.desde ?? null }))
     const avisador = o.avisar ?? avisarACampana
-    for (const id of avisar) {
-      const f = filas.find(x => x.id === id)!
-      const ok = await avisador({ title: `${f.nombre} no abre para tus miembros`, body: `${f.frase ?? 'Caído'} (2 revisiones seguidas, desde ${new Date(f.desde ?? revisado).toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit' })}).`, kind: 'alerta', tag: `servidores-${f.id}` })
-      if (!ok) estado.rachas[id].avisado = null // reintenta en la siguiente revisión
-      logger.warn({ id, entregado: ok }, 'servidores: alarma de miembros')
+    const inc = estado.incidente
+    if (accion && inc) {
+      const a = avisoDeIncidente(inc, filas, accion, revisado)
+      // La campana aplica su regla de 24 h: un incidente nuevo de la misma causa el mismo día queda callado en ella.
+      const r = comoEntrega(await avisador({ ...a, kind: 'alerta', tag: CLAVE_INCIDENTE, ...(accion === 'interrumpir' ? { interrumpir: true } : {}) }))
+      if (r === 'fallo') { if (accion === 'abrir') inc.avisado = null } // reintenta en la siguiente revisión
+      else {
+        if (accion !== 'interrumpir') inc.avisado = revisado
+        inc.callado = r === 'callado'
+        if (accion === 'interrumpir') inc.interrumpido = true // una sola vez, haya sonado o no (si ya sonó hoy, la campana lo calla)
+      }
+      for (const id of inc.ids) if (estado.rachas[id]) estado.rachas[id].avisado = inc.avisado ?? revisado
+      logger.warn({ ids: inc.ids, accion, entrega: r }, 'servidores: incidente de miembros')
     }
-    for (const id of volvieron) {
-      const f = filas.find(x => x.id === id)!
-      await avisador({ title: `${f.nombre} volvió`, body: `Vuelve a abrir para tus miembros (${f.dato ?? 'sano'}).`, kind: 'sistema', tag: `servidores-${f.id}` })
+    if (volvieron.length) {
+      const nombres = volvieron.map(id => filas.find(x => x.id === id)?.nombre ?? id)
+      await avisador({ title: `${nombres.join(' y ')} ${nombres.length > 1 ? 'volvieron' : 'volvió'}`, body: `Abre otra vez para tus miembros, estable 30 min (${filas.find(x => x.id === volvieron[0])?.dato ?? 'sano'}).`, kind: 'sistema', tag: CLAVE_INCIDENTE })
+      await cerrarEnCampana(CLAVE_INCIDENTE)
     }
     const foto: Foto = {
       revisadoEn: revisado, cadenciaMin: cfg.cadenciaMin, siguienteEn: new Date(t0 + cfg.cadenciaMin * 60_000).toISOString(), filas, duracionMs: Date.now() - t0,
-      alarmas: Object.entries(estado.rachas).filter(([, r]) => r.avisado).map(([id, r]) => ({ id, nombre: filas.find(f => f.id === id)?.nombre ?? id, desde: r.desde ?? revisado, avisado: r.avisado! })),
+      alarmas: (inc?.ids ?? []).map(id => ({ id, nombre: filas.find(f => f.id === id)?.nombre ?? id, desde: estado.rachas[id]?.desde ?? inc!.desde, avisado: inc!.avisado ?? revisado })),
     }
     guardar({ foto, alarma: estado })
     return foto

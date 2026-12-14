@@ -96,3 +96,21 @@ test('Competidores sobre el embudos.json real: todos los canales clasificados, n
   assert.deepEqual(cs.filter(c => !c.modelos.length).map(c => c.slug), [])
   assert.ok(conteoModelos(cs).length >= 5)
 })
+
+test('la capa viva (5 dic 2026): lo releído por Opus va encima y la fecha no se presta', async () => {
+  const { fundirVivo } = await import('../../src/features/contenido/embudo')
+  const f: FichaEmbudoJson = { slug: 'n', channel_id: 'UC' + 'a'.repeat(22), vehiculo: ['comunidad_pago'],
+    oferta_pagada: [{ nombre: 'Maker School', precio: { monto: 184, moneda: 'USD', recurrencia: 'mensual', texto: '$184/mes' } }] }
+  const vivo = { corte: '2026-12-05', canales: { n: { estudio: '2026-12-05', evidencia_de: '2026-12-05', vehiculo: ['comunidad_pago', 'agencia'],
+    oferta_pagada: [{ nombre: 'Maker School', precio: { monto: 194, moneda: 'USD', recurrencia: 'mensual', texto: '$194/mo' } }] } } }
+  const r = fundirVivo(f, '2026-11-19', { canales: { n: { revisado: '2026-12-05', ultimo_cambio: '2026-12-05' } } }, vivo)
+  assert.equal(r.fecha, '2026-12-05')
+  assert.equal(precioCorto(r.ficha.oferta_pagada![0].precio!), '194 USD/mes')
+  assert.deepEqual(r.ficha.vehiculo, ['comunidad_pago', 'agencia'])
+  // Revisado después sin cambio: la fecha es la de la revisión.
+  assert.equal(fundirVivo(f, '2026-11-19', { canales: { n: { revisado: '2026-12-13', ultimo_cambio: '2026-12-05' } } }, vivo).fecha, '2026-12-13')
+  // Cambió y nadie lo releyó: se queda en su última lectura, no en la del estudio.
+  const sinLeer = fundirVivo(f, '2026-11-19', { canales: { n: { revisado: '2026-11-29', ultimo_cambio: '2026-11-29' } } }, null)
+  assert.equal(sinLeer.fecha, '2026-11-19')
+  assert.equal(sinLeer.ficha, f)
+})

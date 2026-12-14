@@ -1,0 +1,330 @@
+{
+  "esquema": "arbrain.llamada/v1",
+  "oferta": "Agenda llena en 60 días",
+  "fecha": "2026-12-02",
+  "duracion": 45,
+  "cabecera": {
+    "notas": [
+      "Todas las llamadas idénticas. Grabando, con su permiso.",
+      "Busco saber si le sirvo. Si sí, lo ayudo. Si no, también."
+    ]
+  },
+  "perfiles": [
+    {
+      "nombre": "A · Una silla, todo pasa por él",
+      "detalle": "atiende, contesta WhatsApp de noche y cobra",
+      "le_vendes": "que la agenda y el seguimiento corran sin él",
+      "marco": "A: «Mejor así: lo montamos desde cero, sin vicios.»",
+      "preguntas": [
+        "«¿Cuántos pacientes ves a la semana? ¿Cuántos se quedan sin agendar?»",
+        "«¿A qué hora contestas los mensajes de pacientes?»",
+        "«¿Qué pasa con el paciente que pidió presupuesto y no volvió?»",
+        "«¿Qué has intentado para que no dependa de ti?»"
+      ]
+    },
+    {
+      "nombre": "B · Ya tiene recepción",
+      "detalle": "tiene recepcionista, pero el seguimiento se cae",
+      "le_vendes": "que su equipo siga un sistema y nadie se le escape",
+      "marco": "B: «Mejor así: ya tienes equipo, llegamos más rápido.»",
+      "preguntas": [
+        "«¿Cuántas citas entran al mes y cuántas se cancelan?»",
+        "«¿Cómo le da seguimiento tu recepción a un presupuesto?»",
+        "«¿Qué pasa el día que tu recepcionista falta?»",
+        "«¿Por qué crees que no ha funcionado lo que han probado?»"
+      ]
+    }
+  ],
+  "fases": {
+    "antes": {
+      "seg": 90,
+      "lee": "Lee lo que llenó al agendar · ¿es A o B?",
+      "nota": "su prioridad · su tiempo · su miedo (munición)"
+    },
+    "conexion": {
+      "min": 5,
+      "preguntas": [
+        {
+          "texto": "«¡Nombre! ¿Me escuchas? ¿Desde dónde te conectas?»",
+          "nota": "«Grabo para acompañarte mejor, ¿va?» · cámara prendida"
+        },
+        {
+          "texto": "«¿Qué te sirvió más de la guía de recordatorios que te mandé?»",
+          "nota": "lo guardas para el final"
+        },
+        {
+          "texto": "«¿Qué te hizo agendar? ¿Por qué ahora y no hace 6 meses?»",
+          "nota": "vago → «¿para resolver qué?»"
+        },
+        {
+          "texto": "«Cuando metes dinero serio, ¿lo decides tú o con alguien?»",
+          "nota": "con alguien → reagenda con esa persona: «¿jueves o viernes?»"
+        }
+      ],
+      "verde": "receptivo, decide él y ya sabe con qué necesita ayuda",
+      "rojo_titulo": "ROJO → REAGENDA",
+      "rojo": "falta quien decide · no vio lo que le mandaste · no tiene el tiempo completo"
+    },
+    "marco": {
+      "min": 2,
+      "extra": "quien pregunta, lleva la llamada",
+      "texto": "«Primero me cuentas dónde estás y a dónde quieres llegar. Si veo que te puedo ayudar, te enseño cómo trabajamos y cuánto es, y decides tú, aquí. Si veo que no es para ti, te lo digo yo primero. ¿Te late?»",
+      "verde": "asiente, en el mismo barco, se deja ayudar",
+      "rojo": "a la defensiva o quiere llevar él la llamada → «¿qué no te cuadra?» y vuelves al marco"
+    },
+    "punto_a": {
+      "min": 13,
+      "extra": "aquí vive la venta",
+      "profundiza": "Cada respuesta general → «¿Me das un ejemplo?» · «¿Y qué pasó después?» · «¿Para qué?» ×3",
+      "cajas": [
+        {
+          "t": "1 VEHÍCULO",
+          "s": "«no sé qué automatizar primero»"
+        },
+        {
+          "t": "2 INTERNA",
+          "s": "«yo no soy bueno para la tecnología»"
+        },
+        {
+          "t": "3 EXTERNA",
+          "s": "«mis pacientes son de llamada, no de mensajes»"
+        }
+      ],
+      "verde": "encontraste el dolor real: lo dice de corazón",
+      "rojo_titulo": "ROJO → VUELVE",
+      "rojo": "«todo bien», «quiero crecer». Sin dolor no hay pitch"
+    },
+    "punto_b": {
+      "min": 3,
+      "preguntas": [
+        {
+          "texto": "«¿Cuántas citas confirmadas a la semana te gustaría tener?»"
+        },
+        {
+          "texto": "«¿Lo ves factible?»",
+          "nota": "que lo diga él; luego tú le das tu opinión honesta"
+        },
+        {
+          "texto": "«¿Qué crees que te ha faltado para no haberlo hecho ya?»"
+        },
+        {
+          "texto": "«¿Qué cambiaría en tu vida si lo logras?»"
+        },
+        {
+          "texto": "«¿Y si en 12 meses sigues igual que hoy?»",
+          "pausa": true
+        }
+      ],
+      "verde": "tienes su objetivo y lo que pasa si no lo logra → con eso armas el pitch",
+      "rojo_titulo": "ROJO → VUELVE",
+      "rojo": "no hay estrella polar clara"
+    },
+    "chequeo": {
+      "min": 1,
+      "preguntas": [
+        {
+          "texto": "«Estás en ___, quieres ___ porque ___, y te frena ___. ¿Es eso?»"
+        },
+        {
+          "texto": "«Me dijiste que cuentas con ___ para invertir. ¿Sigue así?»"
+        },
+        {
+          "texto": "«Si tiene sentido trabajar juntos, ¿podrías empezar ya?»"
+        }
+      ],
+      "verde_titulo": "SÍ A TODO",
+      "verde": "«Cualificas. Te cuento cómo trabajamos.»",
+      "rojo_titulo": "NO → REAGENDA SIN PITCH",
+      "rojo": "«Lo vemos con calma el ___ a las ___.» El pitch y el precio son tus ases"
+    },
+    "pitch": {
+      "min": 5,
+      "apertura": "«Me dijiste que quieres ___ porque ___. Lo que hacemos juntos es dejar tu agenda y tu seguimiento corriendo solos, para que en 60 días tengas ___.»",
+      "nota": "vende el destino, no el avión",
+      "pilares": [
+        {
+          "t": "AGENDA QUE SE LLENA",
+          "s": "«me dijiste que se te van los presupuestos» → seguimiento a cada uno, sin que lo pienses"
+        },
+        {
+          "t": "RECEPCIÓN CON GUION",
+          "s": "«me dijiste que todo pasa por ti» → tu equipo sigue el mismo proceso"
+        },
+        {
+          "t": "TABLERO DEL LUNES",
+          "s": "«me dijiste que no sabes cuánto se te va» → cada lunes, cuántos entraron y cuántos cerraste"
+        }
+      ],
+      "prueba": {
+        "texto": "la demo con tu propia agenda: el recordatorio que te llegó ayer, funcionando",
+        "nota": "«Eres de mis primeros cinco clientes: por eso hoy la inversión es menor.»"
+      },
+      "garantia": {
+        "texto": "«Si en 60 días tu agenda no tiene 20 % más citas confirmadas, sigo contigo sin costo hasta que las tenga.»",
+        "nota": "+ bono: el guion de recepción y la capacitación a tu equipo"
+      }
+    },
+    "dudas": {
+      "min": 3,
+      "preguntas": [
+        {
+          "texto": "«¿Qué dudas tienes?»",
+          "nota": "antes del precio. Si no tiene ninguna, es mala señal: insiste"
+        },
+        {
+          "texto": "«Del 1 al 10, ¿dónde estás?» → «¿Qué le falta para un 10?»",
+          "nota": "lo resuelves y vuelves a preguntar"
+        },
+        {
+          "texto": "«Entonces es lo que necesitas y solo queda la inversión, ¿verdad?»"
+        }
+      ],
+      "verde_titulo": "10 → PRECIO",
+      "verde": "ya confía en ti y en sí: solo queda el número",
+      "rojo_titulo": "DUDOSO → VUELVE",
+      "rojo": "un 5 que no sube: vuelves a punto A, o reagendas. El precio no sale"
+    },
+    "precio": {
+      "min": 4,
+      "extra": "tu as bajo la manga",
+      "escalones": [
+        {
+          "n": "68,000 MXN",
+          "texto": "«La inversión es de 68,000 pesos.» Entero, una vez."
+        },
+        {
+          "n": "48,000",
+          "texto": "«Eres de mis primeros cinco clientes: hoy es 48,000.»"
+        },
+        {
+          "n": "3 × 17,000",
+          "texto": "«O tres pagos de 17,000»"
+        },
+        {
+          "n": "48,000",
+          "texto": "«48,000 de contado»"
+        }
+      ],
+      "entre": [
+        "silencio, que lo sienta",
+        "pausa",
+        "¿cómo prefieres?"
+      ],
+      "pregunta": {
+        "texto": "«¿En pagos o de contado?»",
+        "nota": "«uf» no es no → «¿Te parece mucho para ti?»"
+      }
+    },
+    "cobro": {
+      "min": 9,
+      "pasos": [
+        {
+          "texto": "SÍ → te callas. «Va, lo dejamos listo ahorita.»"
+        },
+        {
+          "texto": "«¿Con qué correo vas a pagar?»",
+          "nota": "tu link listo antes de la llamada"
+        },
+        {
+          "texto": "Link de pago → chat de la llamada → paga contigo",
+          "nota": "una segunda forma de pago por si rebota la tarjeta"
+        },
+        {
+          "texto": "Confirmas que entró ✓",
+          "nota": "si hoy no puede todo: un apartado hoy, aunque sea mínimo"
+        }
+      ],
+      "bienvenida": "«Bienvenido. El primer paso es el diagnóstico de tu agenda, este jueves. Lo primero que trabajamos es ___ (su frase).»"
+    }
+  },
+  "paneles": {
+    "anota": {
+      "campos": [
+        "MOTIVO",
+        "SU FRENO",
+        "SU NÚMERO",
+        "TIEMPO",
+        "DINERO",
+        "DECIDE"
+      ],
+      "nota": "Sus palabras de ahora son tus respuestas del final: «hace 20 minutos me dijiste…»"
+    },
+    "estrella": {
+      "preguntas": [
+        {
+          "lab": "SIGNIFICADO",
+          "q": "«¿A qué te refieres con ___?»"
+        },
+        {
+          "lab": "TIEMPO",
+          "q": "«¿En cuánto? ¿Por qué ahora?»"
+        },
+        {
+          "lab": "CANTIDAD",
+          "q": "«¿De cuánto a cuánto?»"
+        },
+        {
+          "lab": "RAZÓN",
+          "q": "«¿Para qué? ¿Qué te permitiría?»"
+        },
+        {
+          "lab": "SENTIDO",
+          "q": "«¿Por qué así y no de otra forma?»"
+        },
+        {
+          "lab": "SOLUCIONES",
+          "q": "«¿Qué has intentado?»"
+        }
+      ],
+      "escalera": [
+        {
+          "lab": "1 · LO QUE TE DICE",
+          "q": "«quiero llenar la agenda»"
+        },
+        {
+          "lab": "2 · EL PROBLEMA QUE TE DICE",
+          "q": "«se me van los que pidieron presupuesto: nadie les da seguimiento»"
+        },
+        {
+          "lab": "3 · EL DOLOR REAL",
+          "q": "«trabajo once horas, y el mes que me enfermé facturé la mitad»"
+        }
+      ],
+      "puentes": [
+        "↓ «¿para qué?»",
+        "↓ «¿y eso qué te cuesta?»"
+      ]
+    },
+    "objeciones": {
+      "lista": [
+        {
+          "t": "Precio",
+          "s": "«¿Te parece caro?» con tu convicción, no la suya"
+        },
+        {
+          "t": "No confía en ti",
+          "s": "tu prueba + tu garantía"
+        },
+        {
+          "t": "No confía en sí",
+          "s": "«me dijiste que ___» (sus palabras del punto A)"
+        }
+      ],
+      "miedo": "todas = miedo a no recuperar la inversión",
+      "notas": [
+        "«Lo tengo que pensar» → «¿Qué exactamente: si te funciona, la inversión o algo que no quedó claro?» → «me dijiste que llevas ___ igual, ¿otros 12 meses?»",
+        "3 preguntas: ¿te acerca a tu número? · ¿tienes la inversión? · ¿conmigo mejor que solo? → tres sí = ya decidió"
+      ],
+      "limite": "Máx. 3 veces. Si no, sales con fecha en el calendario. Nunca el precio por chat."
+    },
+    "nunca": "precio por chat · decir «pago» en lugar de «inversión» · descuento por persona · casos inventados · «¿alguna duda?» al final · «te guardo tu lugar» si no es cierto · alargarte: la siguiente llamada entra a su hora"
+  },
+  "de_tu_oferta": {
+    "en_corto": "Tu agenda con 20 % más citas confirmadas en 60 días, sin contestar mensajes de noche, o sigo contigo sin costo.",
+    "precio": "Precio de lista 68,000 MXN · primeros cinco clientes 48,000 (contado o 3 pagos de 17,000)"
+  },
+  "de_tu_avatar": {
+    "idea": "El dentista dueño que es su propio cuello de botella: una o dos sillas llenas, contesta WhatsApp de noche y quiere que la agenda corra sin él."
+  },
+  "ejemplo": true
+}

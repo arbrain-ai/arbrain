@@ -1,0 +1,137 @@
+# Computer use del alumno con el DAEMON REAL, en Windows y en macOS (14 dic 2026). Fuente:
+# arbrain/empaquetado/ci/workflows/computer-use-real.yml del repo fuente; el generador lo copia a .github/workflows/ de la
+# copia del alumno. En la copia no se edita: se regenera. Diagnóstico y evidencia: docs/builds/computer-use-alumno-2026-12-14.
+#
+# Origen: un alumno: «desde actualizaciones previas ya no funciona computer use». Las pruebas de computer use de release.yml
+# usan un daemon de juguete que siempre dice «encendido»; esta corre el camino del alumno: daemon empaquetado
+# (build:cliente) → Autónomo + interruptor como la bienvenida → reabrir → la config MCP que el daemon da al chat → el SDK
+# de Claude ve mcp__manos__observar → `apps` + `observar` devuelven la ventana (arbrain/empaquetado/ci/smoke/computer-use-real.mjs).
+#
+# macOS, además, el caso que rompió al alumno: ArbrainManos va firmada ad-hoc, macOS ata el permiso de Accesibilidad a la
+# huella (cdhash) del binario y cada versión cambia esa huella. Se siembra en TCC una entrada «permitida» de una huella
+# vieja (lo que deja una actualización), se comprueba que las manos lo digan claro y limpien esa entrada caducada, y luego
+# se siembra el permiso de la huella actual (el clic de la persona) para comprobar que `observar` devuelve la pantalla.
+# Los runners macOS de GitHub dejan escribir la base de TCC (la misma vía que usa actions/runner-images).
+name: Arbrain · computer use real
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci-**', 'release/**']
+    paths:
+      - 'arbrain/server/src/manos/**'
+      - 'arbrain/server/src/cabina/config.ts'
+      - 'arbrain/server/src/agent.ts'
+      - 'arbrain/server/src/server.ts'
+      - 'arbrain/server/manos-casa/**'
+      - 'arbrain/server/manos-windows/**'
+      - 'arbrain/scripts/empaquetar-manos-mac.mjs'
+      - 'arbrain/empaquetado/ci/smoke/computer-use-real.mjs'
+      - '.github/workflows/computer-use-real.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-use-real-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: computer use real · windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: arbrain/server/package-lock.json
+
+      - name: Daemon empaquetado (build:cliente, como el instalador)
+        working-directory: arbrain/server
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+          node scripts/build-cliente.mjs "$env:RUNNER_TEMP\daemon"
+
+      - name: Computer use de punta a punta (daemon real)
+        run: node arbrain/empaquetado/ci/smoke/computer-use-real.mjs --daemon "$env:RUNNER_TEMP\daemon" --salida evidencia/windows
+
+      - name: Evidencia
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: computer-use-real-windows
+          path: evidencia/windows
+          retention-days: 14
+
+  macos:
+    name: computer use real · macos
+    # Intel: los runners arm64 de macOS se quedaron sin capacidad el 14 dic (job nunca tomado); la prueba es la misma.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: arbrain/server/package-lock.json
+
+      # ArbrainManos pide un Swift reciente (Trazado.swift no compila con el Xcode por defecto de la imagen Intel):
+      # se elige el Xcode más nuevo que traiga la imagen, como release.yml.
+      - name: Swift reciente (para ArbrainManos)
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v beta | sort -V | tail -n1 || true)
+          [ -n "$x" ] && sudo xcode-select -s "$x/Contents/Developer"
+          swift --version
+
+      - name: Daemon empaquetado (build:cliente) y ArbrainManos.app (ad-hoc, como la app del alumno)
+        run: |
+          (cd arbrain/server && npm ci --include=dev --no-audit --no-fund && node scripts/build-cliente.mjs "$RUNNER_TEMP/daemon")
+          node arbrain/scripts/empaquetar-manos-mac.mjs
+          echo "APP=$GITHUB_WORKSPACE/arbrain/src-tauri/resources/manos/ArbrainManos.app" >> "$GITHUB_ENV"
+
+      - name: Caso del alumno — permiso de una versión anterior (huella vieja en TCC)
+        run: |
+          set -euo pipefail
+          TCC="/Library/Application Support/com.apple.TCC/TCC.db"
+          ID=ai.arbrain.manos.cliente
+          # La entrada que deja una actualización: «permitida», pero atada a la huella de OTRO binario.
+          csreq -r='cdhash H"0123456789abcdef0123456789abcdef01234567"' -b "$RUNNER_TEMP/viejo.bin"
+          HEX=$(xxd -p "$RUNNER_TEMP/viejo.bin" | tr -d '\n')
+          sudo sqlite3 "$TCC" "DELETE FROM access WHERE client='$ID'; INSERT INTO access VALUES('kTCCServiceAccessibility','$ID',0,2,4,1,X'$HEX',NULL,0,'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
+          sudo sqlite3 "$TCC" "SELECT service, client, auth_value FROM access WHERE client='$ID';"
+          node arbrain/empaquetado/ci/smoke/computer-use-real.mjs --daemon "$RUNNER_TEMP/daemon" --manos-app "$APP" --salida evidencia/macos-permiso-caducado --caso permiso-caducado
+          echo "TCC después (la entrada caducada ya no debe estar «permitida» con la huella vieja):"
+          sudo sqlite3 "$TCC" "SELECT service, client, auth_value, hex(csreq) FROM access WHERE client='$ID';" | tee evidencia/macos-permiso-caducado/tcc-despues.txt
+          if grep -qi "0123456789ABCDEF0123456789ABCDEF01234567" evidencia/macos-permiso-caducado/tcc-despues.txt; then echo "la entrada caducada sigue en TCC"; exit 1; fi
+
+      - name: Permiso dado a la versión actual (el clic de la persona) → observar devuelve la pantalla
+        run: |
+          set -euo pipefail
+          TCC="/Library/Application Support/com.apple.TCC/TCC.db"
+          ID=ai.arbrain.manos.cliente
+          REQ=$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^#* *designated => //p')
+          echo "requisito de la versión actual: $REQ"
+          csreq -r="$REQ" -b "$RUNNER_TEMP/actual.bin"
+          HEX=$(xxd -p "$RUNNER_TEMP/actual.bin" | tr -d '\n')
+          for S in kTCCServiceAccessibility kTCCServiceScreenCapture; do
+            sudo sqlite3 "$TCC" "DELETE FROM access WHERE client='$ID' AND service='$S'; INSERT INTO access VALUES('$S','$ID',0,2,4,1,X'$HEX',NULL,0,'UNUSED',NULL,0,$(date +%s),NULL,NULL,'UNUSED',0);"
+          done
+          node arbrain/empaquetado/ci/smoke/computer-use-real.mjs --daemon "$RUNNER_TEMP/daemon" --manos-app "$APP" --salida evidencia/macos
+
+      - name: Evidencia
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: computer-use-real-macos
+          path: evidencia
+          retention-days: 14

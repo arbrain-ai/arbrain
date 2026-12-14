@@ -20,9 +20,9 @@ interface Fuente { etiqueta: string; ruta: string; ancla?: RegExp; sinTitular?: 
 const LIENZO_SISTEMA = instalacionOriginal().lienzo_sistema_id ?? ''
 
 const LIBRO: Record<Seccion, { titulo: string; fuentes: Fuente[]; lienzo?: { paginaId: string; nombre: string } }> = {
-  avatar: { titulo: 'Avatar', fuentes: [{ etiqueta: 'Avatar (LT + HT)', ruta: '.claude/skills/arquitectura-marketing/references/avatar.md', ancla: /emprendedor que aplica IA/i }] },
+  avatar: { titulo: 'Avatar', fuentes: [{ etiqueta: 'Avatar (escala persona)', ruta: '.claude/skills/arquitectura-marketing/references/4-persona/README.md', ancla: /apalancarse de la ia/i }] },
   oferta: { titulo: 'Oferta', fuentes: [
-    { etiqueta: 'Low ticket (comunidad)', ruta: '.claude/skills/arquitectura-marketing/references/oferta.md', ancla: /«Deja a la IA trabajando por ti»/ },
+    { etiqueta: 'Bajo ticket (SaaS Factory)', ruta: '.claude/skills/arquitectura-marketing/references/5-decision/README.md', ancla: /«Triplica tu inversión/ },
     { etiqueta: 'High ticket · one-pager', ruta: 'docs/business-os/lanzamiento-ht-15-oct/claridad/one-pager.md', ancla: /^En 90 días/ },
     { etiqueta: 'High ticket · blueprint 12 semanas', ruta: 'docs/business-os/lanzamiento-ht-15-oct/claridad/blueprint-programa.md', ancla: /^La meta del fundador/ },
     { etiqueta: 'High ticket · lanzamiento 15 oct', ruta: '.claude/memory/project/lanzamiento-ht-15-oct-2026.md', ancla: /^Precio [\d,.]+ y (tope|cupo)/i },

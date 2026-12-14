@@ -12,7 +12,7 @@ import { zonaDueno, ZONA_ORIGINAL } from '@/shared/lib/zona-dueno'
 import { civilMidnight } from '@/features/sistema/calendar-days'
 import { localeIntl, tr, trMarca } from '@/shared/i18n/tr'
 
-export type Vista = 'calendario' | 'objetivos' | 'centro' | 'lienzo' | 'reporte' | 'negocio' | 'estrategia' | 'bi' | 'trabajos' | 'finanzas' | 'contenido' | 'rutinas' | 'servidores' | 'memoria' | 'equipo' | 'documento' | 'diario' | 'salud' | 'masterclass' | 'explorador' | 'cohorte' | 'casa' | 'perro' | 'historia' | 'editor' | 'extensiones'
+export type Vista = 'calendario' | 'objetivos' | 'centro' | 'lienzo' | 'reporte' | 'negocio' | 'estrategia' | 'bi' | 'trabajos' | 'finanzas' | 'contenido' | 'rutinas' | 'servidores' | 'memoria' | 'equipo' | 'documento' | 'diario' | 'salud' | 'masterclass' | 'explorador' | 'cohorte' | 'casa' | 'perro' | 'historia' | 'editor' | 'extensiones' | 'mundo' | 'marcador'
 export type SeccionNegocio = 'avatar' | 'oferta' | 'embudo' | 'sistema' | 'canal-levy'
 export type Destino = 'calendario' | 'objetivos' | 'hoy' | 'centro' | 'contenido' | 'lienzo' | 'rutinas' | 'finanzas' | 'sfcal' | 'sfmap' | 'reporte' | 'negocio' | 'trabajos'
 export type Alcance = 'dia' | 'semana' | 'mes'
@@ -48,7 +48,7 @@ export type Invocacion =
   | { toolId: string; verbo: 'mostrar'; input: MostrarInput | null; status: 'running' | 'done'; error?: string }
   | { toolId: string; verbo: 'abrir'; input: AbrirInput | null; status: 'running' | 'done'; error?: string }
 
-const VISTAS: readonly Vista[] = ['calendario', 'objetivos', 'centro', 'lienzo', 'reporte', 'negocio', 'estrategia', 'bi', 'trabajos', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'documento', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia', 'editor', 'extensiones']
+const VISTAS: readonly Vista[] = ['calendario', 'objetivos', 'centro', 'lienzo', 'reporte', 'negocio', 'estrategia', 'bi', 'trabajos', 'finanzas', 'contenido', 'rutinas', 'servidores', 'memoria', 'equipo', 'documento', 'diario', 'salud', 'masterclass', 'explorador', 'cohorte', 'casa', 'perro', 'historia', 'editor', 'extensiones', 'mundo', 'marcador']
 /**
  * ¿Este build sabe pintar esa vista? (27 oct 2026) Una pestaña fijada con `vista: 'historia'` (nacida en una rama en obra y
  * sincronizada a todos los dispositivos) tumbó la app entera: ICONO['historia'] era undefined (React #130). Lo que entra al
@@ -119,6 +119,15 @@ export function invocacionesDe(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs'
 export function sinEcoDeDelegar(msg: Pick<ChatMessage, 'toolCalls'>, invs: Invocacion[]): Invocacion[] {
   const delego = (msg.toolCalls ?? []).some(t => /(?:^|__|_)cabina(?:__|_)delegar$|^(Agent|Task)$/.test(t.toolName))
   return delego ? invs.filter(i => !(i.verbo === 'mostrar' && i.input?.vista === 'trabajos' && !i.input.fijar)) : invs
+}
+
+/**
+ * Lo que la Cabina pinta en el hilo de un mensaje. Un intento fallido (la herramienta devolvió error) NO se pinta (3 dic 2026,
+ * Daniel ante dos avisos naranjas: «resuelve esto no debio pasar»): Levy ya recibió el error y suele reintentar; el fallo
+ * va plegado en «Razonamiento» (rastro.ts, entraAlRastro). Telemetría a bitácora, nunca a la vista del dueño.
+ */
+export function vistasDelHilo(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 'toolOutputs'>): Invocacion[] {
+  return sinEcoDeDelegar(msg, invocacionesDe(msg)).filter(i => !i.error)
 }
 
 // ── Fechas civiles en la zona del dueño (shared/lib/zona-dueno.ts) ──
@@ -192,6 +201,10 @@ export function rutaDe(d: { destino: Destino | Vista; alcance?: Alcance; fecha?:
     case 'perro': return '/perro'
     // Extensiones (21 nov 2026): la tienda del catálogo curado y el panel de cada extensión instalada.
     case 'extensiones': return '/extensiones'
+    // Mundo (2 dic 2026): el planeta real y sus fronteras en el tiempo. Expandir abre la sección donde estaba la cámara (control.ts).
+    case 'mundo': return '/mundo'
+    // Marcador (2 dic 2026, etapa 2 del modelo del mundo): las 14 preguntas de la fase 1 calificadas por la realidad y el sello.
+    case 'marcador': return '/mundo/marcador'
     // La historia de tu cerebro (27 oct 2026) vive en Taller › Historia desde el 28 oct: /historia redirige ahí.
     case 'historia': return '/chat?panel=taller&taller=historia'
     // El editor de video (19 nov 2026): en el escritorio vive en su ventana de la segunda pantalla; esta es su ruta directa.
@@ -227,6 +240,10 @@ export const NOMBRE: Record<Destino | Vista, string> = {
   calendario: trMarca('Calendario'), objetivos: trMarca('Objetivos'), hoy: trMarca('Hoy'), centro: 'Command Center', contenido: trMarca('Contenido'),
   lienzo: trMarca('Lienzo'), rutinas: trMarca('Rutinas'), finanzas: trMarca('Finanzas'), sfcal: trMarca('Calendario'), sfmap: trMarca('Lienzo'),
   reporte: trMarca('Lo que llegó'), negocio: trMarca('Tu negocio'), estrategia: trMarca('Estrategia'), bi: 'Business Intelligence', trabajos: trMarca('Trabajos en el Studio'), servidores: trMarca('Servidores'), memoria: trMarca('Memoria'), equipo: trMarca('Equipo'), documento: trMarca('Documento'), diario: trMarca('Reporte diario'), salud: trMarca('Salud'), masterclass: 'Masterclass', explorador: trMarca('Archivos'), cohorte: trMarca('Cohorte'), casa: trMarca('Casa'), perro: trMarca('Perro'), historia: trMarca('Historia'), editor: 'Editor', extensiones: trMarca('Extensiones'),
+  // Sin marcar para el catálogo hasta que server/src/i18n/en.json tenga su inglés.
+  mundo: 'Mundo',
+  // Marcador (2 dic 2026): las tres apuestas de la fase 1 contra la realidad.
+  marcador: trMarca('Marcador del mundo'),
 }
 
 /** Nombre de un documento: el título que le dio Levy o el nombre del archivo. */
@@ -256,6 +273,8 @@ export function resumen(i: MostrarInput): string {
   if (i.vista === 'historia') return i.titulo ?? 'Historia · lo que cambió en tu cerebro'
   if (i.vista === 'editor') return i.titulo ?? 'Editor · el video en tu otra pantalla'
   if (i.vista === 'extensiones') return i.titulo ?? tr('Extensiones · lo que le agregas a tu cerebro')
+  if (i.vista === 'mundo') return i.titulo ?? 'Mundo · el planeta real y sus fronteras en el tiempo'
+  if (i.vista === 'marcador') return i.titulo ?? tr('Marcador · quién predice mejor el mundo')
   if (i.vista === 'documento') return nombreDocumento(i)
   if (i.vista === 'explorador') return i.titulo ?? tr('Archivos · el árbol del repo')
   if (i.vista === 'diario') return i.titulo ?? `${i.quien === SEGUNDA() ? `Reporte de ${NOMBRE_SEGUNDA()}` : 'Reporte diario'} · ${tituloPeriodo('dia', f)}`

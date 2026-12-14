@@ -12,7 +12,7 @@ test('la columna no lleva accesos a Loops, Habilidades ni Artefactos', () => {
   const barra = leer('src/shared/components/ColumnaConversaciones.tsx')
   for (const n of ['Loops', 'Habilidades', 'Artefactos']) assert.doesNotMatch(barra, new RegExp(`>${n}<`))
   assert.doesNotMatch(barra, /MenuArtefactos|irA\(/)
-  assert.match(barra, /Nuevo chat/)
+  assert.match(barra, /tr\('Crear'\)/) // «+ Crear» desde el 23 nov 2026
   assert.match(barra, /<RecientesNav/)
 })
 

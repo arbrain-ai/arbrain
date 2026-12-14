@@ -50,11 +50,13 @@ test('normalizarAjustes: nunca rompe ni inventa ids', () => {
   assert.deepEqual(normalizarAjustes(null), { rev: 0, orden: SECCIONES_MENU, ocultas: ['equipo', 'reporte'], donde: 'izquierda' })
   assert.equal(normalizarAjustes({ donde: 'derecha' }).donde, 'derecha')
   assert.equal(normalizarAjustes({ donde: 'arriba' }).donde, 'izquierda')
-  const a = normalizarAjustes({ rev: 4, orden: ['taller', 'xx', 'calendario'], ocultas: ['tareas', 'zz', 'tareas'] })
+  // «tareas» (la sección retirada el 3 dic 2026) se tira como cualquier id que ya no existe.
+  const a = normalizarAjustes({ rev: 4, orden: ['taller', 'xx', 'tareas', 'calendario'], ocultas: ['salud', 'zz', 'salud', 'tareas'] })
   assert.equal(a.rev, 4)
   assert.equal(a.orden[0], 'taller')
   assert.equal(a.orden.length, SECCIONES_MENU.length)
-  assert.deepEqual(a.ocultas, ['tareas'])
+  assert.ok(!a.orden.includes('tareas'))
+  assert.deepEqual(a.ocultas, ['salud'])
   assert.equal(normalizarAjustes({ rev: -3 }).rev, 0)
 })
 

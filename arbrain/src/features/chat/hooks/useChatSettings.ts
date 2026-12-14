@@ -3,13 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { isNonDefaultAccount, type ChatAccount } from '../stores/account-store'
 import { leerConReintento } from '../lib/leer-con-reintento'
 
-type Values = { currentModel: string | null; currentEffort: string | null; ultracode: boolean }
-const empty: Values = { currentModel: null, currentEffort: null, ultracode: false }
+type Values = { currentModel: string | null; currentEffort: string | null; ultracode: boolean; fast: boolean }
+const empty: Values = { currentModel: null, currentEffort: null, ultracode: false, fast: false }
 /** View state belongs to one mounted conversation, not a browser-global store.
  * Request revisions prevent a late initial GET from overwriting a live event. */
 export function useChatSettings({ owner, sessionId, account, pending = false }: { owner?: string; sessionId?: string | null; account?: ChatAccount | null; pending?: boolean }) {
   const scope = JSON.stringify([owner ?? null, account ?? 'default', sessionId ?? null])
-  const identity = useMemo(() => ({ scope, revisions: { currentModel: 0, currentEffort: 0, ultracode: 0 } }), [scope])
+  const identity = useMemo(() => ({ scope, revisions: { currentModel: 0, currentEffort: 0, ultracode: 0, fast: 0 } }), [scope])
   const active = useRef<typeof identity | null>(identity)
   // Only committed navigation can retire callbacks from the visible view.
   // An abandoned concurrent render must not change this ownership fence.
@@ -27,6 +27,7 @@ export function useChatSettings({ owner, sessionId, account, pending = false }: 
   const setCurrentModel = useCallback((value: string | null) => update('currentModel', value), [update])
   const setCurrentEffort = useCallback((value: string | null) => update('currentEffort', value), [update])
   const setUltracode = useCallback((value: boolean) => update('ultracode', value), [update])
+  const setFast = useCallback((value: boolean) => update('fast', value), [update])
   // Async navigation may call consumeStream from an older render. Bind once
   // to its explicit destination, never to that render's previous session.
   const bindStreamSettings = useCallback((target: { owner?: string; account?: string | null; sessionId?: string | null }, isCurrent: () => boolean) => {
@@ -43,6 +44,7 @@ export function useChatSettings({ owner, sessionId, account, pending = false }: 
       setCurrentModel: (value: string | null) => apply('currentModel', value),
       setCurrentEffort: (value: string | null) => apply('currentEffort', value),
       setUltracode: (value: boolean) => apply('ultracode', value),
+      setFast: (value: boolean) => apply('fast', value),
     }
   }, [])
   useEffect(() => {
@@ -67,8 +69,9 @@ export function useChatSettings({ owner, sessionId, account, pending = false }: 
       if (!data) return
       if (Object.hasOwn(data, 'current') && (data.current === null || typeof data.current === 'string')) apply('currentEffort', data.current as string | null)
       if (typeof data.ultracode === 'boolean') apply('ultracode', data.ultracode)
+      if (typeof data.fast === 'boolean') apply('fast', data.fast)
     }).catch(() => {})
     return () => { cancelled = true; controller.abort() }
   }, [identity, account, sessionId, pending, update])
-  return { ...values, setCurrentModel, setCurrentEffort, setUltracode, bindStreamSettings }
+  return { ...values, setCurrentModel, setCurrentEffort, setUltracode, setFast, bindStreamSettings }
 }

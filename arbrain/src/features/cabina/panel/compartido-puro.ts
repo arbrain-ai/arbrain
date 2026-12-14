@@ -6,8 +6,6 @@
  * encima de la remota (`rehacer`): lo que se abrió aquí se suma, lo que se cerró aquí se quita y lo que se cambió aquí manda.
  * Así nunca se pisa lo que abrió otro aparato (o Levy) en los mismos segundos.
  */
-import { TAREAS } from './pestanas-fuera'
-
 export interface FijadaCompartida { id: string; input: { vista: string } & Record<string, unknown>; en: number; deLevy?: boolean; conversacion?: string; guardada?: boolean }
 export interface EstadoPanel<F extends FijadaCompartida = FijadaCompartida> { fijadas: F[]; orden: string[]; taller: boolean; ancladas: string[] }
 
@@ -31,16 +29,13 @@ export function rehacer<F extends FijadaCompartida>(remoto: EstadoPanel<F>, base
     ...nuevas.filter(f => !idsRemotos.has(f.id)),
   ]
   const ids = new Set(fijadas.map(f => f.id))
-  // Tareas (la casa) se abre o se cierra como cualquier pestaña: si aquí cambió, manda lo de aquí.
-  const tareasAqui = local.orden.includes(TAREAS) !== base.orden.includes(TAREAS)
-  const conTareas = tareasAqui ? local.orden.includes(TAREAS) : remoto.orden.includes(TAREAS)
   // El orden: si aquí se REACOMODÓ (lo que ya estaba cambió de lugar), el de aquí; si no, el remoto. Abrir o cerrar no es
   // reacomodar. Lo que falte va al final.
   const reacomodo = !mismaLista(local.orden.filter(c => base.orden.includes(c)), base.orden.filter(c => local.orden.includes(c)))
   const molde = reacomodo ? local.orden : remoto.orden
-  const orden = molde.filter(c => (c === TAREAS ? conTareas : ids.has(c)))
+  // Solo pestañas que existen: una «tareas» de un aparato con el bundle de antes del 3 dic 2026 (la pestaña retirada) se suelta.
+  const orden = molde.filter(c => ids.has(c))
   for (const f of fijadas) if (!orden.includes(f.id)) orden.push(f.id)
-  if (conTareas && !orden.includes(TAREAS)) orden.unshift(TAREAS)
   const taller = local.taller !== base.taller ? local.taller : remoto.taller
   const ancladas = (mismaLista(local.ancladas, base.ancladas) ? remoto.ancladas : local.ancladas).filter(c => orden.includes(c))
   return { fijadas, orden: [...new Set(orden)], taller, ancladas }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { sameSecret } from '@/lib/desktop-auth'
 import webpush from 'web-push'
 import { decidirRutina } from '@/features/avisos/policy'
+import { enSilencio } from '@/features/avisos/compuerta'
 import { ownerIds as buzonDelDueno, registrar } from '@/features/avisos/server'
 import { nombreRutina } from '@/features/rutinas/catalogo'
 import { remark } from 'remark'
@@ -516,6 +517,7 @@ async function handleConversationEvent(
 const CRON_JOB_LABELS: Record<string, string> = {
   'gmail-cleanup': 'Gmail Cleanup',
   'morning-briefing': 'Reporte diario',
+  'resumen-decisiones': 'Decisiones del mediodía',
   'business-council': 'Reporte semanal',
   'system-council': 'System Council',
   'monthly-review': 'Reporte mensual',
@@ -844,7 +846,8 @@ async function sendCronPush(
     const base = decidirRutina(jobId, isError)
     // Un reporte atrasado queda en la campana sin sonar: no despertar al dueño
     // con el briefing de ayer.
-    const decision = reentrega && base.entrega === 'push' ? { ...base, entrega: 'campana' as const } : base
+    // Silencio nocturno (14 dic 2026, features/avisos/compuerta.ts): una rutina que termina de 21:30 a 05:30 tampoco suena.
+    const decision = (reentrega || enSilencio(new Date())) && base.entrega === 'push' ? { ...base, entrega: 'campana' as const } : base
     const title = (isError ? `${nombreRutina(jobId)} — falló` : CRON_JOB_LABELS[jobId] ?? nombreRutina(jobId)) + (reentrega ? ` · ${reentrega} (reentrega)` : '')
     const plain = await stripMd(output)
     const body = plain.length > 200 ? plain.slice(0, 200) + '...' : plain

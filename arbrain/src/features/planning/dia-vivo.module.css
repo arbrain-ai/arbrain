@@ -379,7 +379,7 @@
 /* La franja del plan arriba (25 oct 2026, Daniel: «muchos bordes blancos horizontales»): una línea que cruza las dos columnas, y menos
    aire arriba y abajo para que la agenda se quede con el alto. */
 .dia { padding-top: 0; }
-.dia[data-dos-columnas] { grid-template-rows: minmax(0, 1fr) auto; gap: 10px 32px; padding: 0 18px 8px; }
+.dia[data-dos-columnas] { grid-template-rows: minmax(0, 1fr); gap: 10px 32px; padding: 0 18px 8px; }
 /* 3 nov 2026: sin la sección de Tareas, la franja con la lista del día es la columna izquierda (abierta; su lista crece con la columna y
    solo la columna se desplaza) y la agenda, la derecha. */
 .izquierda { padding-top: 8px; }
@@ -405,8 +405,7 @@
   box-shadow: inset 3px 0 0 var(--drip), inset 0 0 0 1px rgba(var(--gold-rgb), .75), 0 0 0 3px rgba(var(--gold-rgb), .14), 0 6px 16px -8px rgba(var(--gold-rgb), .5); }
 /* «Ahora» es el anillo ámbar; el riel sigue siendo su DRIP (25 oct 2026, GYM en curso salía bronce). */
 
-/* Hábitos de hoy al pie del Día (26 oct 2026, Daniel): «N de 3» con los puntitos de racha, ya no en la franja de arriba. */
-.pieHabitos { grid-column: 1 / -1; min-width: 0; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); }
+/* Los hábitos al pie del Día (26 oct 2026) salieron el 30 nov 2026 (el dueño: «desde aquí quiero claridad»): viven en la vista H. */
 
 /* ——— Secciones en la agenda del Día (26 oct 2026): el riel por sección y un icono chico, sin rellenos fuertes. DRIP sigue en la letra. ——— */
 .miniBloques li[data-seccion=gym] { --sec: var(--l-rojo-6, #b23a4a); }
@@ -469,9 +468,6 @@
 .dia[data-entero] .areaAgenda { height: 100%; min-height: 0; }
 .dia[data-entero] .areaAgenda > .miniCaja { flex: 1 1 0; min-height: 0; margin: 0; }
 .dia[data-entero] .mini { margin: 6px 0 0; }
-/* Los hábitos al pie, apretados (28 px por línea) y con tope: muchos hábitos se desplazan dentro de su caja, la línea del día no cede más. */
-.dia[data-entero] > .pieHabitos { flex: none; max-height: 34%; overflow-y: auto; scrollbar-width: thin; padding-top: 4px; }
-.dia[data-entero] > .pieHabitos li, .dia[data-entero] > .pieHabitos li > button { min-height: 28px; }
 /* Panel más corto que el día a 16 px por hora: la agenda se desplaza dentro de su caja (sin barra) en vez de aplastarse. */
 .miniCaja[data-desborda] { overflow-y: auto; scrollbar-width: none; }
 .miniCaja[data-desborda]::-webkit-scrollbar { display: none; }

@@ -86,7 +86,6 @@ function useTituloDeVentana(id: string) {
     const tira = tiraDe(todasLasClaves(st.orden, st.taller), st.enVentana, id)
     const a = tira.includes(st.activa) ? st.activa : tira[0]
     if (!a) return null
-    if (a === 'tareas') return tr('Tareas')
     if (a === 'taller') return tr('Taller')
     const f = st.fijadas.find(x => x.id === a)
     return f ? titulo(f.input) : null

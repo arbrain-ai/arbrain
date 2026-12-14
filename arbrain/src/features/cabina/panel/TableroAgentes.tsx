@@ -40,14 +40,15 @@ import { escalon, mov } from '@/shared/movimiento'
 import { releer } from '../datos'
 import { useAbrirConversacion, useConversacionActiva, useTituloConversacion } from '../conversaciones'
 import {
-  COLUMNA, DEMO_TITULOS, PERFIL_EN_PALABRAS, SIN_REVISAR, VEREDICTO, VEREDICTO_POR_QUE, armarTablero, cambiosEnPalabras, cuentas, demoTablero, esfuerzoEnPalabras, esfuerzoReintento, estaRecibido, laten, latidoEnPalabras, modeloCorto, senal, terminoSuEncargo, tiempoDe, totalTablero,
+  COLUMNA, DEMO_TITULOS, PERFIL_EN_PALABRAS, SIN_REVISAR, VEREDICTO, VEREDICTO_POR_QUE, armarTablero, cambiosEnPalabras, cuentas, demoTablero, duracion, esfuerzoEnPalabras, esfuerzoReintento, estaRecibido, laten, latidoEnPalabras, modeloCorto, senal, terminoSuEncargo, tiempoDe, totalTablero,
   type Entregable, type FilaTablero,
 } from '../tablero-modelo'
 import { agruparPorConversacion, claveFila, type GrupoConversacion } from '../tablero-por-conversacion'
-import type { PlanPendiente, Veredicto } from '../trabajos-modelo'
+import type { HijosResumen, PlanPendiente, Veredicto } from '../trabajos-modelo'
 import { abrirSeccion } from './Secciones'
 import { hace, urlPanel, type Trabajos } from './datos'
 import t from './tablero.module.css'
+import s from './panel.module.css'
 import { AgenteRespira } from './AgenteRespira'
 import { pedirSegmentoTaller } from './taller-segmento'
 import { pedirCarrilHistoria } from '@/features/historia/carril-pedido'
@@ -253,6 +254,47 @@ function Pieza({ e, demo, onNota }: { e: Entregable; demo: boolean; onNota: (tex
   }}><Icono size={11} aria-hidden /><span className={t.piezaTexto}>{e.etiqueta}</span><Copy size={10} className={t.copiar} aria-hidden /></button>
 }
 
+/**
+ * Sus propios agentes (2 dic 2026, Daniel: «un punto amarillo y el numero de subagentes trabajando para el subagente…
+ * como lo hacemos en el header al lado de levy»). La misma píldora que la del encabezado (`agentesVivos` compacta con
+ * `puntoVivo`, AgentesTrabajando.tsx): punto amarillo que late y el número. Solo existe con hijos trabajando; tocarla
+ * despliega la lista debajo del renglón. Los datos salen de su bitácora en el servidor (server/src/cabina/hijos.ts).
+ */
+function PildoraHijos({ h, nombre, abierto, controla, onAlternar }: { h: HijosResumen; nombre: string; abierto: boolean; controla: string; onAlternar: () => void }) {
+  const cuantos = trn(h.trabajando, '{n} agente trabajando para {nombre}', '{n} agentes trabajando para {nombre}', { nombre })
+  return <span className={`${s.agentesVivos} ${t.hijosPildora}`} data-compacta>
+    <button type="button" onClick={onAlternar} aria-expanded={abierto} aria-controls={controla} data-testid="hijos-trabajando"
+      title={abierto ? tr('Ocultar sus agentes') : tr('Ver sus agentes')} aria-label={`${cuantos}. ${abierto ? tr('Ocultar sus agentes') : tr('Ver sus agentes')}`}>
+      <i className={s.puntoVivo} aria-hidden /><span>{h.trabajando}</span>
+    </button>
+  </span>
+}
+
+/** La lista de sus agentes, con sangría bajo el renglón: qué encargo lleva cada uno, qué hace ahora y cuánto lleva. */
+function ListaHijos({ id, h, nombre, ahora }: { id: string; h: HijosResumen; nombre: string; ahora: number }) {
+  const ocultos = h.trabajando - h.lista.length
+  const hechos = [h.terminados > 0 && trn(h.terminados, '{n} terminado', '{n} terminados'), h.fallaron > 0 && trn(h.fallaron, '{n} no terminó', '{n} no terminaron')].filter(Boolean).join(' · ')
+  return <div id={id} className={`${t.hijos} ${mov.aparece}`} role="group" aria-label={tr('Agentes de {nombre}', { nombre })}>
+    <ul className={t.hijosLista}>
+      {h.lista.map(x => {
+        const lleva = duracion(Math.max(0, ahora - x.desde))
+        return <li key={x.id} className={t.hijo}>
+          <i className={`${s.puntoVivo} ${t.hijoPunto}`} aria-hidden />
+          <span className={t.hijoTextos}>
+            <span className={t.hijoNombre}>{x.descripcion}</span>
+            <span className={t.hijoPaso}>{x.actividad ?? tr('Arrancando')}{x.fondo && <span className={t.hijoFondo}> · {tr('en segundo plano')}</span>}</span>
+          </span>
+          {x.propios > 0 && <span className={`${s.agentesVivos} ${t.hijosPildora}`} data-compacta title={trn(x.propios, '{n} agente trabajando para este', '{n} agentes trabajando para este')}>
+            <span className={t.hijosNumero}><i className={s.puntoVivo} aria-hidden />{x.propios}</span>
+          </span>}
+          <span className={t.hijoTiempo} title={tr('Lleva {tiempo}', { tiempo: lleva })}>{lleva}</span>
+        </li>
+      })}
+    </ul>
+    {(ocultos > 0 || hechos) && <p className={t.hijosHechos}>{[ocultos > 0 && trn(ocultos, '{n} más trabajando', '{n} más trabajando'), hechos].filter(Boolean).join(' · ')}</p>}
+  </div>
+}
+
 /** `quieto`: renglón dentro de «Más actividad» (no te toca ahora): sin botón visible; sus acciones siguen en «⋯». */
 function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, onResaltar }: {
   f: FilaTablero; onAbrir: (f: FilaTablero) => void; demo: boolean; ahora: number; quieto?: boolean
@@ -266,6 +308,8 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
   const [texto, setTexto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [nota, setNota] = useState<{ texto: string; error?: boolean } | null>(null)
+  const [verHijos, setVerHijos] = useState(false)
+  const listaHijos = useId()
   const caja = useRef<HTMLTextAreaElement>(null)
   const raiz = useRef<HTMLElement>(null)
   useEffect(() => { if (modo === 'responder') caja.current?.focus() }, [modo])
@@ -326,14 +370,17 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
           {segunda}
         </span>
       </button>
+      {f.hijos && <PildoraHijos h={f.hijos} nombre={f.nombre} abierto={verHijos} controla={listaHijos} onAlternar={() => setVerHijos(x => !x)} />}
       <span className={t.meta}>
         <span className={t.tiempo} title={tiempo.titulo}>{tiempo.texto}</span>
         {corto && <span className={t.modeloCorto} data-sin-medir={!corto.medido || undefined} title={corto.medido ? modelo(f) : `${modelo(f)} · ${tr('pedido, sin medir')}`}>{corto.texto}</span>}
       </span>
+      {/* Las acciones van juntas (1 dic 2026, «mira el overflow…»): si no caben junto al nombre bajan a su propia línea. */}
+      <span className={t.accionesFila}>
       {teEspera && <button type="button" className={t.responderAmbar} onClick={() => elegir('responder')} title={tr('Contestarle (por la misma vía que Levy)')}>{tr('Responder')}</button>}
       {sinTerminar && f.columna === 'falló' && <button type="button" className={t.accionSuave} onClick={() => elegir('detalle')} aria-expanded={modo === 'detalle'}>{tr('Ver qué pasó')}</button>}
       {sinTerminar && f.columna === 'murió' && <button type="button" className={t.accionSuave} onClick={() => elegir('retomar')} aria-expanded={modo === 'retomar'}>{tr('¿Lo retomo?')}</button>}
-      {cierre && f.columna === 'listo' && <button type="button" className={`${t.accionSuave} ${t.accionConIcono}`} onClick={verResultados} title={tr('Lo que entregó: imágenes, videos, documentos y gráficas')}><Images size={13} aria-hidden />{tr('Ver resultados')}</button>}
+      {cierre && f.columna === 'listo' && <button type="button" className={`${t.accionSuave} ${t.accionConIcono}`} onClick={verResultados} aria-label={tr('Ver resultados')} title={tr('Lo que entregó: imágenes, videos, documentos y gráficas')}><Images size={13} aria-hidden /><span className={t.verTexto}>{tr('Ver resultados')}</span></button>}
       {cierre && (recibido
         ? <button type="button" className={t.accionIconoBoton} onClick={() => void correr('recibido', undefined, undefined, false)} disabled={ocupado} aria-label={tr('Devolver {nombre} a su lista', { nombre: f.nombre })} title={tr('Devolverlo a su lista')}><Undo2 size={14} aria-hidden /></button>
         : <button type="button" className={t.accionIconoBoton} data-accion="recibido" onClick={() => void correr('recibido', undefined, undefined, true)} disabled={ocupado} aria-label={tr('Recibido: {nombre}', { nombre: f.nombre })} title={tr('Recibido: sale de «Trabajando para ti» y queda en «Recibidos» (se puede devolver)')}><Check size={15} aria-hidden /></button>)}
@@ -344,7 +391,9 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
           {opciones.map(o => <button key={o.etiqueta} type="button" role="menuitem" className={t.menuItem} data-peligro={o.peligro || undefined} onClick={o.hacer}><o.icono size={13} aria-hidden />{o.etiqueta}</button>)}
         </div>}
       </div>
+      </span>
     </div>
+    {f.hijos && verHijos && <ListaHijos id={listaHijos} h={f.hijos} nombre={f.nombre} ahora={ahora} />}
     {modo === 'detalle' && <dl className={`${t.detalle} ${mov.aparece}`}>
       <div><dt>{f.columna === 'falló' ? tr('Qué pasó') : tr('Estado')}</dt><dd>{!encargo ? f.motivo : f.conLevy && f.columna === 'te-espera' ? tr('Con Levy · {motivo}', { motivo: f.motivo }) : f.columna === 'falló' ? f.motivo : `${tr(COLUMNA[f.columna].titulo)} · ${f.motivo}`}</dd></div>
       <div><dt>{tr('Empezó')}</dt><dd>{hace(f.creado)}{!demo && desde && f.origen ? ` · ${tr('desde «{conversacion}»', { conversacion: desde })}` : ''}</dd></div>

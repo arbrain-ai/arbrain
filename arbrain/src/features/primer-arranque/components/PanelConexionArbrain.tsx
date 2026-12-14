@@ -187,11 +187,13 @@ export function PanelConexionArbrain() {
           <span className="inline-flex items-center gap-2"><Lock className="size-3.5 text-brand-ink" aria-hidden /> {tr('Ver exactamente qué se envía')}</span>
           <ChevronDown className={`size-4 text-muted transition-transform ${verJson ? 'rotate-180' : ''}`} aria-hidden />
         </button>
-        {verJson && (
+        {verJson && (<>
+          {/* Regla de la hoguera (6 dic 2026): de un hábito privado no sale nada; la vista previa ya lo omite (progreso.ts). */}
+          <p className="border-t border-border-subtle px-4 py-2 text-[12px] text-muted">{tr('Los hábitos que marcaste como privados no salen: ni su nombre, ni cuántos días los cumpliste, ni que existen. Si quieres compartir uno, desmárcalo.')}</p>
           <pre className="max-h-72 overflow-auto border-t border-border-subtle bg-foreground/[0.04] p-3 font-mono text-[11.5px] leading-relaxed text-foreground/80">
             {estado ? JSON.stringify(estado.vista_previa, null, 2) : tr('Armando la vista previa…')}
           </pre>
-        )}
+        </>)}
       </div>
       {aviso && <Aviso tono="info">{aviso}</Aviso>}
       {error && <Aviso tono="alerta">{tr(error)}</Aviso>}

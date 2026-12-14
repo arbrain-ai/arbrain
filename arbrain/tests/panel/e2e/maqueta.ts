@@ -6,7 +6,7 @@ import { fijarFuenteGeometria } from '../../../src/features/cabina/panel/geometr
 import { clavesDe, usePanelFijadas } from '../../../src/features/cabina/panel/fijadas'
 import { indiceEnOrden, pestanaActiva, tiraDe, TALLER } from '../../../src/features/cabina/panel/pestanas-fuera'
 
-const NOMBRES: Record<string, string> = { tareas: 'Tareas', taller: 'Taller', 'vista-1': 'Agenda', 'vista-2': 'Documento' }
+const NOMBRES: Record<string, string> = { 'vista-0': 'Notas', taller: 'Taller', 'vista-1': 'Agenda', 'vista-2': 'Documento' }
 
 export function montar(ventana: string, panel: HTMLElement) {
   const w = window as unknown as Record<string, unknown>

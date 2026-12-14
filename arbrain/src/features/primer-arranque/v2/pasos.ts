@@ -26,14 +26,15 @@ export const RIEL_V2: Record<PasoV2, string> = {
   negocio: 'El último paso',
 }
 
-/** Dónde vive en v2 cada paso del primer arranque de hoy. Si un paso viejo no tiene destino, la prueba falla. */
+/**
+ * Dónde vive en v2 cada paso del primer arranque de hoy. Si un paso viejo no tiene destino, la prueba falla. Desde el 24 nov
+ * 2026 «monitoreo» y «donde» ya no son pasos de la bienvenida (van por omisión y los ofrece «Tu primer día»).
+ */
 export const DESTINO_V1: Record<Paso, { en: PasoV2 | 'inicio' | 'ajustes'; como: string }> = {
   bienvenida: { en: 'entra', como: 'El nombre sale de tu cuenta de Google y se puede corregir ahí mismo.' },
   legal: { en: 'entra', como: 'Casilla bajo el botón de entrar, con la misma versión de los textos (clickwrap).' },
   llaves: { en: 'agente', como: 'Tu suscripción por el login propio de Claude Code; OpenRouter y la llave quedan en «Otras formas».' },
   autonomia: { en: 'agente', como: '«Cómo trabaja tu socio»: Autónomo recomendado con sus dos casillas vacías, y que use tu pantalla.' },
-  monitoreo: { en: 'negocio', como: 'Solo si el build tiene a dónde enviar; viene apagado.' },
-  donde: { en: 'inicio', como: 'La casilla «Tu socio en tu teléfono» de «Empieza aquí»; los tres caminos siguen en Ajustes.' },
   listo: { en: 'inicio', como: 'La pantalla «Tu socio estratega» reemplaza a «Todo listo».' },
 }
 

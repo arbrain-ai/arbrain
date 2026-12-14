@@ -221,7 +221,9 @@ en [docs/PERSONALIZAR.md](docs/PERSONALIZAR.md).
 ## Seguridad por defecto
 
 - Todo escucha solo en `127.0.0.1`. No hay túneles ni puertos abiertos hacia afuera.
-- Tus llaves viven en un archivo privado de tu carpeta de datos, nunca en el repositorio.
+- En la app de escritorio, tus llaves viven en el llavero de tu sistema (Llavero de macOS, Administrador de
+  credenciales de Windows o Secret Service en Linux). En modo servidor (`npm run servidor`), en un archivo privado de
+  tu carpeta de configuración que tus agentes no pueden leer. Nunca en el repositorio.
 - Enviar, borrar, pagar o publicar siempre pide tu confirmación.
 - El control de la computadora viene apagado y se enciende en Ajustes.
 - La telemetría está apagada salvo que tú la aceptes.

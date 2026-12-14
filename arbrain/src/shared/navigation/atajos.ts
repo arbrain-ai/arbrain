@@ -46,6 +46,7 @@ export const ATAJOS_SHELL: GrupoAtajos[] = [
       { teclas: ['?'], accion: trMarca('Ver los atajos') },
       { teclas: ['⌘', '⌥', 'S'], accion: trMarca('Ver u ocultar los atajos') },
       { teclas: ['⌘', ','], accion: trMarca('Abrir o cerrar Ajustes') },
+      { teclas: ['⌘', 'U'], accion: trMarca('Ver u ocultar el uso del plan (fuera del lienzo)') },
       // Modo directo: solo en la instalación original (en la edición cliente no existe, v0.2.24).
       ...(esEdicionCliente() ? [] : [{ teclas: ['⌘', '⇧', 'D'], accion: trMarca('Prender o apagar el modo directo (antes de grabar o transmitir)') }]),
       { teclas: ['Esc'], accion: trMarca('Cerrar Ajustes (también con la × o un clic fuera)') },

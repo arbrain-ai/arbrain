@@ -8,6 +8,8 @@
  * el primer montaje desde que cargó la app, un enlace idéntico al último ya usado es viejo y no cuenta. Dentro de la app un
  * enlace siempre manda, aunque se toque dos veces.
  */
+import { rutaInterna } from '@/features/planning/enlace-interno'
+
 export const CLAVE_ULTIMO_ENLACE = 'mc_ultimoEnlaceChat'
 
 let primerMontaje = true
@@ -32,4 +34,17 @@ export function sesionDeEnlaceVigente(busqueda: string, enFrio: boolean, almacen
     // Sin almacenamiento no se puede saber si es viejo: el enlace manda.
     return sesion
   }
+}
+
+/**
+ * Un enlace a una conversación de la app (`/chat?session=<id>`, 4 dic 2026): la línea «Conversación completa» de una
+ * memoria, o un enlace que Levy deja en el chat. Devuelve el id si el enlace es de esta app (`enlace-interno.ts`) y abre
+ * una conversación; null si es cualquier otro. Pura.
+ */
+export function sesionDeEnlace(href: string | null | undefined, actual: string): string | null {
+  if (!href) return null
+  const ruta = rutaInterna(href, actual)
+  if (!ruta) return null
+  const u = new URL(ruta, 'http://x')
+  return u.pathname === '/chat' ? u.searchParams.get('session') || null : null
 }

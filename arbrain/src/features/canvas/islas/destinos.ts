@@ -17,7 +17,7 @@ import { leerLigaDoc } from '../model/doc'
 
 export type DestinoIsla =
   | { tipo: 'panel'; input: MostrarInput; clave: string }
-  | { tipo: 'casa'; casa: 'taller' | 'tareas'; segmento?: 'rutinas'; clave: string }
+  | { tipo: 'casa'; casa: 'taller'; segmento?: 'rutinas'; clave: string }
   | { tipo: 'doc'; ruta: string; fragmento?: string }
   | { tipo: 'url'; url: string }
   | { tipo: 'capitulo'; capitulo: string }
@@ -59,7 +59,8 @@ export const SECCIONES: Readonly<Record<string, Exclude<DestinoIsla, { tipo: 'do
   trabajos: { tipo: 'panel', input: { vista: 'trabajos' }, clave: 'trabajos' },
   taller: { tipo: 'casa', casa: 'taller', clave: 'taller' },
   'taller-rutinas': { tipo: 'casa', casa: 'taller', segmento: 'rutinas', clave: 'taller:rutinas' },
-  tareas: { tipo: 'casa', casa: 'tareas', clave: 'tareas' },
+  // La pestaña Tareas se retiró el 3 dic 2026: «tareas» abre el Día del Calendario, donde viven.
+  tareas: { tipo: 'panel', input: { vista: 'calendario', alcance: 'dia' }, clave: 'calendario' },
 }
 
 /**
@@ -113,6 +114,24 @@ export function leerDestino(destino: string, esPropia: (u: URL) => boolean = () 
     }
     default: return null
   }
+}
+
+/**
+ * El destino de un NODO de diagrama (11 dic 2026): lo mismo que `leerDestino`, salvo que `url:` acepta cualquier sitio https
+ * (sin credenciales), como los enlaces de los elementos del lienzo (`model/enlace.ts`). El nodo es un componente de la app,
+ * no un iframe: solo un clic de la persona lo dispara y su destino está a la vista. Daniel (11 dic): «con clic que me envíe
+ * a su landing»; la landing de un alumno vive en su propio dominio, que ninguna lista fija puede conocer. Lo de Arbrain
+ * (`esPropia`) sigue abriendo dentro; lo de fuera, por el opener, nunca dentro de la app.
+ */
+export function leerEnlace(destino: string, esPropia: (u: URL) => boolean = () => false): DestinoIsla | null {
+  const d = leerDestino(destino, esPropia)
+  if (d) return d
+  const s = (destino ?? '').trim()
+  if (!/^url:/i.test(s) || s.length > 600) return null
+  let u: URL
+  try { u = new URL(s.slice(4).trim()) } catch { return null }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname.includes('.')) return null
+  return { tipo: 'url', url: u.href }
 }
 
 /** El capítulo al que se refiere un botón: por id del marco, por título exacto o por título sin acentos ni mayúsculas. */

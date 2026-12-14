@@ -5,7 +5,8 @@
  *     tareas internas de sus turnos. Punto amarillo que late mientras alguno trabaja (28 oct, Daniel: «este era amarillo»). Clic: Taller › Agentes.
  *   · Las decisiones de la bandeja («N te esperan») ya NO van aquí (4 nov 2026, 19:31, Daniel: «quita eso de 5 te esperan… debería solo
  *     aparecer en la vista de mi hoy»): un número, un solo lugar, la línea de la tarjeta HOY del Día. El push lleva a ella.
- *   · «· N pregunta» si un modelo que Levy no lleva o un aviso pide algo (pendientes.ts). Clic: Tareas.
+ *   · «· N pregunta» si un modelo que Levy no lleva te pregunta algo (pendientes.ts). Clic: Taller › Agentes, donde se le contesta.
+ *     Desde el 3 dic 2026 (sin pestaña Tareas) los avisos que piden un sí/no ya no se suman aquí: viven en la campana.
  * Reemplaza la fila de píldoras que vivía sobre el cuerpo del panel. Misma fuente que el panel (`urlPanel`, una sola
  * lectura compartida por URL en datos.ts), cero fuentes nuevas. Sin nada que decir no pinta nada.
  */
@@ -28,8 +29,8 @@ function irAAgentes() {
 /** `conversacion` solo para arneses fuera del chat; en la app manda la conversación abierta. */
 export function AgentesTrabajando({ compacta = false, conversacion: fija }: { compacta?: boolean; conversacion?: string }) {
   const activa = useConversacionActiva(), conversacion = fija ?? activa
-  const { trabajos, piden, sinLeer } = usePendientes()
-  const preguntas = piden.length + sinLeer.length
+  const { trabajos, piden } = usePendientes()
+  const preguntas = piden.length
   // Tablero por estado (27 oct 2026): lo que ya no trabaja de esta conversación también se cuenta, para que un agente
   // muerto no desaparezca en silencio. Las decisiones de Daniel viven en la tarjeta HOY. Ronda 3: la misma cuenta que el
   // Taller (`cuentas`), con su ventana de 24 h: un fallo de hace días ya no se suma aquí.
@@ -46,8 +47,8 @@ export function AgentesTrabajando({ compacta = false, conversacion: fija }: { co
       {!compacta && otros.length > 0 && <span className={t.pildora}>{otros.map(p => <span key={p.parte} className={t.pildoraParte} data-parte={p.parte}><i className={t.punto} aria-hidden />{p.texto}</span>)}</span>}
       {compacta && otros.length > 0 && !n && <span>{otros.reduce((a, p) => a + p.n, 0)}</span>}
     </button>}
-    {preguntas > 0 && <button type="button" onClick={() => abrirCasa('tareas')} data-testid="te-pregunta"
-      title={tr('Te preguntan · abrir Tareas')} aria-label={trn(preguntas, '{n} pregunta para ti. Abrir Tareas', '{n} preguntas para ti. Abrir Tareas')}>
+    {preguntas > 0 && <button type="button" onClick={irAAgentes} data-testid="te-pregunta"
+      title={tr('Te preguntan · abrir el Taller')} aria-label={trn(preguntas, '{n} pregunta para ti. Abrir el Taller', '{n} preguntas para ti. Abrir el Taller')}>
       <span>{trn(preguntas, '{n} pregunta', '{n} preguntan')}</span>
     </button>}
   </span>

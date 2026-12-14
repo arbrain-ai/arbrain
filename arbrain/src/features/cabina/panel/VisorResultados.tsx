@@ -16,6 +16,7 @@ import { cambiosEnPalabras, VEREDICTO, type FilaTablero } from '../tablero-model
 import type { Comando, PiezaEvidencia } from '../evidencia-modelo'
 import { pedirSegmentoTaller } from './taller-segmento'
 import { pedirCarrilHistoria } from '@/features/historia/carril-pedido'
+import { VisorVideo } from '../vistas/visor/VisorVideo'
 import v from './visor-resultados.module.css'
 import { tr } from '@/shared/i18n'
 
@@ -118,7 +119,8 @@ function Pieza({ x, onGrande, onAbrir }: { x: PiezaEvidencia; onGrande: () => vo
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={x.url} alt={x.nombre} loading="lazy" />
       </button>}
-      {x.clase === 'video' && <video src={`${x.url}#t=0.5`} controls preload="metadata" playsInline muted />}
+      {/* El reproductor de Arbrain (30 nov 2026): barra para saltar con el dedo, tiempo, velocidad y pantalla completa que gira en el teléfono. */}
+      {x.clase === 'video' && <div className={v.reproductor}><VisorVideo versiones={[{ ruta: x.ruta, archivo: x.nombre, url: x.url }]} clave={x.ruta} /></div>}
       {x.clase === 'pdf' && <iframe src={x.url} title={x.nombre} loading="lazy" />}
       {x.clase === 'html' && <iframe src={x.url} title={x.nombre} loading="lazy" sandbox="allow-scripts" />}
     </div>

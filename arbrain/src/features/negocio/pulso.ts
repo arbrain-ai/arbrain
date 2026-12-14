@@ -298,7 +298,7 @@ export interface Pieza { nombre: string; frase: string | null; ruta: string }
  * se enseña solo el nombre y el enlace al canónico (nunca una frase inventada).
  */
 export const FUENTES_COMPRADOR = {
-  avatar: { ruta: '.claude/skills/arquitectura-marketing/references/avatar.md', nombre: /^##\s+Aclaraci[oó]n[^:\n]*:\s*(.+)$/m, ancla: /se conecta con aplicarla/i },
+  avatar: { ruta: '.claude/skills/arquitectura-marketing/references/4-persona/README.md', nombre: /^\*\*(Nicho psicogr[aá]fico)\*\*/m, ancla: /apalancarse de la ia/i },
   vehiculo: { ruta: '.claude/memory/project/vehiculo-consultor-negocios-ia-2026-10-22.md', nombre: /^#\s+[^:\n]*:\s*(.+)$/m, ancla: /vende criterio de negocio/i },
 } as const
 

@@ -56,6 +56,9 @@ acento, no tic. Su cara nunca queda tapada ni recortada: nada encima de la frent
 o a pantalla completa con su voz debajo, y en un recuadro su cabeza entera con aire arriba (≥ 12 % del alto del marco)
 y abajo (mentón y algo de hombros), la cara en ≤ 45 % del alto de su marco. Si no cabe, se aleja la toma.
 
+Si el presentador es **el avatar de su agente** (una imagen que habla), se hace con [avatar.md](avatar.md): la boca va
+a tiempo con el guion, y la cara se renderiza solo en los tramos donde se ve.
+
 ## Ciclo de trabajo
 
 El de `SKILL.md`, con dos pasos propios de esta rama:

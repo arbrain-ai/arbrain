@@ -278,6 +278,8 @@
 /* El Día entero (16 nov 2026, Daniel: «vertical estática sin scroll bar vertical para que todo se vea completo»): en escritorio la raíz no
    desplaza; la hoja del día reparte el alto (HOY en una línea, la línea del día comprimida, los hábitos al pie). dia-vivo.module.css. */
 .root[data-unificada][data-dia-entero] { overflow:hidden; }
+/* La Semana entera (30 nov 2026): la raíz no se desplaza; la rejilla reparte el alto entre las horas. */
+.root[data-unificada][data-semana-entera] { overflow:hidden; }
 /* El Mes como calendario de verdad (17 nov 2026): la cuadrícula mide el alto que le dan, sin scroll (MesCalendario.tsx). */
 .root[data-unificada][data-mes-entero] { overflow:hidden; }
 .root[data-mes-entero] > .accesos { padding-top:0; padding-bottom:4px; }

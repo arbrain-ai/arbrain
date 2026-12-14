@@ -31,7 +31,15 @@ python3 $R nueva <slug> --negocio "<nombre del negocio>"   # crea radiografia.js
 python3 $R revisar <slug>       # qué falta, qué está por medir, el orden propuesto y cuánto cuesta cada arreglo
 python3 $R armar <slug>         # escribe embudo.json, radiografia.md y lienzo.json
 python3 $R lienzo <slug>        # dibuja el mapa en el Lienzo («Mapa del sistema · <negocio>»)
+python3 $R diagrama <slug>      # el mismo mapa como SISTEMA NERVIOSO vivo: un clic por etapa a su enlace («Sistema nervioso · <negocio>»)
 ```
+
+**El sistema nervioso (`diagrama`).** El mapa como bloque vivo del Lienzo: cada etapa es un nodo con su número (o «por
+medir», nunca 0), el cuello encendido, y un clic que lleva al enlace que dio el dueño (su página, su WhatsApp, su
+checkout: solo `https://`). Si la Expansión existe, el lazo se cierra («vuelven y traen a otros») y la meta del dueño
+va al centro. Se abre por dentro, se recorre paso a paso y se edita a mano: lo que el consultor mueve se queda aunque se
+regenere. La «prueba de cabina» del diagrama le enseña al dueño qué parte de su negocio no tiene sensor: ese es el
+siguiente trabajo. `--ensayo` solo escribe `diagrama.json`. Para enseñárselo, `mostrar` con `vista: "lienzo"`.
 
 - En Windows usa `python` si `python3` no existe. `revisar` no escribe nada.
 - `radiografia.json` lo llenas tú (Levy) con lo que diga el dueño: los campos y un ejemplo completo inventado están en

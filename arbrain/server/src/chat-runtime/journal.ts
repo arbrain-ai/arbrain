@@ -300,6 +300,14 @@ export class ChatJournal {
     return out
   }
 
+  /** Turnos esperando una respuesta (AskUserQuestion) de cualquier dueño, recientes (24 nov 2026): el aviso del sistema
+   * de fin de turno (aviso-turno.ts) los mira para avisar «Levy te pregunta» con la ventana sin foco. */
+  waitingTurns(maxAgeMs = 3 * 60 * 60_000, limit = 50): TurnRecord[] {
+    const rows = this.db.prepare(`SELECT * FROM chat_runtime_turns WHERE status = 'waiting' AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?`)
+      .all(this.clock() - maxAgeMs, limit) as Array<Record<string, unknown>>
+    return rows.map(row => this.decode(row))
+  }
+
   /** Conversaciones solo-SDK (`sdk:<uuid>`, sin fila en Mission Control) que Arbrain SÍ conduce (1 oct 2026).
    * El pool de transcripts (~/.claude) es el mismo que usan Claude Desktop, Claude Code y los crons, así que
    * listarlo mezcla conversaciones ajenas; el journal solo tiene turnos enviados desde Arbrain. Ese es el

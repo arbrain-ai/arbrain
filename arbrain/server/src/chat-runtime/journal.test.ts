@@ -14,6 +14,19 @@ function open(file = ':memory:', clock?: () => number) {
 afterEach(() => { for (const db of connections.splice(0)) if (db.open) db.close(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('durable conversation journal', () => {
+  it('lists recent waiting turns with the snapshot that carries the open question (aviso del sistema)', () => {
+    let now = 1_000_000
+    const { journal } = open(':memory:', () => now)
+    journal.accept(id, { message: 'hola' }); journal.claim(id, 'w1'); journal.transition(id, 'running')
+    expect(journal.waitingTurns()).toEqual([])
+    journal.transition(id, 'waiting')
+    journal.append(id, 'w1:1', { type: 'ask_user_question', requestId: 'q1' }, { questions: { q1: { questions: [{ question: '¿Sí?' }] } } }, true)
+    const [w] = journal.waitingTurns()
+    expect(w).toMatchObject({ turnId: 'turn-a', conversationId: 'chat-a', status: 'waiting' })
+    expect((w!.snapshot as { state: { questions: Record<string, unknown> } }).state.questions.q1).toBeTruthy()
+    now += 4 * 60 * 60_000
+    expect(journal.waitingTurns()).toEqual([])
+  })
   it('adopts a spontaneous turn already claimed, only when the conversation is free', () => {
     const { journal } = open()
     journal.accept(id, { message: 'hola' }); journal.claim(id, 'w1'); journal.transition(id, 'running')

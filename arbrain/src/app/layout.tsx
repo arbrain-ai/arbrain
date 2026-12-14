@@ -8,6 +8,7 @@ import { aperturaEnChatScript } from '@/shared/lib/apertura-en-chat'
 import { AuthExpiryGuard } from '@/components/AuthExpiryGuard'
 import { DesktopReloadShortcut } from '@/components/DesktopReloadShortcut'
 import { ReposoVentana } from '@/shared/movimiento/Reposo'
+import { ReporteVentana } from '@/shared/movimiento/ReporteVentana'
 import { ThemeProvider } from '@/shared/contexts/theme-context'
 import { AuthProvider } from '@/shared/contexts/auth-context'
 import { esEdicionCliente } from '@/lib/edicion'
@@ -157,6 +158,7 @@ export default async function RootLayout({
             <AuthExpiryGuard />
             <DesktopReloadShortcut />
             <ReposoVentana />
+            <ReporteVentana />
             {!CLIENTE && <ModoDirecto />}
             {CLIENTE && <MiMarca />}
           </AuthProvider>

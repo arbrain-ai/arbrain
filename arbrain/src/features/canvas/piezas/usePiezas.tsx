@@ -87,6 +87,8 @@ export { colocacion }
 export interface Piezas {
   esPieza: (id: string) => boolean
   pintura: (el: EmbedElement) => PinturaPieza | null
+  /** El lienzo acaba de pintar un cuadro (ya con los pósters): ahora sí se puede ocultar el host sin dejar un hueco. */
+  trasPintar: () => void
   /** Las piezas de la página: id del elemento, su caja y sus pasos (para el recorrido). */
   lista: () => Array<{ elId: string; caja: PiezaEl['caja']; pasos: number }>
   pasoDe: (elId: string) => number
@@ -266,6 +268,8 @@ export function usePiezas(p: {
    */
   const presupuesto = useRef(MAX_VIVAS_PIEZAS)
   const moviendo = useRef(false)
+  const ocultarPendiente = useRef(false)
+  const relojOcultar = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ultimoColocar = useRef(0)
   /** Lo que el host CONFIRMÓ con la cámara y la vista de ahora (piezas/confirmadas.ts): sin eso, póster. */
@@ -287,6 +291,14 @@ export function usePiezas(p: {
     const f = frame.current
     if (f) { f.style.visibility = 'hidden'; f.style.pointerEvents = 'none' }
   }, [])
+  /** Oculta el host y duerme sus piezas (las vivas quedan como póster), si un movimiento lo dejó pendiente. */
+  const dormirHost = useCallback(() => {
+    if (relojOcultar.current) { clearTimeout(relojOcultar.current); relojOcultar.current = null }
+    if (!ocultarPendiente.current) return
+    ocultarPendiente.current = false
+    ocultar()
+    if (vivas.current.length) { vivas.current = []; mandar({ tipo: 'dormir' }) }
+  }, [ocultar, mandar])
   const decidir = useCallback(() => {
     if (!listo.current || moviendo.current) return
     const cam = pRef.current.camViva.ref.current, vp = pRef.current.viewport
@@ -316,16 +328,21 @@ export function usePiezas(p: {
       ultima = c
       if (!moviendo.current) {
         moviendo.current = true
+        // 1 dic 2026 · SIN HUECO: el host no se oculta aquí sino en `trasPintar`, cuando el lienzo ya pintó los pósters en este
+        // mismo cuadro. Antes se ocultaba al instante y el primer cuadro del lienzo llegaba ~110 ms después (medido en el mapa
+        // v21, desarrollo): el árbol y Atención parpadeaban en blanco al empezar a mover la cámara. `invalidar` ya hace que
+        // `pintura` dé el póster desde el siguiente cuadro.
         conf.current.invalidar()
-        ocultar()
-        if (vivas.current.length) { vivas.current = []; mandar({ tipo: 'dormir' }); pRef.current.alPintar() }
+        ocultarPendiente.current = true
+        if (relojOcultar.current) clearTimeout(relojOcultar.current)
+        relojOcultar.current = setTimeout(dormirHost, 250)   // respaldo: si el lienzo no pinta, se oculta igual
       }
       if (reloj.current) clearTimeout(reloj.current)
-      reloj.current = setTimeout(() => { reloj.current = null; moviendo.current = false; decidir() }, ASENTAR_MS)
+      reloj.current = setTimeout(() => { reloj.current = null; dormirHost(); moviendo.current = false; decidir() }, ASENTAR_MS)
     }
     const baja = cam.suscribir(alMover)
-    return () => { baja(); if (reloj.current) clearTimeout(reloj.current) }
-  }, [p.camViva, decidir, mandar, ocultar])
+    return () => { baja(); if (reloj.current) clearTimeout(reloj.current); if (relojOcultar.current) clearTimeout(relojOcultar.current) }
+  }, [p.camViva, decidir, dormirHost])
   // Otra vista (plegar la barra, mover el borde del panel): las cajas de pantalla cambian aunque la cámara no. Se oculta
   // ANTES de pintar y se vuelve a pedir; hasta su confirmación se ven los pósters.
   useLayoutEffect(() => { if (conf.current.invalidar()) ocultar() }, [p.viewport.width, p.viewport.height, ocultar])
@@ -476,8 +493,16 @@ export function usePiezas(p: {
     w.__lienzoPerf.piezasVivas = () => [...vivas.current]
   }, [mandar, hay])
 
+  /**
+   * 1 dic 2026: la referencia se suelta y se vuelve a pegar al MISMO iframe cuando React oculta y revela el árbol (el doble
+   * montaje de StrictMode en desarrollo, un Suspense o un Activity): el documento del host sigue vivo y no va a mandar otro
+   * «hola», así que «listo» y lo enviado se conservan. Medido: con el calendario del mapa v21 montado desde el inicio, el
+   * «hola» llegaba antes de ese reinicio y el lienzo olvidaba al host (0 de 10 piezas fotografiadas, ninguna despertaba).
+   * Solo un iframe NUEVO (otro documento) vuelve a empezar.
+   */
+  const ultimoFrame = useRef<HTMLIFrameElement | null>(null)
   const registrar = useCallback((f: HTMLIFrameElement | null) => {
-    if (frame.current !== f) { listo.current = false; enviadas.current.clear(); conf.current.invalidar() }
+    if (f && f !== ultimoFrame.current) { listo.current = false; enviadas.current.clear(); conf.current.invalidar(); ultimoFrame.current = f }
     frame.current = f
   }, [])
 
@@ -493,6 +518,7 @@ export function usePiezas(p: {
       mandar({ tipo: 'paso', id: elId, paso: n })
       pRef.current.alPintar()
     },
+    trasPintar: dormirHost,
     pintura: el => {
       const pe = piezasRef.current.find(x => x.elId === el.id)
       if (!pe) return null

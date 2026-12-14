@@ -72,6 +72,41 @@ export function asegurarTokenCasa(ruta = rutaTokenCasa()): string {
 
 type Respuesta = { id: number; ok: boolean; r?: any; error?: string; ms?: number }
 
+/**
+ * Permisos de macOS de ArbrainManos en la edición cliente (14 dic 2026, docs/builds/computer-use-alumno-2026-12-14).
+ *
+ * ArbrainManos va firmada ad-hoc: macOS ata Accesibilidad y Grabación de pantalla a la huella (cdhash) del binario, y
+ * cada versión de Arbrain trae otra huella. Tras actualizar, Ajustes del Sistema sigue mostrando «ArbrainManos»
+ * encendida, pero el permiso es del binario anterior: AX devuelve árboles vacíos y macOS no vuelve a preguntar. Antes
+ * nada en la edición cliente pedía estos permisos (`pedir_permisos` no tenía quien lo llamara) y `observar` decía
+ * «la app no tiene ventanas abiertas»: computer use encendido que no servía.
+ *
+ * Aquí: si la app que sirve no tiene Accesibilidad, se le pide `pedir_permisos` (ArbrainManos limpia SOLO su propia
+ * entrada caducada con `tccutil reset … <su bundle id>` y macOS muestra su aviso y el panel). Un permiso vigente nunca
+ * se toca. `llamar` es la del cliente del socket (inyectable para las pruebas).
+ */
+export type EstadoPermisosCasa = 'ok' | 'pedidos' | 'sin_respuesta'
+export async function revisarPermisosCasa(llamar: (op: string, args?: Record<string, unknown>, tiempoMs?: number) => Promise<any>): Promise<EstadoPermisosCasa> {
+  try {
+    const salud = await llamar('salud', {}, 5_000)
+    if (salud?.accesibilidad === true) return 'ok'
+    await llamar('pedir_permisos', {}, 15_000)
+    return 'pedidos'
+  } catch { return 'sin_respuesta' }
+}
+
+/**
+ * El daemon (macOS, edición cliente) al encender computer use y al arrancar con él encendido: abre ArbrainManos y le
+ * pide los permisos que le falten, para que el aviso de macOS salga cuando la persona lo enciende (o justo después de
+ * actualizar) y no a mitad de un encargo. Nunca lanza.
+ */
+export async function revisarPermisosAlEncender(): Promise<EstadoPermisosCasa> {
+  if (process.platform !== 'darwin' || !esEdicionCliente()) return 'ok'
+  ClienteCasa.permisosRevisados = true   // esta misma revisión; la conexión no repite la suya
+  const c = new ClienteCasa(undefined, undefined, undefined, 'arbrain')
+  try { return await revisarPermisosCasa((op, args, ms) => c.llamar(op, args, ms)) } finally { c.cerrar() }
+}
+
 /** Cliente JSON-por-líneas sobre el socket de la app, con reconexión y arranque perezoso. */
 export class ClienteCasa {
   private sock: Socket | null = null
@@ -81,6 +116,8 @@ export class ClienteCasa {
   private bufer = ''
   /** Milisegundos del último pedido medidos dentro de la app (sin transporte). */
   ultimoMsApp = 0
+  /** Edición cliente: este proceso ya revisó (y, si faltaban, pidió) los permisos de macOS de ArbrainManos. */
+  static permisosRevisados = false
 
   /**
    * Sesión de este agente ante la app: la usa para los candados por ventana. Dos agentes
@@ -160,6 +197,11 @@ export class ClienteCasa {
           try { await this.saludar(s, token) } catch (e) { s.destroy(); throw e }
         }
         this.sock = s
+        // Edición cliente: una revisión de permisos de macOS por proceso de manos (ver revisarPermisosCasa).
+        if (this.cliente && !ClienteCasa.permisosRevisados) {
+          ClienteCasa.permisosRevisados = true
+          void revisarPermisosCasa((op, args, ms) => this.llamar(op, args, ms))
+        }
         return s
       } finally { this.conectando = null }
     })())

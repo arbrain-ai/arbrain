@@ -14,7 +14,7 @@ const turno = (n: string, codigo = 0) => `{"arbrain":"inicio","en":1,"texto":"en
 const leer = (h: string, ...turnos: string[]) => leerBitacora(turnos.join(''), adaptador(h)!)
 
 describe('registro de adaptadores', () => {
-  it('trae los cinco obligatorios y el modo abliterated', () => expect(Object.keys(ADAPTADORES).sort()).toEqual(['abliterated', 'claude', 'codex', 'gemini', 'opencode', 'qwen']))
+  it('trae los cinco obligatorios, el modo abliterated y antigravity', () => expect(Object.keys(ADAPTADORES).sort()).toEqual(['abliterated', 'antigravity', 'claude', 'codex', 'gemini', 'opencode', 'qwen']))
   it('un prompt que empieza con guion no se lee como opción', () => {
     for (const a of Object.values(ADAPTADORES)) {
       const argv = a.lanzar({ encargo: '--borra-todo', modelo: null, cwd: '/tmp/x', permisos: 'bypass' })
@@ -121,6 +121,31 @@ describe('gemini', () => {
     const l = (c: string) => JSON.stringify({ type: 'message', role: 'assistant', content: c, delta: true })
     const b = leerBitacora(['{"arbrain":"inicio","en":1}', l('ho'), l('la'), JSON.stringify({ type: 'tool_use', tool_name: 'write_file' }), l('lis'), l('to')].join('\n'), a)
     expect(b.turnos[0].mensajes).toEqual(['hola', 'listo'])
+  })
+})
+
+describe('antigravity', () => {
+  const a = ADAPTADORES.antigravity
+  it('argv de lanzar y reanudar (flags verificados contra agy 1.5.29 --help)', () => {
+    expect(a.lanzar({ encargo: 'hola', modelo: 'gemini-4-hydrogen-low', esfuerzo: 'low', cwd: '/tmp/x', permisos: 'bypass' }))
+      .toEqual(['-p', 'hola', '--output-format', 'stream-json', '--model', 'gemini-4-hydrogen-low', '--effort', 'low', '--dangerously-skip-permissions'])
+    expect(a.reanudar({ sesion: 'c-1', texto: 'y?', modelo: null, cwd: '/tmp/x', permisos: 'acceptEdits' }))
+      .toEqual(['-p', 'y?', '--conversation', 'c-1', '--output-format', 'stream-json', '--mode', 'accept-edits'])
+    expect(a.lanzar({ encargo: 'x', modelo: null, cwd: '/tmp/x', permisos: 'bypass', perfil: 'lectura' })).toContain('plan')
+    expect(a.sesionPropia).toBe(false)
+  })
+  it('lee las muestras reales: sesión, deltas, herramienta con detalle y tokens del result', () => {
+    const b = leer('antigravity', turno('antigravity-lanzar'), turno('antigravity-herramienta'))
+    expect(b.sesion).toBe('ebf87b46-2df4-423b-89d7-3e0a72f2f9ad')
+    expect(respuestaDe(b.turnos[0])).toBe('ok')
+    expect(b.turnos[0]).toMatchObject({ tokens: 13594, finCli: true })
+    expect(b.turnos[1].herramientas).toEqual(['run_command'])
+    expect(b.turnos[1].paso).toEqual({ herramienta: 'run_command', detalle: 'date' })
+    expect(respuestaDe(b.turnos[1])).toBe('19:52:39')
+  })
+  it('un result que no es SUCCESS es error del turno', () => {
+    const b = leerBitacora(['{"arbrain":"inicio","en":1}', JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'SUBSCRIPTION_REQUIRED', usage: {} } })].join('\n'), a)
+    expect(b.turnos[0].error).toBe('SUBSCRIPTION_REQUIRED')
   })
 })
 

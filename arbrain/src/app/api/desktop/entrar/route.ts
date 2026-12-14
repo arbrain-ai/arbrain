@@ -7,8 +7,8 @@ import { tr } from '@/shared/i18n'
 
 // Entrada por navegador del modo servidor (21 oct 2026; docs/builds/modo-servidor-2026-10-21/REPORTE.md).
 //   GET  ?pase=<64 hex>   el supervisor abre el navegador con un pase de un solo uso y 2 minutos; se canjea con él.
-//   POST contrasena=…     el formulario de /sin-sesion (otro navegador, otra pestaña, después de 30 días).
-// Las dos dejan la cookie de la app (`arbrain_escritorio`, el token derivado de la contraseña, nunca la contraseña: M2) por 30 días y saltan a /chat (página mínima, ver conSesion). Fuera del modo servidor: 404.
+//   POST contrasena=…     el formulario de /sin-sesion (otro navegador u otra pestaña sin sesión).
+// Las dos dejan la cookie de la app (`arbrain_escritorio`, el token derivado de la contraseña, nunca la contraseña: M2) por 400 días (y el proxy la renueva con cada página que se abre: sesión deslizante, 27 nov 2026) y saltan a /chat (página mínima, ver conSesion). Fuera del modo servidor: 404.
 // El proxy deja pasar /api/desktop/* sin sesión y ya exige Host de loopback (hostDeLaApp).
 // Teléfono (23 oct 2026): también por el Host *.ts.net encendido (HTTPS de Tailscale); ahí la cookie lleva Secure y,
 // además de la contraseña, vale un código de un solo uso de Ajustes › Tu cerebro en el teléfono (lo canjea el supervisor).

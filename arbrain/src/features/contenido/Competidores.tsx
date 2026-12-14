@@ -3,7 +3,7 @@
  * «Competidores» en Contenido (19 nov 2026, Daniel 14:07). Arriba, qué modelo de negocio predomina en la competencia
  * (canales por modelo, filtro hispano/anglo; tocar una barra filtra la lista). Abajo, quién vende qué: foto, nombre,
  * suscriptores, su oferta con precio y sus etiquetas. Tocar uno abre su ficha con «Su embudo». Sin texto largo.
- * Datos: `GET /api/contenido/competidores` (embudos.json) + foto y suscriptores del universo que ya trae la pantalla.
+ * Datos: `GET /api/contenido/competidores` (embudos.json con la capa viva `datos/vivo.json` encima, 5 dic 2026) + foto y suscriptores del universo que ya trae la pantalla.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Swords } from 'lucide-react'
@@ -61,7 +61,7 @@ export function Competidores({ lectura }: { lectura: LecturaCuartel }) {
     <section className={s.bloque}>
       <header className={s.bloqueCabeza}>
         <h3>{modelo ? nombreModelo(modelo) : 'Todos'} <b className={s.cuenta}>{lista.length}</b></h3>
-        <small>{modelo ? <button className={s.enlace} onClick={() => setModelo(null)}>quitar filtro</button> : null}{datos.corte ? ` dato del ${diaCorto(datos.corte)}` : ''}</small>
+        <small>{modelo ? <button className={s.enlace} onClick={() => setModelo(null)}>quitar filtro</button> : null}{datos.corte ? ` corte del ${diaCorto(datos.corte)}` : ''}</small>
       </header>
       {lista.length ? <ul className={s.compLista}>
         {lista.map(({ c, u }) => <li key={c.channel_id}>

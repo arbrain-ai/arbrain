@@ -350,6 +350,9 @@ export function Pizarra({ pagina, encuadre, incrustada, alAbrirDoc, temaApp, sol
     },
     alPintar: () => setImgTick(n => n + 1),
     pedirCuadro: () => pedirCuadroRef.current(),
+    // 11 dic 2026: la mano de un diagrama se guarda EN su elemento (`islaMano`): entra al historial (deshacer la deshace) y
+    // al autoguardado como cualquier cambio de la mano. El candado manda: con candado no se escribe.
+    editarMano: (elId, mano) => setElements(prev => prev.map(el => (el.id === elId && el.type === 'embed' && !el.locked ? { ...el, islaMano: mano } : el))),
   })
   /** El visor que abrió un nodo con nervio (video pausado y silenciado, vista previa o último evento). */
   const [visor, setVisor] = useState<VisorAbierto | null>(null)
@@ -2226,6 +2229,8 @@ export function Pizarra({ pagina, encuadre, incrustada, alAbrirDoc, temaApp, sol
         ...nervioDelCuadro(),
         conManijas: tool === 'select' && !editingId,
       })
+      // Las piezas: el póster ya está en este cuadro; el host se oculta ahora y no antes (sin hueco en blanco, 1 dic 2026).
+      piezas.trasPintar()
       anotarCuadro({ t: t0, ms: performance.now() - t0, drawn: r.drawn, dpr: vp.dpr })
       // Un impulso en vuelo pide el siguiente cuadro; sin impulsos, el lienzo vuelve a pintar solo cuando algo cambia.
       if (enVuelo) pedirCuadro()

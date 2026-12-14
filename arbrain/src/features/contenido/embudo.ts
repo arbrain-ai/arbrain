@@ -39,7 +39,32 @@ export interface FichaEmbudoJson {
   vehiculo?: string[]
   cobertura?: { estado?: string }
 }
-export interface EstadoSemanalJson { canales?: Record<string, { ultimo_cambio?: string | null }> }
+export interface EstadoSemanalJson { actualizado?: string; canales?: Record<string, { revisado?: string | null; ultimo_cambio?: string | null }> }
+
+/** La capa viva (`datos/vivo.json`, `scripts/vivo.py`, 5 dic 2026): lo que Opus 5.5 releyó de cada canal que cambió. */
+export interface VivoCanalJson {
+  oferta_pagada?: FichaEmbudoJson['oferta_pagada']; regalo_entrada?: FichaEmbudoJson['regalo_entrada']; vehiculo?: string[]
+  /** Último cambio de embudo que ya quedó leído (AAAA-MM-DD). */ estudio?: string; evidencia_de?: string; releido?: string
+}
+export interface VivoJson { corte?: string; generado?: string; canales?: Record<string, VivoCanalJson> }
+
+const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/
+const dia = (x: unknown): string => (typeof x === 'string' && DIA_ISO.test(x) ? x : '')
+
+/**
+ * La ficha que se ve: la curada con lo releído encima (oferta, regalo y vehículo). Y su fecha honesta: la del último
+ * cambio ya leído; si el estudio la revisó después sin ver cambio, la de esa revisión; si cambió y nadie la releyó
+ * todavía, se queda en su última lectura (no se le presta la fecha del estudio).
+ */
+export function fundirVivo<F extends FichaEmbudoJson>(f: F, corteBase: string, estado?: EstadoSemanalJson | null, vivo?: VivoJson | null): { ficha: F; fecha: string } {
+  const v = vivo?.canales?.[f.slug]
+  const e = estado?.canales?.[f.slug]
+  const ficha = v ? { ...f, ...(v.oferta_pagada ? { oferta_pagada: v.oferta_pagada } : {}), ...(v.regalo_entrada ? { regalo_entrada: v.regalo_entrada } : {}), ...(v.vehiculo?.length ? { vehiculo: v.vehiculo } : {}) } : f
+  const leido = [dia(corteBase), dia(v?.estudio), dia(v?.evidencia_de)].sort().pop() ?? ''
+  const cambio = dia(e?.ultimo_cambio), revisado = dia(e?.revisado)
+  const fecha = cambio > leido ? leido : [leido, revisado].sort().pop() ?? leido
+  return { ficha, fecha }
+}
 
 /** Roles de destino que NO son su embudo: patrocinios, fuentes citadas, otros videos, portafolio. */
 const FUERA = new Set(['afiliado_o_patrocinio', 'externo', 'otro_video', 'otro', 'portafolio'])

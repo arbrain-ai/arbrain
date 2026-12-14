@@ -17,8 +17,17 @@
     python3 $F bascula [--desde 2026-02-28 --hasta 2026-03-31]
     python3 $F resumen
 
-Dónde: `.claude/memory/project/finanzas/` (o `--carpeta <ruta>`): `config.json`, `cuentas.csv`, `movimientos.csv`,
-`fotos.csv`, `cambios.csv`, `fijos.csv`. Son texto plano: el dueño los puede abrir en una hoja de cálculo.
+    python3 $F migrar                                   # trae la carpeta de antes (si existe); también corre sola
+
+Dónde: `.claude/memory/project/mi-rumbo/finanzas/` (o `--carpeta <ruta>`), la MISMA carpeta de Rumbo y de la sección
+Finanzas de la app: `config.json`, `cuentas.csv`, `movimientos.csv`, `fotos.csv`, `cambios.csv`, `fijos.csv`, el
+cierre de cada mes en `AAAA-MM.md` y los estados de cuenta en `estados/` (con su propio `.gitignore`: nunca viajan al
+repositorio). Son texto plano: el dueño los puede abrir en una hoja de cálculo.
+
+Ruta única (26 nov 2026): antes la habilidad guardaba en `.claude/memory/project/finanzas/` (cierres en `reportes/`) y
+los estados en `store/finanzas/estados/`. La primera vez que corre cualquier comando con la carpeta por defecto, si la
+nueva está vacía y la de antes tiene finanzas, COPIA todo a la nueva (sin pisar nada) y deja `SE-MUDO.md` en la de
+antes. No borra la de antes.
 
 La báscula: entre dos fotos de saldos, por cada moneda,
     gasto derivado = ingresos + transferencias netas que entraron a esa moneda − cambio de patrimonio.
@@ -45,7 +54,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[3]  # .claude/
-CARPETA = RAIZ / "memory" / "project" / "finanzas"
+CARPETA = RAIZ / "memory" / "project" / "mi-rumbo" / "finanzas"
+# Donde vivía antes del 26 nov 2026 (se migra sola, sin borrar): datos y `reportes/AAAA-MM.md`; estados en store/.
+CARPETA_ANTERIOR = RAIZ / "memory" / "project" / "finanzas"
+ESTADOS_ANTERIOR = RAIZ.parent / "store" / "finanzas" / "estados"
+GITIGNORE_ESTADOS = "# Tus estados de cuenta: solo en esta computadora, nunca en el repositorio.\n*\n!.gitignore\n"
 
 TIPOS_CUENTA = ["banco", "efectivo", "credito", "inversion", "por_cobrar", "deuda", "pasarela", "cripto"]
 TIPOS_MOV = ["gasto", "ingreso", "transferencia", "prestamo", "pago_deuda", "anula"]
@@ -508,6 +521,66 @@ def cmd_resumen(a, carpeta: Path) -> dict:
     return salida
 
 
+# ---------- ruta única y migración (26 nov 2026) ----------
+
+def preparar_estados(carpeta: Path) -> Path:
+    """La carpeta de estados de cuenta, con su `.gitignore` (lo que hay dentro no se sube nunca)."""
+    estados = carpeta / "estados"
+    estados.mkdir(parents=True, exist_ok=True)
+    gi = estados / ".gitignore"
+    if not gi.exists():
+        escribir_atomico(gi, GITIGNORE_ESTADOS)
+    return estados
+
+
+def _copiar_sin_pisar(origen: Path, destino: Path) -> bool:
+    if destino.exists():
+        return False
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_bytes(origen.read_bytes())
+    return True
+
+
+def migrar(nueva: Path = CARPETA, anterior: Path = CARPETA_ANTERIOR, estados_anterior: Path = ESTADOS_ANTERIOR) -> dict:
+    """Copia la carpeta de antes a la ruta única si la nueva no tiene finanzas. Nunca pisa ni borra nada."""
+    if (nueva / "config.json").exists():
+        return {"migrada": False, "motivo": "La carpeta nueva ya tiene finanzas."}
+    hay_antes = (anterior / "config.json").exists() or (anterior / "reportes").is_dir()
+    hay_estados = estados_anterior.is_dir() and any(estados_anterior.iterdir())
+    if not hay_antes and not hay_estados:
+        return {"migrada": False, "motivo": "No hay finanzas en la ruta de antes."}
+    copiados = []
+    if hay_antes:
+        for f in sorted(anterior.iterdir()):
+            if f.is_file() and f.name != "SE-MUDO.md" and _copiar_sin_pisar(f, nueva / f.name):
+                copiados.append(f.name)
+        reportes = anterior / "reportes"
+        if reportes.is_dir():
+            for f in sorted(reportes.glob("*.md")):
+                if _copiar_sin_pisar(f, nueva / f.name):
+                    copiados.append(f"reportes/{f.name} → {f.name}")
+    if hay_estados:
+        estados = preparar_estados(nueva)
+        for f in sorted(estados_anterior.iterdir()):
+            if f.is_file() and f.name != ".gitignore" and _copiar_sin_pisar(f, estados / f.name):
+                copiados.append(f"estados/{f.name}")
+    if not copiados:
+        return {"migrada": False, "motivo": "Nada nuevo que traer de la ruta de antes."}
+    if hay_antes and not (anterior / "SE-MUDO.md").exists():
+        escribir_atomico(anterior / "SE-MUDO.md", (
+            "# Tus finanzas se mudaron\n\n"
+            f"Desde el {dt.date.today().isoformat()} viven en `.claude/memory/project/mi-rumbo/finanzas/`, la misma carpeta "
+            "que usa Rumbo y la sección Finanzas de la app. Esta carpeta se conserva tal cual como respaldo; ya no se "
+            "escribe aquí.\n"))
+    return {"migrada": True, "de": str(anterior), "a": str(nueva), "copiados": copiados}
+
+
+def cmd_migrar(a, carpeta: Path) -> dict:
+    if carpeta != CARPETA:
+        return {"migrada": False, "motivo": "Con --carpeta propia no hay ruta de antes que traer."}
+    return migrar(carpeta)
+
+
 # ---------- CLI ----------
 
 def parser() -> argparse.ArgumentParser:
@@ -553,17 +626,25 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--desde")
     s.add_argument("--hasta")
     sub.add_parser("resumen")
+    sub.add_parser("migrar")
+    sub.add_parser("estados")
     return p
 
 
 COMANDOS = {"iniciar": cmd_iniciar, "cuenta": cmd_cuenta, "cuentas": cmd_cuentas, "mov": cmd_mov, "lote": cmd_lote,
-            "foto": cmd_foto, "fijo": cmd_fijo, "bascula": cmd_bascula, "resumen": cmd_resumen}
+            "foto": cmd_foto, "fijo": cmd_fijo, "bascula": cmd_bascula, "resumen": cmd_resumen, "migrar": cmd_migrar,
+            "estados": lambda a, carpeta: {"ok": True, "estados": str(preparar_estados(carpeta))}}
 
 
 def main(argv=None) -> int:
     a = parser().parse_args(argv)
     try:
-        salida = COMANDOS[a.cmd](a, Path(a.carpeta))
+        carpeta = Path(a.carpeta)
+        # Con la carpeta por defecto, la de antes se trae sola (una vez; sin pisar ni borrar).
+        mudanza = migrar() if carpeta == CARPETA and a.cmd != "migrar" else None
+        salida = COMANDOS[a.cmd](a, carpeta)
+        if mudanza and mudanza.get("migrada") and isinstance(salida, dict):
+            salida["migracion"] = mudanza
     except ErrorUso as e:
         print(json.dumps({"error": str(e)}, ensure_ascii=False, indent=2))
         return 2

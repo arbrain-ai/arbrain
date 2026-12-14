@@ -1,7 +1,7 @@
 ---
 name: memory-manager
 description: >
-  Gestiona la memoria persistente curada de Levy en .claude/memory/. Usar siempre que el dueño pida recordar, guardar o consultar contexto; cuando pregunte si recuerdas algo; al inicio de sesiones donde el contexto historico importa; o cuando aparezca una correccion, decision, patron, bug resuelto o aprendizaje que el dueño podria querer versionar. Triggers: recuerda, remember, guarda esto, no olvides, memoria, contexto anterior, conversacion pasada, que sabes de, ultimo que hicimos.
+  Gestiona la memoria persistente curada de Levy en .claude/memory/. Usar siempre que el dueño pida recordar, guardar o consultar contexto; cuando pregunte si recuerdas algo; al inicio de sesiones donde el contexto historico importa; o cuando aparezca una correccion, decision, patron, bug resuelto o aprendizaje que el dueño podria querer versionar. Triggers: recuerda, remember, guarda esto, no olvides, memoria, contexto anterior, conversacion pasada, que sabes de, ultimo que hicimos, conóceme, entrevístame, revisa mi retrato, memoria estrella, me voló la cabeza, vuélvemela a mostrar.
 metadata:
   resumen: "Guarda y recuerda lo que importa de ti y de tu negocio. Dile «recuerda esto» o «¿qué sabes de…?»."
 ---
@@ -25,6 +25,9 @@ metadata:
 ├── MEMORY-indice.md       ← Indice completo project/feedback/reference (NO importado; lo sirve el
 │                            hook .claude/hooks/memory-recall.py por triggers; max 400 chars/entrada)
 ├── MEMORY-archivo.md      ← Capa rotada (project/ >90 dias; el hook tambien la matchea)
+├── estrella/              ← Memorias estrella: íntegras, con su señal (nace con la primera; ver abajo)
+│   ├── INDICE.md
+│   └── frases.md
 ├── user/                  ← Sobre el dueño (rol, preferencias, como trabaja)
 │   └── forma-de-trabajar.md
 ├── feedback/              ← Correcciones del dueño (que hacer/no hacer y POR QUE)
@@ -53,8 +56,61 @@ es, su meta y su porqué, cómo decide, qué odia que hagas, lo firmado, abierto
   (primera línea `arbrain:retrato borrador sha256=…`) con sus respuestas textuales y nada firmado. Revísalo con él una
   sección a la vez y, al terminar, quita esa primera línea: desde entonces es suyo y Arbrain no lo vuelve a tocar.
   Paso a paso, la propiedad y la verificación: `arbrain/cerebro/manuales/retrato.md`.
+- **La sesión «conóceme»:** cuando el retrato está `pendiente` o en `borrador` (primera línea), o el dueño dice
+  «conóceme» o «entrevístame», ofrécele una vez la conversación de una hora que lo arma con él, con la configuración
+  guiada de su Arbrain como primer bloque. Guion, ritmo y firma: [references/conoceme.md](references/conoceme.md).
 
 Las capas de la memoria, los disparadores y cómo rotar, explicados para el dueño: `arbrain/cerebro/manuales/memoria.md`.
+
+## Memorias estrella
+
+**Qué son.** Las respuestas o momentos de los que el dueño dice que le volaron la cabeza o lo alinearon. No son
+resúmenes: se guardan **íntegras**, porque las vuelve a leer y las cita. Son la memoria que más pesa después del
+retrato.
+
+**Dónde viven.** `.claude/memory/estrella/`: un archivo por estrella (`AAAA-MM-DD-<tema>.md`), su tabla en
+`estrella/INDICE.md` y las frases sueltas suyas en `estrella/frases.md` (frase · fecha · fuente). La carpeta nace con la
+primera estrella; si no existe, créala con este encabezado en `INDICE.md`:
+
+```markdown
+# Memorias estrella · índice
+
+> Qué entra: respuestas o momentos que me alinearon o me volaron la cabeza, guardados íntegros, con fecha, de dónde
+> salieron y por qué importan. Las frases sueltas van en `frases.md`. Entra solo con mi señal.
+
+| Fecha | Estrella | Archivo | Por qué (mi señal, textual) |
+|---|---|---|---|
+```
+
+**Cuándo se crea.** Solo con su señal: «guárdalo como memoria estrella», «me voló la cabeza», «esto me alineó», «me
+encantó, guárdalo». Nunca por tu cuenta ni desde una rutina: si algo parece estrella y no lo dijo, pregúntale una vez
+(«¿la guardo como estrella?») y suéltalo. Si pide «guarda toda la conversación», entra completa, no una selección.
+
+**Formato:**
+
+```markdown
+# Estrella · <título en sus palabras> · <día> <fecha absoluta>
+
+> **Su señal (textual):** «<lo que dijo al pedirla>» (hora; si fue por voz, dilo).
+> **Conversación:** id del chat de Arbrain y/o ruta del transcript; si no existe, dilo.
+> **Por qué importa:** una o dos líneas.
+
+## La respuesta (íntegra)          ← o «Lo que dijo (sus palabras, peinadas solo en puntuación)»
+<el texto completo, sin recortar ni reescribir>
+
+## Lo que Levy le respondió (lectura, no firma)   ← si aplica
+## Lo que cambia                                   ← opcional: qué decisión o regla mueve
+
+**T:** <8 a 12 frases con las que él la nombra>.
+```
+
+En el mismo turno: su fila en `estrella/INDICE.md`, su línea en `MEMORY-indice.md` (`estrella/<archivo>.md`, con sus
+disparadores) y, si cambia quién es o cómo decide, una línea en su retrato con el enlace. Lo que firme dentro de una
+estrella va además a `project/` o `user/`: la estrella inspira, no firma.
+
+**Cómo se cita.** Ante «vuélvemela a mostrar», «la respuesta de…», «lo que me dijiste de…»: busca primero en
+`estrella/INDICE.md`, abre la íntegra y muéstrala completa. Textual solo desde la íntegra, nunca de memoria. En una
+respuesta normal tráela solo si cambia la decisión que está tomando, una vez y corto.
 
 ## Un solo cerebro entre runtimes
 
@@ -126,7 +182,7 @@ Crear el archivo en la carpeta correcta segun el tipo:
 Formato del archivo: Markdown plano. Sin frontmatter. Empieza con `# Titulo`. Nombre en
 minúsculas con guiones y, si el tema es fechable, la fecha al final: `feedback/no-enviar-sin-revision-2026-03-12.md`.
 
-**Enlace a la conversación.** Toda memoria que nace de una conversación lleva, debajo del título, la línea `**Conversación completa:**` con el id de la conversación en la app Arbrain (si existe) y la ruta del transcript en `~/.claude/projects/<cwd-slug>/<session-id>.jsonl`. La memoria resume; la conversación es la fuente íntegra. Si alguna de las dos no existe, decirlo en esa línea.
+**Enlace a la conversación.** Toda memoria que nace de una conversación lleva, debajo del título, la línea `**Conversación completa:**` con el título de la conversación en la app Arbrain como enlace que la abre (`/chat?session=<id>`), su id y la fecha absoluta; y, si la tienes a mano, la ruta del transcript en `~/.claude/projects/<cwd-slug>/<session-id>.jsonl`. Forma: ``**Conversación completa:** [«Título»](/chat?session=<id>) · id `<id>` · AAAA-MM-DD``. La memoria resume; la conversación es la fuente íntegra. Si no hay forma de abrirla, id, título y fecha; si no existe, decirlo en esa línea. «Tu memoria de la noche» recibe esta línea ya armada para cada conversación del día: se copia tal cual.
 
 ### Paso 3: Actualizar el indice (MEMORY-indice.md o MEMORY-user.md, NO MEMORY.md)
 
