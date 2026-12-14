@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           TCC="/Library/Application Support/com.apple.TCC/TCC.db"
           ID=ai.arbrain.manos.cliente
-          REQ=$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => //p')
+          REQ=$(codesign -d -r- "$APP" 2>&1 | sed -n 's/^#* *designated => //p')
           echo "requisito de la versión actual: $REQ"
           csreq -r="$REQ" -b "$RUNNER_TEMP/actual.bin"
           HEX=$(xxd -p "$RUNNER_TEMP/actual.bin" | tr -d '\n')
