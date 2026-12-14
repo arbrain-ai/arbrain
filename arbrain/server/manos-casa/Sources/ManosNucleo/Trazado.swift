@@ -298,7 +298,8 @@ public struct Movimiento: Sendable {
         if r.uniforme() < p.giroInvertir { signo = -signo }
         let giro = signo * min(2.6, p.giroMedia * exp(p.giroDesv * r.normal()))
         let k = p.ondaKMin + (p.ondaKMax - p.ondaKMin) * r.uniforme()
-        let onda = (p.onda * r.normal() * d, k, r.uniforme() * 2 * .pi)
+        // Tipo explícito: Swift 6.2 no convierte CGFloat→Double dentro de una tupla (la CI Intel no compilaba).
+        let onda: (Double, Double, Double) = (p.onda * r.normal() * Double(d), k, r.uniforme() * 2 * .pi)
         let c1 = CGPoint(x: dx + ux * eA + nx * eL, y: dy + uy * eA + ny * eL)
         // Primario repartido en n trazos solapados.
         let lo = min(p.primExtraMin, p.primExtraMax)

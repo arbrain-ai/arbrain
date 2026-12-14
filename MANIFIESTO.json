@@ -1,9 +1,9 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "b88cf3c3336c83887510e3badbfe46c2cd1628e8",
-    "commit": "b88cf3c3336c83887510e3badbfe46c2cd1628e8",
-    "fecha": "2026-12-14T14:10:47-06:00"
+    "ref": "07e54a1a843e137f0ba8cd683f8a1847b6c9601a",
+    "commit": "07e54a1a843e137f0ba8cd683f8a1847b6c9601a",
+    "fecha": "2026-12-14T14:15:35-06:00"
   },
   "version": "0.2.32",
   "allowlist": {
@@ -5077,8 +5077,8 @@
       "origen": "arbrain/server/manos-casa/Sources/ManosNucleo/Trayectoria.swift"
     },
     "arbrain/server/manos-casa/Sources/ManosNucleo/Trazado.swift": {
-      "sha256": "4a89450a709823dc9ee9ccf4152142392bd6f3c48d96dc031ec08d8655dd1213",
-      "bytes": 27574,
+      "sha256": "d505f0196ee2e3dc001e1d2f856a465ce2b1461a12078b67a07336cdf235a86d",
+      "bytes": 27724,
       "modo": "644",
       "origen": "arbrain/server/manos-casa/Sources/ManosNucleo/Trazado.swift"
     },
