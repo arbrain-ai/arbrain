@@ -608,7 +608,9 @@ final class Motor {
             let s = Asentador.compartido.esperar(pid, desde: marca)
             return efecto(true, confirmado: false, "tecla «\(t)» con el teclado real (HID); \(s.eventos) eventos AX")
         case "scroll":
-            let c = centro ?? vax.flatMap(AX.marco).map { CGPoint(x: $0.x + $0.w / 2, y: $0.y + $0.h / 2) } ?? Mano.posicion
+            // Partido en dos (Swift 6.2 no lo tipaba a tiempo).
+            let medio: CGPoint? = vax.flatMap(AX.marco).map { m -> CGPoint in CGPoint(x: m.x + m.w / 2, y: m.y + m.h / 2) }
+            let c: CGPoint = centro ?? medio ?? Mano.posicion
             try Mano.llevar(a: c, ventana: id)
             let n = (a["cantidad"] as? Int) ?? 3, dir = a["direccion"] as? String ?? "abajo"
             let px = Int32(n * 120)

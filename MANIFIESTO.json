@@ -1,9 +1,9 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "07e54a1a843e137f0ba8cd683f8a1847b6c9601a",
-    "commit": "07e54a1a843e137f0ba8cd683f8a1847b6c9601a",
-    "fecha": "2026-12-14T14:15:35-06:00"
+    "ref": "39bee5f8a393cf864614582b342a9729d2a00e3a",
+    "commit": "39bee5f8a393cf864614582b342a9729d2a00e3a",
+    "fecha": "2026-12-14T14:22:21-06:00"
   },
   "version": "0.2.32",
   "allowlist": {
@@ -4975,14 +4975,14 @@
       "origen": "arbrain/server/manos-casa/Sources/ManosCasa/Mano.swift"
     },
     "arbrain/server/manos-casa/Sources/ManosCasa/Motor.swift": {
-      "sha256": "88af2c9c8ff3775ea79293cb0d88bb8a1fd29839ea81995b1df48374b347307e",
-      "bytes": 66045,
+      "sha256": "862cda79d8fcffdebd75c3c8d2c927c3f59595e688ad5d563a591c5085af021b",
+      "bytes": 66171,
       "modo": "644",
       "origen": "arbrain/server/manos-casa/Sources/ManosCasa/Motor.swift"
     },
     "arbrain/server/manos-casa/Sources/ManosCasa/Pluma.swift": {
-      "sha256": "548e4cd77b72fa502a5aeb3d06490dc4a470633b098b77339f8feaa52e33a0f6",
-      "bytes": 38549,
+      "sha256": "a45a996096a212ae6f5b6f531b2cd9b318de06c9619c790b989bc1e5b9338f6e",
+      "bytes": 38557,
       "modo": "644",
       "origen": "arbrain/server/manos-casa/Sources/ManosCasa/Pluma.swift"
     },
@@ -5017,8 +5017,8 @@
       "origen": "arbrain/server/manos-casa/Sources/ManosCasa/Web.swift"
     },
     "arbrain/server/manos-casa/Sources/ManosCasa/main.swift": {
-      "sha256": "c5a381e58690347a471fb5f775f34776b2581498b6c1db3d9306036aa2f65d0a",
-      "bytes": 9088,
+      "sha256": "0b1c2b39067e1ab063d0c7dadd321d3b86ea9a11b3152868895db3d128ce9458",
+      "bytes": 9189,
       "modo": "644",
       "origen": "arbrain/server/manos-casa/Sources/ManosCasa/main.swift"
     },
