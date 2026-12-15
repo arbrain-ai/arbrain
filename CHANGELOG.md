@@ -4,6 +4,13 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.33 · 15 dic 2026 · La v0.2.32 con su programa ya compilado
+
+Es la misma versión que la v0.2.32, ahora con el programa ya compilado para tu sistema y los instaladores. La v0.2.32
+salió sin ellos y tu Arbrain la compilaba en tu computadora (tarda y en equipos de 8 GB puede atorarse).
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Si ya estás en la v0.2.32, también.
+
 ## v0.2.32 · 14 dic 2026 · Elige tu modelo en un solo panel, notas de voz, documentos como en Notion y tu llamada de venta
 
 Esta versión junta todo lo que iba a salir en la v0.2.31 (que no llegó a publicarse) con lo nuevo de diciembre.

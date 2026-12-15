@@ -1,11 +1,11 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "bcee274002d7b81f94c2585341673448c1c7a9fa",
-    "commit": "bcee274002d7b81f94c2585341673448c1c7a9fa",
-    "fecha": "2026-12-14T14:42:19-06:00"
+    "ref": "a4698a26914effbb810e44603bfacbc0882e5029",
+    "commit": "a4698a26914effbb810e44603bfacbc0882e5029",
+    "fecha": "2026-12-15T05:59:13-06:00"
   },
-  "version": "0.2.32",
+  "version": "0.2.33",
   "allowlist": {
     "ruta": "docs/builds/empaquetado-2026-10-11/allowlist.yaml",
     "sha256": "82dd51e930ec1d65747cca7d0111596bea218ad8b1099d50e640ce48f97661d9"
@@ -1705,14 +1705,14 @@
       "origen": "allowlist:enlaces"
     },
     "CAPAS.json": {
-      "sha256": "c60762843ff9b279739b4969ab448b3470da5c1e08bd051658c95cbcee4032aa",
+      "sha256": "7b455533aefe69a9fe579570b25a37cbb6a1a5492e97975a9a0cdc34835b7e4b",
       "bytes": 1657,
       "modo": "644",
       "origen": "distribucion:CAPAS.json"
     },
     "CHANGELOG.md": {
-      "sha256": "6982f961a051a251fba757faa7d07f454ba201da662a799c796b40038a63c333",
-      "bytes": 102932,
+      "sha256": "d3e9c45237385d922f5e6968a7f8a3f01850ada112f588e4ea6d8fb4d8173d11",
+      "bytes": 103337,
       "modo": "644",
       "origen": "distribucion:CHANGELOG.md"
     },
@@ -1765,7 +1765,7 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/TELEFONO.plantilla.md"
     },
     "VERSION": {
-      "sha256": "da7ef2c650bd6d201778dd5b825d7e98dac63ed5b00c00bf127b03a1372e99e6",
+      "sha256": "32184eeb4002cad5b1e85217985dcd1f1af0e3719af2958b1b712cfd8a0a2554",
       "bytes": 7,
       "modo": "644",
       "origen": "distribucion:VERSION"
