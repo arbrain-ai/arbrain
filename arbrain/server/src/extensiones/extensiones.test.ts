@@ -5,7 +5,7 @@
  * instalación con el CLI de verdad en una carpeta de Claude Code temporal (no toca la del dueño).
  */
 import { execFile } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cumpleVersion, declarada, FORMA_FUENTE_EXT, idTarea, leerManifiesto, leerMensajePanel, textoDeAccion, urlDeAccion, type Manifiesto } from './modelo.js'
 import { archivoDelPanel, fuenteCatalogo, leerInstaladas, resolverFuenteExt } from './disco.js'
-import { darDeAlta, darDeBaja, leerIdTarea, prepararCorrida, type AlmacenTareas, type FilaTarea } from './tareas.js'
+import { buscarBashGit, darDeAlta, darDeBaja, ejecutorDeScript, leerIdTarea, prepararCorrida, type AlmacenTareas, type FilaTarea } from './tareas.js'
+import { esPrivado } from '../privado.js'
 import { atenderExtensiones, binarioClaude, cliReal, estado, type DepsTienda, type SalidaCli } from './tienda.js'
 
 const correr = promisify(execFile)
@@ -216,7 +217,7 @@ describe('tienda', () => {
     expect(llamadas[1]).toEqual(['install', 'demo@arbrain', '--scope', 'local'])
     expect(tareas.filas.map(f => [f.id, f.schedule])).toEqual([['ext-demo--semanal', '0 20 * * 0']])
     expect(readFileSync(llaves, 'utf8')).toBe('DEMO_API_KEY=k-123\n')
-    expect(statSync(llaves).mode & 0o777).toBe(0o600)
+    expect(esPrivado(llaves, 0o600)).toBe(true)
     const e = estado(d)
     const demo = e.extensiones[0]
     expect(demo.instalada).toMatchObject({ version: '0.1.0', ambito: 'local' })
@@ -319,6 +320,37 @@ describe('tareas en el scheduler', () => {
     expect(() => prepararCorrida('ext-demo--semanal', { ...ctx, archivoLlaves: llaves })).toThrow(/sale de la carpeta/)
     await atenderExtensiones('POST', '/extensiones/demo/quitar', new URLSearchParams(), {}, d)
     try { prepararCorrida('ext-demo--semanal', { ...ctx, archivoLlaves: llaves }); throw new Error('no lanzó') } catch (e) { expect((e as { sobra?: boolean }).sobra).toBe(true) }
+  })
+})
+
+describe('quién corre cada tipo de script de una extensión', () => {
+  const win = { SystemRoot: 'C:\\Windows', ProgramFiles: 'C:\\Program Files', LOCALAPPDATA: 'C:\\Users\\ana\\AppData\\Local' }
+  it('.sh: /bin/bash en Unix; en Windows el bash de Git for Windows, nunca el de System32 (WSL)', () => {
+    expect(ejecutorDeScript('.sh', '/x/a.sh', ['u'], {}, 'darwin')).toEqual({ cmd: '/bin/bash', args: ['/x/a.sh', 'u'] })
+    const git = 'C:\\Program Files\\Git\\bin\\bash.exe'
+    expect(ejecutorDeScript('.sh', 'C:\\x\\a.sh', ['u'], win, 'win32', p => p === git)).toEqual({ cmd: git, args: ['C:\\x\\a.sh', 'u'] })
+    expect(ejecutorDeScript('.sh', 'C:\\x\\a.sh', [], win, 'win32', p => p === 'C:\\Windows\\System32\\bash.exe')).toBeNull()
+    expect(buscarBashGit({ LOCALAPPDATA: 'C:\\Users\\ana\\AppData\\Local' }, p => p === 'C:\\Users\\ana\\AppData\\Local\\Programs\\Git\\bin\\bash.exe')).toBe('C:\\Users\\ana\\AppData\\Local\\Programs\\Git\\bin\\bash.exe')
+  })
+  it('.ps1: Windows PowerShell con RemoteSigned y -File, sin Bypass ni -Command; fuera de Windows no corre', () => {
+    const r = ejecutorDeScript('.ps1', 'C:\\x\\a.ps1', ['uno'], win, 'win32')!
+    expect(r.cmd).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+    expect(r.args).toEqual(['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', 'C:\\x\\a.ps1', 'uno'])
+    expect(JSON.stringify(r)).not.toMatch(/Bypass|-Command/i)
+    expect(ejecutorDeScript('.ps1', '/x/a.ps1', [], {}, 'linux')).toBeNull()
+  })
+  it('una tarea .sh o .ps1 de una extensión se resuelve con ese runner y no con una ruta fija', async () => {
+    const d = deps([])
+    await atenderExtensiones('POST', '/extensiones/demo/instalar', new URLSearchParams(), { consentimiento: true, llaves: { demo_api_key: 'k' } }, d)
+    const inst = leerInstaladas(config, cerebro).get('demo')!
+    const am = JSON.parse(readFileSync(join(inst.installPath, 'arbrain.json'), 'utf8'))
+    am.tareas[0].corre = './scripts/tarea.sh'
+    writeFileSync(join(inst.installPath, 'arbrain.json'), JSON.stringify(am))
+    writeFileSync(join(inst.installPath, 'scripts', 'tarea.sh'), 'echo ok\n')
+    const ctx = { cerebro, configDir: config, archivoLlaves: llaves, env: process.env }
+    if (process.platform !== 'win32') return expect(prepararCorrida('ext-demo--semanal', ctx).cmd).toBe('/bin/bash')
+    if (buscarBashGit()) expect(prepararCorrida('ext-demo--semanal', ctx).cmd).toMatch(/Git.*bash\.exe$/i)
+    else expect(() => prepararCorrida('ext-demo--semanal', ctx)).toThrow(/Git for Windows/)
   })
 })
 

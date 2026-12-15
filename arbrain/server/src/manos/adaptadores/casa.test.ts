@@ -2,12 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:net'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { AdaptadorCasa } from './casa.js'
 
 /** ArbrainManos falsa: mismo protocolo (JSON por líneas), respuestas fijas. */
 let servidor: Server
-const ruta = join(mkdtempSync(join(tmpdir(), 'manos-casa-')), 'manos.sock')
+const carpeta = mkdtempSync(join(tmpdir(), 'manos-casa-'))
+// Windows no abre sockets Unix en una ruta de archivo: el mismo protocolo se prueba por una tubería con nombre.
+const ruta = process.platform === 'win32' ? `\\\\.\\pipe\\${basename(carpeta)}` : join(carpeta, 'manos.sock')
 const pedidos: any[] = []
 
 beforeAll(async () => {

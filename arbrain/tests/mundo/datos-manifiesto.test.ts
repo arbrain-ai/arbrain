@@ -13,8 +13,8 @@ test('la ruta no sirve las carpetas internas del nodo DATOS', () => {
   assert.equal(resolverRuta(['.fuentes', 'cshapes-2.0', 'CShapes-2.0.geojson'], raiz), null)
   assert.equal(resolverRuta(['.herramientas', 'node', 'package.json'], raiz), null)
   assert.equal(resolverRuta(['vectores', '.sello.json'], raiz), null)
-  assert.equal(resolverRuta(['historia', '1950.geojson'], raiz), path.join(raiz, 'historia/1950.geojson'))
-  assert.equal(resolverRuta(['vectores', 'fisico-areas.geojson'], raiz), path.join(raiz, 'vectores/fisico-areas.geojson'))
+  assert.equal(resolverRuta(['historia', '1950.geojson'], raiz), path.resolve(raiz, 'historia/1950.geojson'))
+  assert.equal(resolverRuta(['vectores', 'fisico-areas.geojson'], raiz), path.resolve(raiz, 'vectores/fisico-areas.geojson'))
 })
 
 const MF = path.join(DIR_MUNDO(), 'manifiesto.json')

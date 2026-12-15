@@ -10,7 +10,7 @@ import { IDIOMAS, type Idioma } from '@/shared/i18n/idioma'
 import { idiomaActual, tr } from '@/shared/i18n/tr'
 
 /** Guarda el idioma y recarga. El shell guardado por el service worker se borra: la recarga trae el HTML del idioma nuevo. */
-export async function cambiarIdioma(idioma: Idioma): Promise<string | null> {
+export async function cambiarIdioma(idioma: Idioma, volver?: { alGuardar?: () => void; destino?: string }): Promise<string | null> {
   try {
     const r = await fetch('/api/idioma', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma }) })
     if (!r.ok) {
@@ -23,12 +23,14 @@ export async function cambiarIdioma(idioma: Idioma): Promise<string | null> {
   try {
     if ('caches' in window) for (const k of await caches.keys()) if (k.includes('pages')) await caches.delete(k)
   } catch { /* sin caché de páginas */ }
-  window.location.reload()
+  volver?.alGuardar?.()
+  if (volver?.destino) window.location.assign(volver.destino)
+  else window.location.reload()
   return null
 }
 
 /** Las dos opciones, una al lado de la otra. `compacto` es la versión de la bienvenida. */
-export function SelectorIdioma({ compacto = false }: { compacto?: boolean }) {
+export function SelectorIdioma({ compacto = false, volver }: { compacto?: boolean; volver?: { alGuardar?: () => void; destino?: string } }) {
   const actual = idiomaActual()
   const [guardando, setGuardando] = useState<Idioma | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -36,7 +38,7 @@ export function SelectorIdioma({ compacto = false }: { compacto?: boolean }) {
   const elegir = async (id: Idioma) => {
     if (id === actual || guardando) return
     setGuardando(id); setError(null)
-    const fallo = await cambiarIdioma(id)
+    const fallo = await cambiarIdioma(id, volver)
     if (fallo) { setError(fallo); setGuardando(null) }
   }
 

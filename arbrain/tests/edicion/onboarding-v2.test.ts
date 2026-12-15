@@ -103,10 +103,11 @@ test('sin token de la suscripción también en v2 (decisión del 12 oct)', () =>
 /** Un disco de mentira: rutas → { mtime, dir, cabeza }. */
 function disco(archivos: Record<string, { m?: number; dir?: boolean; cabeza?: string }>): Fs {
   const hijos = (p: string) => [...new Set(Object.keys(archivos).filter(k => k.startsWith(p + '/')).map(k => k.slice(p.length + 1).split('/')[0]))]
+  const posix = (p: string) => p.replaceAll('\\', '/')
   return {
-    readdirSync: (p) => { const h = hijos(p); if (!h.length && !archivos[p]?.dir) throw new Error('ENOENT'); return h },
-    statSync: (p) => { const a = archivos[p]; const dir = a?.dir ?? hijos(p).length > 0; if (!a && !dir) throw new Error('ENOENT'); return { mtimeMs: a?.m ?? 0, isDirectory: () => dir } },
-    cabeza: (p) => archivos[p]?.cabeza ?? '',
+    readdirSync: (r) => { const p = posix(r), h = hijos(p); if (!h.length && !archivos[p]?.dir) throw new Error('ENOENT'); return h },
+    statSync: (r) => { const p = posix(r), a = archivos[p]; const dir = a?.dir ?? hijos(p).length > 0; if (!a && !dir) throw new Error('ENOENT'); return { mtimeMs: a?.m ?? 0, isDirectory: () => dir } },
+    cabeza: (p) => archivos[posix(p)]?.cabeza ?? '',
   }
 }
 
@@ -139,5 +140,5 @@ test('contar lo que se puede traer: sin sesiones del SDK, sin hilos laterales, s
 test('nunca recorre Documentos ni Escritorio (aviso de permisos de macOS) ni lee más que la cabeza', () => {
   for (const r of RAICES_CODIGO) assert.doesNotMatch(r, /Documents|Desktop|Documentos|Escritorio|Downloads/)
   assert.doesNotMatch(fuente('src/features/primer-arranque/v2/negocio-local.ts'), /readFileSync/)
-  assert.equal(join('/h', ''), '/h')
+  assert.equal(join('/h', ''), join('/h'))
 })

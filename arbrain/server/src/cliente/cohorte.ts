@@ -9,10 +9,11 @@
  *   datos, dado con el secreto de la app, no por el modelo) y `ARBRAIN_COHORTE_URL` no vacío. Por defecto está vacío.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { esEdicionCliente } from '../edicion.js'
+import { escribirPrivado as guardarPrivado } from '../privado.js'
 
 export const VERSION_CONSENTIMIENTO = 1
 const MAX_DIAS = 30
@@ -25,9 +26,7 @@ const dirCohorte = () => join(process.env.ARBRAIN_DATA_DIR || join(process.env.A
 export const urlCohorte = () => (process.env.ARBRAIN_COHORTE_URL ?? '').trim()
 
 function escribirPrivado(ruta: string, datos: unknown): void {
-  mkdirSync(join(ruta, '..'), { recursive: true, mode: 0o700 })
-  writeFileSync(`${ruta}.tmp`, JSON.stringify(datos, null, 1), { mode: 0o600 })
-  renameSync(`${ruta}.tmp`, ruta)
+  guardarPrivado(ruta, JSON.stringify(datos, null, 1))
 }
 function leerJson<T>(ruta: string): T | null { try { return JSON.parse(readFileSync(ruta, 'utf8')) as T } catch { return null } }
 

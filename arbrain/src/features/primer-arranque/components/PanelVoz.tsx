@@ -6,7 +6,7 @@
  * Dictar necesita una llave de Groq (gratis). Igual que las llaves del chat: va del campo al llavero del sistema por la
  * app (`llave_guardar`), el daemon la recibe por stdin al reiniciarse y la pantalla solo vuelve a ver si existe y su
  * vista enmascarada. «Probar» le pide al daemon que la use contra Groq (sin gastar audio).
- * «Escuchar» no necesita nada: lee con la mejor voz en español del dispositivo. Con una llave de LemonFox (opcional, de
+ * «Escuchar» no necesita nada: lee con la misma voz del dispositivo que el lector del chat (la del idioma de voz preferido). Con una llave de LemonFox (opcional, de
  * pago; v0.2.10, grupal del 23 oct: «la voz por defecto en Windows es fea») lee con la voz de LemonFox.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -19,18 +19,9 @@ import {
 } from '../lib/llaves'
 import { Aviso, BotonQuitar, EstadoGuardada } from './PanelLlaves'
 import { ElegirVozLemonfox } from './ElegirVozLemonfox'
-import { mejorVozEspanol, mejorVozIngles } from '@/features/chat/lib/chat-speech'
-import { consejoSinVozEspanol, idiomaDeRespaldo, idiomaPreferido, idiomaPreferidoIngles, plataformaDe } from '@/features/chat/lib/voz-sistema'
+import { langDeRespaldoLector, vozDelLector } from '@/features/chat/lib/chat-speech'
+import { consejoSinVozEspanol, plataformaDe } from '@/features/chat/lib/voz-sistema'
 import { enIngles, tr, trMarca, trNodos } from '@/shared/i18n'
-
-/**
- * La voz que usará el lector (chat-speech.ts › currentVoice): con English, la mejor voz inglesa también en Apple; en
- * español, la mejor en español fuera de Apple (en Apple suena la del sistema, Juan).
- */
-function vozDelLector<V extends { name: string; lang: string; localService?: boolean; default?: boolean }>(voces: readonly V[], mac: boolean): V | null {
-  if (enIngles()) return mejorVozIngles(voces, idiomaPreferidoIngles(navigator.languages))
-  return mac ? null : mejorVozEspanol(voces, idiomaPreferido(navigator.languages))
-}
 
 const MENSAJE: Record<string, string> = {
   falta_llave: trMarca('Tu Arbrain todavía no ve la llave. Espera unos segundos y prueba de nuevo.'),
@@ -212,14 +203,11 @@ function VozDelSistema() {
   useEffect(() => {
     const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
     if (!synth) return
-    // Apple: el lector no fija voz en español (suena la de Contenido hablado, chat-speech › currentVoice); no se adivina su
-    // nombre. Con English sí la elige por nombre.
     const mac = plataformaDe(navigator.userAgent) === 'mac'
-    if (mac && !enIngles()) { setVoz({ nombre: null, hay: true }); return }
     const leer = () => {
       const voces = synth.getVoices()
       if (!voces.length) return
-      const v = vozDelLector(voces, mac)
+      const v = vozDelLector(voces)
       setVoz({ nombre: v?.name ?? null, hay: !!v || mac })
     }
     leer()
@@ -233,10 +221,8 @@ function VozDelSistema() {
     const synth = window.speechSynthesis
     synth.cancel()
     const u = new SpeechSynthesisUtterance(tr('Hola, así te leo las respuestas.'))
-    const mac = plataformaDe(navigator.userAgent) === 'mac'
-    const v = vozDelLector(synth.getVoices(), mac)
-    // La prueba suena con la misma voz que el lector (voz-sistema.ts › idiomaDeRespaldo: en Mac, es-MX = Juan).
-    if (v) { u.voice = v; u.lang = v.lang } else u.lang = idiomaDeRespaldo(navigator.languages, mac)
+    const v = vozDelLector(synth.getVoices())
+    if (v) { u.voice = v; u.lang = v.lang } else u.lang = langDeRespaldoLector()
     synth.speak(u)
   }
   if (!voz.hay) return <p className="mt-2 text-[12.5px] leading-relaxed text-warning">{tr(consejoSinVozEspanol(plataformaDe(navigator.userAgent)))}</p>

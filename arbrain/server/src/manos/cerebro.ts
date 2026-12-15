@@ -18,10 +18,11 @@
  * Uso: `npx tsx src/manos/cerebro.ts "abre YouTube, busca Prankedy…"`.
  */
 import { DUENO, DUENO_M } from '../dueno.js'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { carpetaPrivada } from '../privado.js'
 import { query, createSdkMcpServer, tool, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Adaptador, Decisor, Observacion } from './contrato.js'
 import { ejecutarManos, Frescura, type SinkBitacora } from './herramientas.js'
@@ -429,10 +430,10 @@ async function capturarNativa(manos: Adaptador, ventana?: number, pid?: number):
 }
 
 /** PNG de una pestaña propia por el depurador de la extensión (no la trae al frente). */
-async function capturarWeb(web: SesionWeb, pestana: number): Promise<string | undefined> {
+export async function capturarWeb(web: SesionWeb, pestana: number): Promise<string | undefined> {
   const { png } = await conTope(web.canal.llamar<{ png: string }>('captura', { pestana }), 4000)
   if (!png) return undefined
-  const dir = join(dirWeb(), 'capturas'); mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const dir = join(dirWeb(), 'capturas'); carpetaPrivada(dir)
   const ruta = join(dir, `${Date.now()}-${pestana}.png`)
   writeFileSync(ruta, Buffer.from(png, 'base64'), { mode: 0o600 })
   return ruta

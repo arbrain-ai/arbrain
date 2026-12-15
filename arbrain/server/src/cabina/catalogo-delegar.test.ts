@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { buscarModelo, resolverEleccion, type Catalogo } from './catalogo-delegar.js'
@@ -82,7 +82,7 @@ describe('guardianes: una sola fuente del default de modelo', () => {
   })
   it('ningún literal de modelo Claude en server/src/cabina fuera de harness/claude.ts y juez.ts', () => {
     const permitidos = new Set(['harness/claude.ts', 'juez.ts'])
-    const fuera = archivos(raiz).map(f => relative(raiz, f)).filter(f => !permitidos.has(f) && /claude-(opus|sonnet|haiku|fable)-\d/.test(readFileSync(join(raiz, f), 'utf8')))
+    const fuera = archivos(raiz).map(f => relative(raiz, f).split(sep).join('/')).filter(f => !permitidos.has(f) && /claude-(opus|sonnet|haiku|fable)-\d/.test(readFileSync(join(raiz, f), 'utf8')))
     expect(fuera, `literales de modelo fuera de la fuente única: ${fuera.join(', ')}`).toEqual([])
   })
   it('la ayuda de delegar cita los defaults reales de cada adaptador (y la variable que los cambió)', () => {

@@ -1,5 +1,6 @@
 //! Red team 4 M4-3: en la edición cliente el socket del motor exige el token por apertura que la app le da por stdin.
 //! Pruebas con el BINARIO real en carpetas aisladas de /tmp; nunca tocan el motor de Daniel.
+#![cfg(unix)]
 
 use arbrain_motor::client::{ensure_con_token, Conn};
 use arbrain_motor::proto::*;

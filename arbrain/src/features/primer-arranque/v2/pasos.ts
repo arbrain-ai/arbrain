@@ -32,6 +32,7 @@ export const RIEL_V2: Record<PasoV2, string> = {
  */
 export const DESTINO_V1: Record<Paso, { en: PasoV2 | 'inicio' | 'ajustes'; como: string }> = {
   bienvenida: { en: 'entra', como: 'El nombre sale de tu cuenta de Google y se puede corregir ahí mismo.' },
+  idioma: { en: 'ajustes', como: 'Ajustes › Idioma › «Asistente de idioma y voz»: el idioma de la app y, aparte, las voces y la lectura de pantalla.' },
   legal: { en: 'entra', como: 'Casilla bajo el botón de entrar, con la misma versión de los textos (clickwrap).' },
   llaves: { en: 'agente', como: 'Tu suscripción por el login propio de Claude Code; OpenRouter y la llave quedan en «Otras formas».' },
   autonomia: { en: 'agente', como: '«Cómo trabaja tu socio»: Autónomo recomendado con sus dos casillas vacías, y que use tu pantalla.' },

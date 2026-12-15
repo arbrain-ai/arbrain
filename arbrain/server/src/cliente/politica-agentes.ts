@@ -26,6 +26,7 @@ import { nombraAccion } from '../manos/cubre.js'
 import { existsSync, globSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { DIR_ARBRAIN } from '../edicion.js'
 import { analizarShell, type ComandoSimple } from './shell.js'
 import { accionIrreversible, type CategoriaConfirmacion } from './confirmaciones.js'
@@ -570,6 +571,9 @@ export function destinoEnVoz(destino: string, voz: readonly string[] | undefined
 }
 
 const RM_RECURSIVO = (args: string[]) => args.some(w => w === '--recursive' || /^-[a-zA-Z]*[rR][a-zA-Z]*$/.test(w))
+const BORRA_WINDOWS = new Set(['remove-item', 'ri', 'del', 'erase', 'rd'])
+const RECURSIVO_POWERSHELL = (args: string[]) => args.some(w => /^-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?$/i.test(w))
+const igualRuta = (a: string, b: string) => WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b
 
 /**
  * R4: borrado masivo con Bash. Devuelve el motivo para negar o null. `rm -r` de la carpeta del cerebro entera, de una
@@ -579,19 +583,23 @@ const RM_RECURSIVO = (args: string[]) => args.some(w => w === '--recursive' || /
  */
 export function borradoMasivo(cmd: string, ctx: ContextoPolitica): string | null {
   if (/\bfind\b[^|;&]*\s-delete\b/.test(cmd)) return tr('borrar con find -delete no se puede acotar: borra archivo por archivo o pídele a la persona que lo haga')
-  if (/(?:^|[;&|]\s*)(?:del|erase|rd|rmdir)\s+\/[sq]/i.test(cmd)) return tr('borrado recursivo del Explorador (del /s, rd /s)')
+  if (/(?:^|[;&|]\s*)(?:del|erase|rd|rmdir)\b[^;&|]*\s\/[sq]\b/i.test(cmd)) return tr('borrado recursivo del Explorador (del /s, rd /s)')
   const a = analizarShell(cmd, ctx.usuario)
-  if (!a.ok) return /\brm\s+-[a-zA-Z]*[rR]/.test(cmd) ? tr('rm -r dentro de un comando que no se puede verificar entero') : null
+  if (!a.ok) {
+    if (/\brm\s+-[a-zA-Z]*[rR]/.test(cmd)) return tr('rm -r dentro de un comando que no se puede verificar entero')
+    return /\b(?:remove-item|ri)\b[^;&|]*\s-r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?\b/i.test(cmd) ? tr('Remove-Item -Recurse dentro de un comando que no se puede verificar entero') : null
+  }
   const cwds = [ctx.cwd]
   const raices = [ctx.home, ...(ctx.abiertas ?? [])]
   for (const c of a.comandos) {
     const argv = c.argv.map(w => w.texto)
-    const base = basename(argv[0] ?? '')
-    if (base === 'cd' && argv[1]) { cwds.push(rutaReal(expandirRuta(argv[1], ctx, cwds[cwds.length - 1]))); continue }
-    if (!['rm', 'unlink', 'trash', 'shred', 'rmdir'].includes(base)) continue
+    const base = basename(argv[0] ?? '').replace(/\.(?:exe|cmd|bat)$/i, '')
+    const baseWin = base.toLowerCase()
+    if ((base === 'cd' || baseWin === 'set-location' || baseWin === 'sl') && argv[1]) { cwds.push(rutaReal(expandirRuta(argv[1], ctx, cwds[cwds.length - 1]))); continue }
+    if (!['rm', 'unlink', 'trash', 'shred', 'rmdir'].includes(base) && !BORRA_WINDOWS.has(baseWin)) continue
     const args = argv.slice(1)
     const rutas = args.filter(w => !w.startsWith('-'))
-    const recursivo = base === 'rm' && RM_RECURSIVO(args)
+    const recursivo = (base === 'rm' && RM_RECURSIVO(args)) || (BORRA_WINDOWS.has(baseWin) && RECURSIVO_POWERSHELL(args))
     let total = 0
     for (const r of rutas) {
       if (/\$/.test(r)) return tr('rm con una ruta que no se puede verificar ({ruta})', { ruta: r })
@@ -603,7 +611,7 @@ export function borradoMasivo(cmd: string, ctx: ContextoPolitica): string | null
         const real = rutaReal(expandirRuta(ruta, ctx, cwd))
         const raiz = raices.find(x => dentroDe(real, x))
         if (!raiz) return tr('borrar fuera de tu cerebro y de tus carpetas abiertas ({ruta})', { ruta: real })
-        if (recursivo && real === raiz) return real === ctx.home ? tr('rm -r de la carpeta entera de tu cerebro') : tr('rm -r de una carpeta abierta entera ({ruta})', { ruta: real })
+        if (recursivo && igualRuta(real, raiz)) return real === ctx.home ? tr('rm -r de la carpeta entera de tu cerebro') : tr('rm -r de una carpeta abierta entera ({ruta})', { ruta: real })
       }
     }
     if (total > MAX_BORRADO_AUTONOMO) return tr('borrar {n} archivos en un paso (tope {tope}): hazlo por partes o que lo haga la persona', { n: total, tope: MAX_BORRADO_AUTONOMO })
@@ -1007,7 +1015,9 @@ export function rutaSecretaEnInput(input: unknown, ctx: ContextoPolitica): strin
       if (!t || t.length > 1024 || /[\r\n]/.test(t)) return null
       if (!PARECE_RUTA.test(t) && !ARCHIVO_SECRETO.test(t)) return null
       let ruta = t
-      if (/^file:\/\//i.test(ruta)) { try { ruta = decodeURIComponent(new URL(ruta).pathname) } catch { return null } }
+      if (/^file:\/\//i.test(ruta)) {
+        try { ruta = WINDOWS ? fileURLToPath(ruta) : decodeURIComponent(new URL(ruta).pathname) } catch { return null }
+      }
       const r = veredictoRuta(ruta, 'leer', ctx)
       return r.tipo === 'secreta' ? r.motivo : null
     }

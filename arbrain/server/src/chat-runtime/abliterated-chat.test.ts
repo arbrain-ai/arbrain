@@ -56,7 +56,7 @@ describe('espacio abliterated: edición del alumno (v0.2.23, su propia llave)', 
     } finally { vaciarCofreParaPruebas() }
   })
   it('su carpeta de Claude Code vive dentro de los datos de su Arbrain', () => {
-    expect(configAbliterated(true, { ARBRAIN_DATA_DIR: '/datos/daemon' })).toBe('/datos/daemon/claude-abliterated')
+    expect(configAbliterated(true, { ARBRAIN_DATA_DIR: '/datos/daemon' })).toBe(join('/datos/daemon', 'claude-abliterated'))
     expect(configAbliterated(false, { ARBRAIN_DATA_DIR: '/datos/daemon' })).toBe(CONFIG_ABLITERATED)
   })
 })

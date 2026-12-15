@@ -17,6 +17,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { DUENO } from '../dueno.js'
+import { bashDeScripts } from './rutas-so.js'
 
 const run = promisify(execFile)
 export type Aislamiento = 'worktree' | 'carpeta'
@@ -60,7 +61,11 @@ const WT = () => join(dirname(fileURLToPath(import.meta.url)), '../../scripts/wo
 export const puertoReal = (): PuertoAislamiento => ({
   repo: repoPrincipal(),
   dev: join(homedir(), 'Developer'),
-  wt: async args => (await run('/bin/bash', [WT(), ...args], { timeout: 180_000, maxBuffer: 1 << 20 })).stdout,
+  wt: async args => {
+    const bash = bashDeScripts()
+    if (!bash) throw new Error('Falta Git for Windows (su bash) para crear el worktree.')
+    return (await run(bash, [WT(), ...args], { timeout: 180_000, maxBuffer: 1 << 20, windowsHide: true })).stdout
+  },
   existe: existsSync,
   ramaExiste: async (repo, rama) => run('git', ['-C', repo, 'rev-parse', '-q', '--verify', `refs/heads/${rama}`], { timeout: 10_000 }).then(() => true, () => false),
   raizGit: async ruta => {

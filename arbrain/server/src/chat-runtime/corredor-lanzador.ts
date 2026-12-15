@@ -17,6 +17,12 @@ export interface LanzadorOptions {
   onLaunch?: (info: { entry: string; stamp: string }) => void
 }
 
+/** `windowsHide`: sin él un proceso desacoplado abre una consola visible en Windows cada vez que se lanza. */
+export const opcionesDeLanzamiento = (cwd: string, salida: number, env: NodeJS.ProcessEnv = process.env) => ({
+  cwd, detached: true, windowsHide: true, stdio: ['ignore', salida, salida] as ['ignore', number, number],
+  env: { ...env, ARBRAIN_CORREDOR_PARENT: String(process.pid) },
+})
+
 /**
  * Asegura un corredor vivo, que no se esté retirando y con el código actual, cuando hay
  * turnos en cola. Es la única forma en que el agent-server «ejecuta» un turno con el corredor
@@ -48,10 +54,7 @@ export class CorredorLanzador {
     mkdirSync(dirname(this.options.logFile), { recursive: true })
     const out = openSync(this.options.logFile, 'a')
     try {
-      const child = spawn(process.execPath, [...process.execArgv, entry], {
-        cwd: this.options.cwd, detached: true, stdio: ['ignore', out, out],
-        env: { ...process.env, ARBRAIN_CORREDOR_PARENT: String(process.pid) },
-      })
+      const child = spawn(process.execPath, [...process.execArgv, entry], opcionesDeLanzamiento(this.options.cwd, out))
       child.on('error', () => { /* el siguiente pulso vuelve a intentarlo tras el enfriamiento */ })
       child.unref()
     } finally { closeSync(out) }

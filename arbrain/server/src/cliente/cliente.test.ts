@@ -4,11 +4,12 @@
  * y monitoreo de cohorte opt-in. Nada toca la red real ni las carpetas de Daniel: todo en temporales.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, writeFileSync, statSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { esEdicionCliente } from '../edicion.js'
+import { esPrivado } from '../privado.js'
 import { prepararEntornoCliente, sembrarAgregados, sembrarCerebro, MARCA_SEMBRADO } from './arranque.js'
 import { haySecretoConfirmar, secretoConfirmarValido, fijarSecretoConfirmarParaPruebas } from './secreto.js'
 import { secreto } from './cofre.js'
@@ -69,7 +70,7 @@ describe('arranque (contrato §2)', () => {
     expect(secretoConfirmarValido('secreto-app')).toBe(true)
     expect(secretoConfirmarValido('otro-secreto')).toBe(false)
     expect(existsSync(ws)).toBe(true)
-    if (process.platform !== 'win32') for (const d of ['', 'store', 'config', 'claude', 'cohorte']) expect(statSync(join(data, d)).mode & 0o777).toBe(0o700)
+    for (const d of ['', 'store', 'config', 'claude', 'cohorte']) expect(esPrivado(join(data, d), 0o700)).toBe(true)
   })
 })
 
@@ -236,7 +237,7 @@ describe('monitoreo de cohorte (contrato §7)', () => {
     const fetcher = (async (url: string, init: RequestInit) => { llamadas.push({ url, cuerpo: String(init.body) }); return new Response('{}', { status: 200 }) }) as unknown as typeof fetch
     expect(await c.enviar(fetcher)).toBe('sin_consentimiento')
     c.fijarConsentimiento(true)
-    if (process.platform !== 'win32') expect(statSync(join(dir, 'consentimiento.json')).mode & 0o777).toBe(0o600)
+    expect(esPrivado(join(dir, 'consentimiento.json'), 0o600)).toBe(true)
     expect(await c.enviar(fetcher)).toBe('sin_url')
     expect(llamadas).toHaveLength(0)
     process.env.ARBRAIN_COHORTE_URL = 'https://receptor.prueba/cohorte'

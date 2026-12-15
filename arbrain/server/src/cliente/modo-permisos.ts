@@ -21,9 +21,10 @@
  *
  * Vive en `<ARBRAIN_CONFIG_DIR>/permisos.json` (carpeta protegida de la app). Instalación de Daniel: no se usa.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { aceptacionCoincide, VERSION_AUTONOMIA } from './consentimiento-autonomia.js'
 import { tr, trMarca } from '../i18n/tr.js'
 
@@ -77,7 +78,7 @@ const SIN_DATOS = (): MisDatos => ({ telefono: '', correo: '' })
 const MAX_HISTORIAL = 200
 
 const archivo = () => join(DIR_ARBRAIN(), 'permisos.json')
-let cache: { ruta: string; mtime: number; estado: EstadoPermisos } | null = null
+let cache: { ruta: string; crudo: string; estado: EstadoPermisos } | null = null
 const DEFECTO = (): EstadoPermisos => ({ modo: MODO_POR_DEFECTO, consentimiento: null, reaceptar: false, migracion: null, historialModo: [], misDatos: SIN_DATOS() })
 
 const texto = (v: unknown, max = 60) => typeof v === 'string' ? v.slice(0, max) : ''
@@ -129,9 +130,11 @@ export function estadoPermisos(): EstadoPermisos {
   try {
     const p = archivo()
     if (!existsSync(p)) return DEFECTO()
-    const mtime = statSync(p).mtimeMs
-    if (cache && cache.ruta === p && cache.mtime === mtime) return cache.estado
-    const j = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>
+    // La caché compara el contenido y no el mtime: en Windows el reloj avanza a saltos de ~15 ms y una reescritura
+    // dentro del mismo salto conserva el mtime, con lo que se seguía leyendo el modo anterior.
+    const crudo = readFileSync(p, 'utf8')
+    if (cache && cache.ruta === p && cache.crudo === crudo) return cache.estado
+    const j = JSON.parse(crudo) as Record<string, unknown>
     const consentimiento = leerConsentimiento(j.consentimiento)
     // Versiones anteriores: «libre» (con o sin el freno quitado) baja a «carpeta» y queda marcado para la migración.
     const sinFrenoViejo = !!j.sinFreno && typeof j.sinFreno === 'object' && typeof (j.sinFreno as { desde?: unknown }).desde === 'number'
@@ -144,7 +147,7 @@ export function estadoPermisos(): EstadoPermisos {
       else if (!aceptacionCoincide(consentimiento.version, consentimiento.sha256)) { modo = 'carpeta'; reaceptar = true }
     }
     const estado: EstadoPermisos = { modo, consentimiento, reaceptar, migracion, historialModo: leerHistorial(j.historialModo, j.historialFreno), misDatos: leerMisDatos(j.misDatos) }
-    cache = { ruta: p, mtime, estado }
+    cache = { ruta: p, crudo, estado }
     return estado
   } catch { return DEFECTO() }
 }
@@ -158,7 +161,7 @@ function escribir(e: Guardado, ahora: number): void {
   const p = archivo()
   // Cambiar de modo o retirar el consentimiento no borra «mis datos»: se conservan salvo que se escriban a propósito.
   const mis = e.misDatos ?? estadoPermisos().misDatos
-  mkdirSync(dirname(p), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(p))
   const cuerpo = {
     modo: e.modo, cambiado: ahora,
     ...(e.consentimiento ? { consentimiento: e.consentimiento } : {}),

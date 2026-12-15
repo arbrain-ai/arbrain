@@ -8,7 +8,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, s
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildAttachmentMessage, carpetaAdjuntosWeb, copiarAdjuntoLocal, nombreAdjuntoLocal, NOMBRE_ADJUNTO_LOCAL } from '../media.js'
+import { buildAttachmentMessage, carpetaAdjuntosWeb, copiarAdjuntoLocal, nombreAdjuntoLocal, nombreOriginalDeAdjunto, NOMBRE_ADJUNTO_LOCAL } from '../media.js'
 import { contextoPolitica, decidirHerramienta, fuenteExterna } from './politica-agentes.js'
 
 let raiz = '', web = '', uploads = '', datosDaemon = '', home = ''
@@ -60,6 +60,10 @@ describe('copia a uploads (sin red)', () => {
     expect(buildAttachmentMessage(img)).toBe(`Analyze this image: ${img}`)
     const pdf = copiarAdjuntoLocal(`http://127.0.0.1:4310/api/storage/adjunto/${PDF}`, { carpeta: web, uploads, cliente: true })
     expect(buildAttachmentMessage(pdf)).toBe(`Read and analyze this file: ${pdf} (filename: Estado-de-cuenta.pdf)`)
+  })
+  it('el nombre original sale de una ruta con las barras de la plataforma y de una URL', () => {
+    expect(nombreOriginalDeAdjunto(join(uploads, 'chat-1761150000000-a1b2c3-Estado-de-cuenta.pdf'))).toBe('Estado-de-cuenta.pdf')
+    expect(nombreOriginalDeAdjunto('https://x.test/api/storage/adjunto/chat-1761150000000-a1b2c3-Mi%20nota.pdf?v=1')).toBe('Mi nota.pdf')
   })
   it('no sigue enlaces simbólicos ni inventa archivos', () => {
     expect(() => copiarAdjuntoLocal('http://127.0.0.1:4310/api/storage/adjunto/chat-1761150000000-ffffff.png', { carpeta: web, uploads, cliente: true })).toThrow()

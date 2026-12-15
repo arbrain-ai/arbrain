@@ -11,7 +11,7 @@
  * llaves que la tarea declara en `necesita` (como `YOUTUBE_DATA_API_KEY`). Nada más del daemon llega al hijo: ni sus
  * tokens ni la llave de Claude del alumno. `PYTHONDONTWRITEBYTECODE=1`: la carpeta instalada es de solo lectura.
  */
-import { delimiter, extname, join, resolve } from 'node:path'
+import { delimiter, extname, join, resolve, win32 } from 'node:path'
 import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dentro, dirDatos, entornoDeLlaves, leerInstaladas, manifiestoDe } from './disco.js'
@@ -87,7 +87,8 @@ export interface ContextoCorrida {
 export interface Corrida { cmd: string; args: string[]; cwd: string; env: Record<string, string>; timeoutMs: number; extension: string; tarea: string }
 
 export const PLAZO_TAREA_MS = 30 * 60_000
-const CARPETAS_EXTRA = ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local/bin'), '/usr/bin', '/bin']
+// En Windows `\usr\bin` cuelga de la raíz del disco, donde cualquier usuario puede crear carpetas: no se busca ahí.
+const CARPETAS_EXTRA = process.platform === 'win32' ? [join(homedir(), '.local/bin')] : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local/bin'), '/usr/bin', '/bin']
 const BASE_ENV = ['HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP']
 
 export const rutaDeBusqueda = (env: NodeJS.ProcessEnv) => [...new Set([...(env.PATH ?? '').split(delimiter).filter(Boolean), ...CARPETAS_EXTRA])]
@@ -143,12 +144,44 @@ export function prepararCorrida(id: string, ctx: ContextoCorrida): Corrida {
     const py = buscarPrograma('python3', ctx.env) ?? buscarPrograma('python', ctx.env)
     if (!py) throw new ErrorTareaExtension(`«${m.nombre}» necesita python3 y no lo encuentro en esta computadora.`)
     cmd = py; args = [script, ...t.argumentos]
-  } else if (ext === '.sh') {
-    cmd = '/bin/bash'; args = [script, ...t.argumentos]
+  } else if (ext === '.sh' || ext === '.ps1') {
+    const r = ejecutorDeScript(ext, script, t.argumentos, ctx.env)
+    if (!r) throw new ErrorTareaExtension(ext === '.sh'
+      ? `«${m.nombre}» necesita Git for Windows (su bash) para correr «${t.corre}» y no lo encuentro en esta computadora.`
+      : `«${t.corre}» es un script de PowerShell y solo corre en Windows.`)
+    cmd = r.cmd; args = r.args
   } else if (ext === '.mjs' || ext === '.js' || ext === '.cjs') {
     cmd = process.execPath; args = [script, ...t.argumentos]
   } else {
     cmd = script; args = [...t.argumentos]
   }
   return { cmd, args, cwd: ctx.cerebro, env, timeoutMs: PLAZO_TAREA_MS, extension: ref.extension, tarea: ref.tarea }
+}
+
+const existeArchivo = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
+
+/** El bash de Git for Windows. No el `bash.exe` de System32 (WSL), que no ve estas rutas. */
+export function buscarBashGit(env: NodeJS.ProcessEnv = process.env, existe: (p: string) => boolean = existeArchivo): string | null {
+  const bases = [env.ProgramW6432, env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs')].filter((b): b is string => !!b)
+  for (const b of bases) for (const rel of [['Git', 'bin', 'bash.exe'], ['Git', 'usr', 'bin', 'bash.exe']]) {
+    const p = win32.join(b, ...rel)
+    if (existe(p)) return p
+  }
+  return null
+}
+
+/**
+ * Quién corre un script de extensión según su extensión. `.sh`: `/bin/bash` en Unix, el bash de Git for Windows en Windows.
+ * `.ps1`: solo Windows PowerShell con `RemoteSigned` en el proceso (no `Bypass`): corre lo local y rechaza lo marcado como
+ * descargado de internet sin firma; la carpeta de la extensión la dejó Claude Code por git, no el navegador.
+ */
+export function ejecutorDeScript(ext: '.sh' | '.ps1', script: string, argumentos: string[], env: NodeJS.ProcessEnv = process.env, plataforma: NodeJS.Platform = process.platform, existe: (p: string) => boolean = existeArchivo): { cmd: string; args: string[] } | null {
+  if (ext === '.sh') {
+    if (plataforma !== 'win32') return { cmd: '/bin/bash', args: [script, ...argumentos] }
+    const bash = buscarBashGit(env, existe)
+    return bash ? { cmd: bash, args: [script, ...argumentos] } : null
+  }
+  if (plataforma !== 'win32') return null
+  const ps = win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  return { cmd: ps, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script, ...argumentos] }
 }

@@ -31,7 +31,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { EJES_PAGO, etiqueta, rellenar, type Config, type ConfigV3, type Fichas, type Preguntas, type Prompts } from './datos.js'
 import { jeffreys, normal } from './fase1.js'
 import { extraerJson, llamarClaude, modeloPara, entornoCasa, type Lanzador, type Lectura, type ModeloElegido } from './modelo.js'
@@ -507,7 +507,7 @@ export function medirV3(dir: string): MedidoV3 {
     for (const n of readdirSync(d).sort()) {
       const p = join(d, n)
       if (statSync(p).isDirectory()) { andar(p); continue }
-      if (!REG.test(relative(dir, p))) continue
+      if (!REG.test(relative(dir, p).split(sep).join('/'))) continue
       const r = leerJson<RegistroV3>(p)
       m.registros++; m.llamadas += r.intentos; m.reintentos += r.intentos - 1; m.segundosLlamadas += r.segundos; m.tokens += r.tokens ?? 0; m.costoListaUsd += r.costoListaUsd ?? 0
       m.erroresFormato += r.erroresFormato ?? 0; m.reparaciones += r.reparaciones?.length ?? 0; m.erroresProceso += r.erroresProceso ?? 0

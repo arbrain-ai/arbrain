@@ -13,9 +13,10 @@
  *
  * Sin estado ni red; cada función recibe sus rutas (las pruebas usan carpetas temporales).
  */
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeSync, closeSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { escribirPrivado } from '../privado.js'
 import { declarada, esNombreExtension, leerManifiesto, MARKETPLACE, type LecturaExt, type Manifiesto } from './modelo.js'
 
 type Env = Record<string, string | undefined>
@@ -237,11 +238,7 @@ export function guardarLlaves(archivo: string, m: Manifiesto, nuevas: Record<str
   const vars = new Set(aGuardar.map(([k]) => varDe(k)))
   let previas: string[] = []
   try { previas = readFileSync(archivo, 'utf8').split('\n').filter(ln => ln.trim() && !vars.has(ln.slice(0, ln.indexOf('=')).trim())) } catch { /* nuevo */ }
-  const dir = archivo.slice(0, archivo.length - basename(archivo).length)
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const fd = openSync(archivo, 'w', 0o600)
-  try { writeSync(fd, [...previas, ...aGuardar.map(([k, v]) => `${varDe(k)}=${v.trim()}`)].join('\n') + '\n') } finally { closeSync(fd) }
-  chmodSync(archivo, 0o600)
+  escribirPrivado(archivo, [...previas, ...aGuardar.map(([k, v]) => `${varDe(k)}=${v.trim()}`)].join('\n') + '\n')
   return aGuardar.map(([k]) => k)
 }
 

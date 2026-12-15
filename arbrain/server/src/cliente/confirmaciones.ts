@@ -665,7 +665,7 @@ const BASH_IRREVERSIBLE: Array<{ re: RegExp; categoria: CategoriaConfirmacion; q
   { re: /\bgh\s+(?:release\s+create|pr\s+(?:create|merge)|repo\s+(?:create|delete)|issue\s+create|gist\s+create)\b/, categoria: 'publicar', que: trMarca('Publicar en GitHub') },
   { re: /\b(?:vercel|netlify|firebase|fly|flyctl|wrangler|railway)\b[^|;&]*\b(?:deploy|publish|--prod)\b|\bdocker\s+push\b/, categoria: 'publicar', que: trMarca('Desplegar o publicar') },
   { re: /(?:^|[;&|(]\s*|\s)(?:rm|rmdir|unlink|shred|trash)\s+\S/, categoria: 'borrar', que: trMarca('Borrar archivos') },
-  { re: /\bfind\b[^|;&]*\s-delete\b|\bgit\s+branch\s+-D\b|\bRemove-Item\b|(?:^|[;&|]\s*)(?:del|rd)\s+\S/i, categoria: 'borrar', que: trMarca('Borrar archivos o ramas') },
+  { re: /\bfind\b[^|;&]*\s-delete\b|\bgit\s+branch\s+-D\b|\bRemove-Item\b|(?:^|[;&|]\s*)(?:del|erase|rd|ri)\s+\S/i, categoria: 'borrar', que: trMarca('Borrar archivos o ramas') },
   { re: /\b(?:sendmail|mailx?|mutt)\b|\bgog\s+gmail\s+send\b/, categoria: 'enviar', que: trMarca('Enviar un correo') },
   { re: /\bcurl\b[^|;&]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--request\s+(?:POST|PUT|PATCH|DELETE)\b|\s(?:-d|--data(?:-\w+)?|-F|--form|--json)\s)|\bwget\b[^|;&]*--post-(?:data|file)\b|\bInvoke-(?:WebRequest|RestMethod)\b[^|;&]*-Method\s+(?:Post|Put|Patch|Delete)\b/i, categoria: 'enviar', que: trMarca('Enviar datos a internet') },
   { re: /\bstripe\b[^|;&]*\b(?:create|pay|confirm|capture|refund|refunds|payouts|transfers|charges|payment_intents)\b/, categoria: 'pagar', que: trMarca('Cobrar o pagar') },

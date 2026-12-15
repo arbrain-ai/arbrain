@@ -13,7 +13,7 @@ import { alcanceDeAssets, resolverRuta, rutaPermitida } from '../../src/features
 import { dentroDeRaiz } from '../../src/features/canvas/model/doc'
 import { esEntradaSkill, unirRel } from '../../src/features/cabina/archivos-cerebro'
 import { dentroDe, rutaAUrl, urlARuta } from '../../src/lib/ruta-portable'
-import { avisoSinMotor } from '../../src/lib/motor-plataforma'
+import { rutaConexionMotor } from '../../src/lib/motor-plataforma'
 
 const soloWindows = { skip: process.platform !== 'win32' ? 'solo en Windows (CI plataforma-windows)' : false }
 
@@ -38,8 +38,8 @@ test('Windows real: pieza, documento, assets y URL del visor dentro del cerebro'
   } finally { rmSync(raiz, { recursive: true, force: true }) }
 })
 
-test('Windows real: el Taller reconoce las skills y la terminal avisa', soloWindows, () => {
+test('Windows real: el Taller reconoce las skills y la terminal va por la tubería del motor', soloWindows, () => {
   assert.equal(esEntradaSkill(path.join('.claude', 'skills', 'presentaciones', 'SKILL.md')), true)
   assert.equal(esEntradaSkill(unirRel(path.join('.claude', 'skills', 'presentaciones'), 'SKILL.md')), true)
-  assert.ok(avisoSinMotor(process.platform))
+  assert.match(rutaConexionMotor(path.join(tmpdir(), 'config', 'motor.sock')), /^\\\\\.\\pipe\\arbrain-motor-[0-9a-f]{16}$/)
 })

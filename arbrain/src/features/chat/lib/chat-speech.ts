@@ -62,6 +62,53 @@ export function mejorVozIngles<V extends { name: string; lang: string; localServ
   return [...en].sort((a, b) => calidad(a) - calidad(b) || region(a) - region(b) || Number(!!b.localService) - Number(!!a.localService) || Number(!!b.default) - Number(!!a.default))[0]
 }
 
+export function mejorVozDe<V extends { name: string; lang: string; localService?: boolean; default?: boolean }>(voces: readonly V[], locale: string): V | null {
+  const lengua = locale.slice(0, 2).toLowerCase()
+  const suyas = voces.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(lengua) && !esVozNovedad(v))
+  if (!suyas.length) return null
+  const calidad = (v: V) => /(natural|neural|online|wavenet|enhanced|mejorad|premium|siri)/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2
+  const region = (v: V) => v.lang.toLowerCase().replace('_', '-') === locale.toLowerCase() ? 0 : 1
+  return [...suyas].sort((a, b) => region(a) - region(b) || calidad(a) - calidad(b) || Number(!!b.localService) - Number(!!a.localService) || Number(!!b.default) - Number(!!a.default))[0]
+}
+
+const vozPreferidaDocumento = (): string | null => typeof document === 'undefined' ? null : vozPreferidaDe(document.documentElement.getAttribute('data-voz'))
+
+export function elegirVozLector<V extends { name: string; lang: string; localService?: boolean; default?: boolean }>(voces: readonly V[], o: { preferencia: string | null; ingles: boolean; apple: boolean; ios: boolean; idiomas: readonly string[] }): V | null {
+  const pref = o.preferencia
+  const deSuRegion = (vs: readonly V[]) => pref ? vs.filter((v) => v.lang.toLowerCase().replace('_', '-') === pref.toLowerCase()) : []
+  // Ajustes › Idioma en English (13 nov 2026): la voz del sistema casi siempre es española en la Mac de quien habla
+  // español, así que aquí sí se elige por nombre una voz inglesa (también en Apple y en iOS, que sí las exponen).
+  if (pref ? pref.toLowerCase().startsWith('en') : o.ingles) return mejorVozIngles(deSuRegion(voces), pref) ?? mejorVozIngles(voces, pref ?? idiomaPreferidoIngles(o.idiomas))
+  if (pref && !pref.toLowerCase().startsWith('es')) return mejorVozDe(voces, pref)
+  if (o.ios) return null
+  const es = voces.filter((v) => v.lang.toLowerCase().startsWith('es') && !esVozNovedad(v))
+  // Preferir voces locales (las mejoradas descargadas lo son) igual que el lector de libros.
+  const local = es.filter((v) => v.localService)
+  const pool = local.length ? local : es
+  const enh = (v: V) => /(enhanced|mejorad|premium|siri|neural)/i.test(v.name)
+  // SOLO fijamos la voz si encontramos a JUAN por nombre. Si no aparece —caso de la app de
+  // escritorio (Tauri/WKWebView) y Safari, donde las voces mejoradas NO se exponen por
+  // nombre pero el sistema SÍ las usa por defecto— devolvemos null: el caller no fija
+  // utterance.voice y suena la voz del sistema (Contenido Hablado = Juan, la de Option+Esc),
+  // idéntico al lector de libros. Antes caía a Paulina a la fuerza -> por eso el chat sonaba
+  // distinto al libro en la misma máquina. NUNCA volver a forzar Paulina/otra aquí.
+  // Juan es de México: con otro español elegido en el asistente (es-ES) no se fija.
+  const juan = pref && pref !== 'es-MX' ? null :
+    pool.find((v) => /Juan/i.test(v.name) && enh(v)) ||
+    pool.find((v) => /Juan/i.test(v.name)) ||
+    null
+  // Fuera de Apple (Windows, Linux, Android: grupal del 23 oct 2026, «la voz por defecto en Windows es fea») el
+  // default del sistema suele ser una voz robótica o ni siquiera en español: se elige la mejor en español.
+  if (!juan && !o.apple) return mejorVozEspanol(deSuRegion(es), pref) ?? mejorVozEspanol(es, pref ?? idiomaPreferido(o.idiomas))
+  return juan
+}
+
+export function vozDelLector<V extends { name: string; lang: string; localService?: boolean; default?: boolean }>(voces: readonly V[]): V | null {
+  return elegirVozLector(voces, { preferencia: vozPreferidaDocumento(), ingles: enIngles(), apple: esApple, ios: isIOS, idiomas: idiomasSistema() })
+}
+
+export const langDeRespaldoLector = (): string => vozPreferidaDocumento() ?? idiomaDeRespaldo(idiomasSistema(), esApple)
+
 /** ¿Un toque debe devolver la lectura a la voz del servidor? Solo si cayó a la del navegador por el audio local. Pura. */
 export function debeRecuperarVoz(fallaLocal: boolean, disponible: boolean): boolean {
   return fallaLocal && !disponible
@@ -239,7 +286,7 @@ import { registrarLector } from './lector-registro'
 import { palabraEn, tiemposDeMarcas } from './marcas-voz'
 import { tiemposDelAudio } from './tiempos-estimados'
 import { ResaltadoUnico } from './resaltado'
-import { esVozNovedad, idiomaDeRespaldo, idiomaPreferido, idiomaPreferidoIngles } from './voz-sistema'
+import { esVozNovedad, idiomaDeRespaldo, idiomaPreferido, idiomaPreferidoIngles, vozPreferidaDe } from './voz-sistema'
 import { enIngles, tr, trMarca } from '@/shared/i18n'
 import { elegirResumen, type BloqueResumen } from './resumen-hablado'
 
@@ -842,29 +889,7 @@ class ChatSpeechController {
 
   private currentVoice(): SpeechSynthesisVoice | null {
     if (!this.synth) return null
-    // Ajustes › Idioma en English (13 nov 2026): la voz del sistema casi siempre es española en la Mac de quien habla
-    // español, así que aquí sí se elige por nombre una voz inglesa (también en Apple y en iOS, que sí las exponen).
-    if (enIngles()) return mejorVozIngles(this.synth.getVoices(), idiomaPreferidoIngles(idiomasSistema()))
-    if (isIOS) return null
-    const es = this.synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith('es') && !esVozNovedad(v))
-    // Preferir voces locales (las mejoradas descargadas lo son) igual que el lector de libros.
-    const local = es.filter((v) => v.localService)
-    const pool = local.length ? local : es
-    const enh = (v: SpeechSynthesisVoice) => /(enhanced|mejorad|premium|siri|neural)/i.test(v.name)
-    // SOLO fijamos la voz si encontramos a JUAN por nombre. Si no aparece —caso de la app de
-    // escritorio (Tauri/WKWebView) y Safari, donde las voces mejoradas NO se exponen por
-    // nombre pero el sistema SÍ las usa por defecto— devolvemos null: el caller no fija
-    // utterance.voice y suena la voz del sistema (Contenido Hablado = Juan, la de Option+Esc),
-    // idéntico al lector de libros. Antes caía a Paulina a la fuerza -> por eso el chat sonaba
-    // distinto al libro en la misma máquina. NUNCA volver a forzar Paulina/otra aquí.
-    const juan =
-      pool.find((v) => /Juan/i.test(v.name) && enh(v)) ||
-      pool.find((v) => /Juan/i.test(v.name)) ||
-      null
-    // Fuera de Apple (Windows, Linux, Android: grupal del 23 oct 2026, «la voz por defecto en Windows es fea») el
-    // default del sistema suele ser una voz robótica o ni siquiera en español: se elige la mejor en español.
-    if (!juan && !esApple) return mejorVozEspanol(es, idiomaPreferido(idiomasSistema()))
-    return juan
+    return vozDelLector(this.synth.getVoices())
   }
 
   // Une fragmentos cuando el punto NO cierra frase: abreviaturas (p., pp., cap., Vol.,
@@ -1170,7 +1195,7 @@ class ChatSpeechController {
       if (v) {
         u.voice = v
         u.lang = v.lang
-      } else u.lang = idiomaDeRespaldo(idiomasSistema(), esApple) // Apple: es-MX = Juan (voz-sistema.ts, 12 nov)
+      } else u.lang = langDeRespaldoLector() // Apple: es-MX = Juan (voz-sistema.ts, 12 nov)
       u.rate = RATES[this.rateIdx]
       const primera = /\S+/.exec(spoken)
 

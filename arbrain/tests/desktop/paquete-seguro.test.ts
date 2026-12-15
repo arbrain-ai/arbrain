@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execSync, spawnSync } from 'node:child_process'
 import { archivoProhibido, buscarFugas, limpiarSecretos, secretosDe, esEdicionCliente } from '../../scripts/paquete-seguro.mjs'
 
 const falso = (prefijo: string, n: number) => prefijo + 'x'.repeat(n)
@@ -27,6 +27,38 @@ test('archivos prohibidos: .env y variantes sí, plantillas .example no', () => 
   assert.ok(archivoProhibido('claudeclaw.db-wal'))
   assert.equal(archivoProhibido('.env.local.example'), undefined)
   assert.equal(archivoProhibido('server.js'), undefined)
+})
+
+test('los nombres que NTFS trata como el mismo archivo no burlan la lista (puntos y espacios finales, flujo, mayúsculas)', () => {
+  for (const n of ['.env.', '.env ', '.env. .', '.ENV', '.Env.Local', '.env::$DATA', '.env:Zone.Identifier', 'clave.PEM.', 'datos.db ', 'datos.DB-wal.', '.mcp.json.', 'id_rsa ', '.npmrc.'])
+    assert.ok(archivoProhibido(n), n)
+  for (const n of ['.env.example', '.env.local.example', 'environment.js', 'server.js', '.envrc.md'])
+    assert.equal(archivoProhibido(n), undefined, n)
+})
+
+test('un .env con nombre de Windows ambiguo dentro del paquete es fuga y se limpia (los que el sistema de archivos deja crear)', () => {
+  if (process.platform === 'win32') return
+  const dir = paquete()
+  writeFileSync(join(dir, '.env.'), 'X=1\n')
+  writeFileSync(join(dir, 'llave.PEM '), 'x\n')
+  assert.deepEqual(buscarFugas(dir).fugas.map(f => f.archivo).sort(), ['.env.', 'llave.PEM '])
+  assert.deepEqual(limpiarSecretos(dir).sort(), ['.env.', 'llave.PEM '])
+  assert.equal(buscarFugas(dir).fugas.length, 0)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('en Windows el alias 8.3 de un .env (ENV~1) se reconoce por su nombre largo', () => {
+  if (process.platform !== 'win32') return
+  const dir = paquete()
+  const env = join(dir, '.env')
+  writeFileSync(env, 'X=1\n')
+  const corto = execSync(`for %I in ("${env}") do @echo %~sI`, { encoding: 'utf8', windowsHide: true }).trim()
+  if (!/~\d/.test(corto)) { rmSync(dir, { recursive: true, force: true }); return }
+  const alias = corto.split('\\').pop()!
+  assert.equal(archivoProhibido(alias), undefined, 'control: sin la ruta el alias no dice nada')
+  assert.ok(archivoProhibido(alias, corto), `${alias} es el .env`)
+  assert.deepEqual(buscarFugas(dir).fugas.map(f => f.archivo), ['.env'])
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test('un .env dentro del paquete es fuga; limpiarSecretos lo quita y ya no hay fuga', () => {
@@ -105,4 +137,30 @@ test('public/ (se sirve en la web y viaja en el paquete) no lleva llaves ni .env
   // 10 oct 2026: tres imágenes de agentes traían OPENROUTER_API_KEY en su XMP. Se limpiaron; esto evita que vuelva.
   const { fugas } = buscarFugas(resolve(__dirname, '../../public'))
   assert.deepEqual(fugas, [])
+})
+
+test('S5: secretosDe lee un archivo de entorno en CRLF, UTF-8 con BOM o UTF-16LE con BOM, y la fuga se encuentra', () => {
+  const valor = falso('valor-secreto-de-prueba-', 24)
+  const publico = falso('publica-', 30)
+  const texto = (eol: string) => [`SUPABASE_SERVICE_ROLE_KEY=${valor}`, `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publico}`, 'CORTA=abc', ''].join(eol)
+  const variantes: Array<[string, Buffer]> = [
+    ['LF', Buffer.from(texto('\n'), 'utf8')],
+    ['CRLF', Buffer.from(texto('\r\n'), 'utf8')],
+    ['UTF-8 con BOM y CRLF', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(texto('\r\n'), 'utf8')])],
+    ['UTF-16LE con BOM y CRLF', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(texto('\r\n'), 'utf16le')])],
+    ['UTF-16LE con BOM y LF', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(texto('\n'), 'utf16le')])],
+  ]
+  const base = mkdtempSync(join(tmpdir(), 'paquete-seguro-entorno-'))
+  try {
+    for (const [nombre, contenido] of variantes) {
+      const archivo = join(base, `entorno-${nombre.replace(/\W+/g, '-')}`)
+      writeFileSync(archivo, contenido)
+      const secretos = secretosDe([archivo])
+      assert.deepEqual(secretos, [{ nombre: 'SUPABASE_SERVICE_ROLE_KEY', valor }], nombre)
+      const dir = paquete()
+      writeFileSync(join(dir, '.next/server/chunk.js'), `var k="${valor}";`)
+      assert.equal(buscarFugas(dir, { secretos }).fugas.length, 1, nombre)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  } finally { rmSync(base, { recursive: true, force: true }) }
 })

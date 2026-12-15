@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { decidirHerramienta, type ContextoPolitica } from './politica-agentes.js'
 import { analizarShell } from './shell.js'
 import { Confirmaciones, huellaGuardia, pedidoManos } from './confirmaciones.js'
@@ -287,7 +287,7 @@ describe('red team 2 (11 oct): C-1, M-2, M-3, M-4, M-5 y volcadores', () => {
   it('C-1: el sandbox tampoco deja escribir ahí (denyWrite), y sí en la memoria y el resto del cerebro', async () => {
     const { opcionesSandbox } = await import('./sandbox.js')
     const deny = (opcionesSandbox(ctx).filesystem as { denyWrite: string[] }).denyWrite
-    const cubre = (rel: string) => deny.some(d => { const p = join(ctx.home, rel); return p === d || p.startsWith(d + '/') })
+    const cubre = (rel: string) => deny.some(d => { const p = join(ctx.home, rel); return p === d || p.startsWith(d + sep) })
     for (const rel of ['.claude/settings.json', '.claude/hooks/x.py', '.claude/skills/a/scripts/b.py', '.claude/agents/a.md', '.claude/output-styles/o.md', 'CLAUDE.md', 'AGENTS.md', '.mcp.json', '.codex/config.toml', '.git/config', '.git', 'arbrain/server/scripts/calendar/now-snapshot.py', 'arbrain/src/x.ts'])
       expect(cubre(rel), rel).toBe(true)
     for (const rel of ['.claude/memory/x.md', '.claude/daily/d.md', 'arbrain/cerebro/a.md', 'notas.md']) expect(cubre(rel), rel).toBe(false)

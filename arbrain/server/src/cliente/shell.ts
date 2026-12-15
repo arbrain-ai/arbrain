@@ -36,8 +36,12 @@ export interface ComandoSimple {
 
 export type Analisis = { ok: true; comandos: ComandoSimple[] } | { ok: false; motivo: string }
 
-/** Analiza `cmd`. `home` sirve para expandir `~`. */
-export function analizarShell(cmd: string, home: string): Analisis {
+/**
+ * Analiza `cmd`. `home` sirve para expandir `~`. En Windows (`rutasWindows`) la `\` entre letras de un ARGUMENTO es el
+ * separador de una ruta (`C:\Users\x`), no un escape: Git Bash la comería y el guardia vería una ruta relativa que no
+ * existe en vez de la carpeta real. Leerla literal solo puede negar más, nunca permitir más.
+ */
+export function analizarShell(cmd: string, home: string, rutasWindows = process.platform === 'win32'): Analisis {
   const comandos: ComandoSimple[] = []
   let actual: ComandoSimple = { argv: [], redirecciones: [] }
   let i = 0
@@ -107,6 +111,10 @@ export function analizarShell(cmd: string, home: string): Analisis {
       if (d === '$') return { ok: false, motivo: tr('variables o sustituciones con $') }
       if (d === '{' || d === '}') return { ok: false, motivo: tr('llaves { } (expansión o grupo)') }
       if (d === '\\') {
+        if (rutasWindows && actual.argv.length > 0) {
+          if (i === inicio && cmd[i + 1] === '\\') { texto += '\\\\'; i += 2; continue }
+          if (/[\w.@%+,=:-]/.test(cmd[i + 1] ?? '')) { texto += d; i++; continue }
+        }
         if (i + 1 >= n) return { ok: false, motivo: tr('escape al final') }
         if (cmd[i + 1] === '\n') { i += 2; continue } // continuación de línea
         texto += cmd[i + 1]; i += 2; continue

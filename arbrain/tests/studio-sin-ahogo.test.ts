@@ -17,6 +17,7 @@ const SCRIPTS = path.resolve(__dirname, '../scripts')
 const pesada = () => import(pathToFileURL(path.join(SCRIPTS, 'compilacion-pesada.mjs')).href)
 const dev = () => import(pathToFileURL(path.join(SCRIPTS, 'dev-agente.mjs')).href)
 const enMac = process.platform === 'darwin' && !process.env.CI
+const soloMac = enMac ? false : 'guardia del Studio: activa() solo vale en macOS (semáforo con ps, lsof y grupos de procesos); fuera de macOS no hace nada por diseño'
 
 test('el vigilante encuentra el proceso más pesado de SU grupo', async () => {
   const { mayorDelGrupo } = await pesada()
@@ -27,7 +28,7 @@ test('el vigilante encuentra el proceso más pesado de SU grupo', async () => {
   assert.equal(mayorDelGrupo(ps, 7), null)
 })
 
-test('un build que rebasa el tope se detiene entero y queda anotado', { skip: !enMac }, async () => {
+test('un build que rebasa el tope se detiene entero y queda anotado', { skip: soloMac }, async () => {
   const { correrPesado } = await pesada()
   const codigo = await correrPesado(process.execPath, ['-e', 'globalThis.b = Buffer.alloc(300 * 2 ** 20, 1); setTimeout(() => {}, 20000)'], {
     etiqueta: 'prueba-tope', topeGB: 0.1, log: () => {},
@@ -60,7 +61,7 @@ function correrAcotado(capturas: string[], extra: Record<string, string> = {}) {
   return { ...r, segundos: (Date.now() - t0) / 1000 }
 }
 
-test('--capturas: arranca, corre el comando con ARBRAIN_DEV_URL y apaga el servidor', { skip: !enMac }, () => {
+test('--capturas: arranca, corre el comando con ARBRAIN_DEV_URL y apaga el servidor', { skip: soloMac }, () => {
   const r = correrAcotado([process.execPath, '-e', 'fetch(process.env.ARBRAIN_DEV_URL + "/hola").then((x) => process.exit(x.ok ? 0 : 3))'])
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /GET \/hola/)
@@ -68,7 +69,7 @@ test('--capturas: arranca, corre el comando con ARBRAIN_DEV_URL y apaga el servi
   assert.ok(r.segundos < 30)
 })
 
-test('sin uso se apaga solo', { skip: !enMac }, () => {
+test('sin uso se apaga solo', { skip: soloMac }, () => {
   const r = correrAcotado([], { ARBRAIN_DEV_INACTIVO_MIN: '0.03' })
   assert.notEqual(r.signal, 'SIGTERM', 'lo cortó el timeout de la prueba: no se apagó solo')
   assert.match(r.stderr, /sin uso: apago/)

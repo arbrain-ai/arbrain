@@ -41,9 +41,9 @@ rl.on('line', l => {
 chmodSync(falso, 0o755)
 const pedidos = () => readFileSync(bitacora, 'utf8').trim().split('\n').map(l => JSON.parse(l))
 
-// El helper falso es un script con shebang: corre en macOS y Linux (en Windows se prueba el helper real con windows-e2e.ts).
-describe.skipIf(process.platform === 'win32')('adaptador windows (protocolo, sin Windows)', () => {
-  const win = new AdaptadorWindows({ exe: falso })
+// El helper falso corre con node en cualquier plataforma (un .mjs no es ejecutable en Windows); con el helper real lo prueba windows-e2e.ts.
+describe('adaptador windows (protocolo, con un helper falso)', () => {
+  const win = new AdaptadorWindows({ exe: process.execPath, args: [falso] })
   afterAll(() => win.cerrar())
 
   it('traduce observar al contrato', async () => {
@@ -84,8 +84,8 @@ describe.skipIf(process.platform === 'win32')('adaptador windows (protocolo, sin
 })
 
 describe('adaptador windows: fuera de Windows y sin binario, el error dice qué hacer', () => {
-  it.skipIf(process.platform === 'win32')('salud falla con mensaje claro', async () => {
-    const s = await new AdaptadorWindows().salud()
+  it('salud falla con mensaje claro', async () => {
+    const s = await new AdaptadorWindows({ plataforma: 'darwin' }).salud()
     expect(s.ok).toBe(false)
     expect(s.detalle).toMatch(/solo corre en Windows/)
   })

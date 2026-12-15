@@ -1,8 +1,9 @@
 import Database from 'better-sqlite3'
 import { join } from 'path'
-import { chmodSync, existsSync, mkdirSync } from 'fs'
+import { existsSync, mkdirSync } from 'fs'
 import { STORE_DIR, UPLOADS_DIR } from './config.js'
 import { esEdicionCliente } from './edicion.js'
+import { carpetaPrivada, protegerRuta } from './privado.js'
 
 export interface Memory {
   id: number
@@ -39,8 +40,9 @@ export function initDatabase(): void {
   // Edición cliente (AUDITORIA I9): las conversaciones solo las lee su dueño (carpeta 0700, base y WAL 0600).
   if (esEdicionCliente()) {
     try {
-      chmodSync(STORE_DIR, 0o700)
-      for (const f of ['claudeclaw.db', 'claudeclaw.db-wal', 'claudeclaw.db-shm']) if (existsSync(join(STORE_DIR, f))) chmodSync(join(STORE_DIR, f), 0o600)
+      carpetaPrivada(STORE_DIR)
+      // En Windows la base y su WAL heredan la ACL de la carpeta cerrada arriba.
+      if (process.platform !== 'win32') for (const f of ['claudeclaw.db', 'claudeclaw.db-wal', 'claudeclaw.db-shm']) if (existsSync(join(STORE_DIR, f))) protegerRuta(join(STORE_DIR, f))
     } catch { /* permisos best-effort: nunca impiden arrancar */ }
   }
 

@@ -21,6 +21,14 @@ let cachedBoot: string | undefined
  * de otro arranque NO es el mismo proceso. */
 export function bootId(): string {
   if (cachedBoot) return cachedBoot
+  if (process.platform === 'win32') {
+    try {
+      // al minuto: el WMI reporta el arranque con décimas que no deben partir un mismo arranque en dos
+      const raw = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('yyyyMMddHHmm')"], { encoding: 'utf8', timeout: 20_000, windowsHide: true }).trim()
+      if (/^\d{12}$/.test(raw)) return (cachedBoot = raw)
+    } catch { /* sin WMI: se usa solo el PID */ }
+    return (cachedBoot = 'desconocido')
+  }
   try {
     const raw = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8', timeout: 2000 })
     const sec = /sec\s*=\s*(\d+)/.exec(raw)?.[1]

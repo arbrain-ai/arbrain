@@ -8,6 +8,8 @@ import { configDefaults, defineConfig } from 'vitest/config'
 // alumno, con solo `server/` instalado (`npm ci` del daemon), se excluyen en vez de fallar al cargar `next/server`.
 const WEB_INSTALADA = existsSync(fileURLToPath(new URL('../node_modules/next/package.json', import.meta.url)))
 const PRUEBAS_CON_WEB = ['tests/chat-routes.test.ts']
+// Vite resuelve alias con barras normales: en Windows fileURLToPath da barras invertidas y el alias no coincide.
+const rutaVite = (url: URL) => fileURLToPath(url).replace(/\\/g, '/')
 
 export default defineConfig({
   test: {
@@ -26,8 +28,8 @@ export default defineConfig({
   // `server-only`, que en Node no existe.
   resolve: {
     alias: {
-      '@/': fileURLToPath(new URL('../src/', import.meta.url)),
-      'server-only': fileURLToPath(new URL('./tests/stubs/server-only.ts', import.meta.url)),
+      '@/': rutaVite(new URL('../src/', import.meta.url)),
+      'server-only': rutaVite(new URL('./tests/stubs/server-only.ts', import.meta.url)),
     },
   },
 })

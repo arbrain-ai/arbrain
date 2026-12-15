@@ -7,10 +7,11 @@
  * Nada toca la pantalla: la configuración vive en una carpeta temporal y el cliente de ArbrainManos es falso.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdirSync, mkdtempSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { esEdicionCliente } from '../edicion.js'
+import { esPrivado } from '../privado.js'
 import { _politicaParaPruebas, alteracionesInterruptor, citaReal, computerUseDisponible, computerUseEncendido, estadoParaManos, fijarInterruptor, leerInterruptor, refrescarDesdeDaemon, registrarVoz, verificarCita, RUTA_INTERRUPTOR, RUTA_VOZ } from './politica.js'
 import { confirmacionValida, frenar } from './freno.js'
 import { permisoHid } from './modo-ver.js'
@@ -126,7 +127,7 @@ describe('interruptor de computer use', () => {
     expect(computerUseDisponible()).toBe(true)
     fijarInterruptor(true, 'prueba')
     expect(computerUseEncendido()).toBe(true)
-    if (process.platform !== 'win32') expect(statSync(join(dir, 'manos', 'computer-use.json')).mode & 0o777).toBe(0o600)   // Windows no tiene permisos POSIX
+    expect(esPrivado(join(dir, 'manos', 'computer-use.json'), 0o600)).toBe(true)
   })
   it('Daniel sin archivo: encendido; el mismo archivo sirve de apagado general', () => {
     daniel()

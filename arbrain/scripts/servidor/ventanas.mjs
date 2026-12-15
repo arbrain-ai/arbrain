@@ -55,6 +55,11 @@ export function comandoApp(plataforma, app) {
 
 const psTexto = (s) => `'${String(s).replaceAll("'", "''")}'`
 
+/** `-EncodedCommand` no carga archivos de script, así que la política de ejecución no interviene: sin `-ExecutionPolicy Bypass`. */
+export function argumentosPowershell(script) {
+  return ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')]
+}
+
 /**
  * Windows: si ya corre ESE Arbrain.exe (misma ruta), lo trae al frente y responde «enfocada»; si no, «no». El script
  * va en base64 para no pelear con comillas.
@@ -75,8 +80,7 @@ export function corriendoEnLista(lineas, app) {
  */
 export function abrirOEnfocarApp(app, { plataforma = process.platform, avisar = () => {} } = {}) {
   if (plataforma === 'win32') {
-    const cod = Buffer.from(scriptEnfocarWindows(app), 'utf16le').toString('base64')
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', cod], { encoding: 'utf8', windowsHide: true })
+    const r = spawnSync('powershell.exe', argumentosPowershell(scriptEnfocarWindows(app)), { encoding: 'utf8', windowsHide: true })
     if ((r.stdout || '').trim().split(/\r?\n/).pop() === 'enfocada') return 'enfocada'
   } else if (plataforma !== 'darwin') {
     const r = spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' })

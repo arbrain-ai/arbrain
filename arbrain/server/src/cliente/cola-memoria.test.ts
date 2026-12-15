@@ -227,6 +227,7 @@ describe('el scheduler: la rutina sin aire sigue vencida y corre cuando hay', ()
     _colaParaPruebas(null)
     if (previoStore === undefined) delete process.env.CLAUDECLAW_STORE_DIR; else process.env.CLAUDECLAW_STORE_DIR = previoStore
     delete process.env.ARBRAIN_ESPEJO_GUARDA
+    db.getDb().close()
     rmSync(store, { recursive: true, force: true })
   })
   afterEach(() => { db.getDb().prepare('DELETE FROM scheduled_tasks').run(); try { db.getDb().prepare('DELETE FROM cola_memoria').run() } catch { /* aún sin tabla */ } })

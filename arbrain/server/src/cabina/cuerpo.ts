@@ -35,7 +35,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { motor, motorSock, type TermDetail } from '../motor/cliente.js'
 import { harnessDe, leer, type Harness } from '../motor/lector.js'
@@ -48,6 +48,7 @@ import type { CambiosRama } from './aislamiento.js'
 import { ES_DEL_NEGOCIO, explicar, ficha, type AreaServicio } from './servicios-legibles.js'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
 import { notaAutoria } from './autoria.js'
+import { bashDeScripts, carpetasTemporales, dentroDe, tmpPrincipal } from './rutas-so.js'
 import { NOTA_EVIDENCIA } from './evidencia.js'
 
 const run = promisify(execFile)
@@ -204,10 +205,11 @@ export async function anotar(id: number, pid: number | undefined, cambio: Partia
   await mutarRegistro(l => l.map(s => s.id === id && !s.cerrado && (pid == null || s.pid == null || s.pid === pid) ? { ...s, ...cambio } : s))
 }
 
-const PERMITIDOS = ['/tmp/', '/private/tmp/', join(homedir(), 'Developer') + '/']
+const carpetasDeSubagente = () => [...carpetasTemporales(), join(homedir(), 'Developer')]
 export function cwdPermitido(cwd: string): boolean {
-  const r = resolve(cwd) + '/'
-  return PERMITIDOS.some(p => r.startsWith(p)) && !r.includes('/.ssh/') && !r.includes('/.gnupg/')
+  const r = resolve(cwd)
+  const partes = r.split(sep).map(p => p.toLowerCase())
+  return carpetasDeSubagente().some(p => dentroDe(r, p)) && !partes.includes('.ssh') && !partes.includes('.gnupg')
 }
 const sq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
@@ -252,8 +254,7 @@ async function hayMotor(): Promise<boolean> {
 const repoRaiz = () => process.env.ARBRAIN_REPO || join(homedir(), 'Developer/artificial-brain')
 export function preludioSkills(cwd: string): { texto: string; aviso: string } | null {
   const raiz = repoRaiz(), dir = join(raiz, '.claude/skills')
-  const r = resolve(cwd) + '/'
-  if (r.startsWith(raiz + '/') || !existsSync(dir)) return null
+  if (dentroDe(resolve(cwd), raiz) || !existsSync(dir)) return null
   return {
     texto: `\n\n[Contexto de Levy] Trabajas fuera del repo del proyecto, así que no ves sus skills. Viven en ${dir}/<nombre>/SKILL.md: si el encargo toca un dominio suyo, lee ahí la que corresponda antes de actuar.`,
     aviso: `cwd fuera del repo: el encargo lleva el directorio de skills (${dir.replace(homedir(), '~')})`,
@@ -606,7 +607,8 @@ export async function cerrar(id: number): Promise<void> {
   // wt.sh solo lo quita si está limpio y ya en main; si no, el janitor lo rescata a las 72 h.
   const wt = join(dirname(fileURLToPath(import.meta.url)), '../../scripts/worktrees/wt.sh')
   // la raíz del worktree, no su subcarpeta (con aislamiento el cwd puede ser wt-x/arbrain y wt.sh exige la raíz)
-  execFile('/bin/bash', [wt, 'cerrar', worktreeDe(sub.cwd)?.raiz ?? sub.cwd, '--si-limpio'], { timeout: 120_000 }, () => { /* mejor esfuerzo */ })
+  const bash = bashDeScripts()
+  if (bash) execFile(bash, [wt, 'cerrar', worktreeDe(sub.cwd)?.raiz ?? sub.cwd, '--si-limpio'], { timeout: 120_000, windowsHide: true }, () => { /* mejor esfuerzo */ })
 }
 
 /**
@@ -1015,7 +1017,7 @@ async function leerTrabajos(lineas: number): Promise<Trabajos> {
   const preparando = await import('./preparando.js').then(m => m.leerPreparando()).catch(() => [])
   return {
     fuente, sfterm: fuente !== 'ninguna', internas: int.map(t => ({ ...t, descripcion: tachar(t.descripcion), ...(t.actividad ? { actividad: tachar(t.actividad) } : {}), ...(t.resumen ? { resumen: tachar(t.resumen).slice(0, 300) } : {}), ...(t.resultado ? { resultado: undefined } : {}) })), ...(resumen ? { motor: resumen } : {}), ...(topes ? { topes } : {}),
-    permitidos: { harness: permitidos, carpetas: ['/tmp', '~/Developer'] },
+    permitidos: { harness: permitidos, carpetas: [tmpPrincipal(), '~/Developer'] },
     terminales, servidores: srv, servicios: svc, ...(procs ? { procesos: procs } : {}), ...(planes.length ? { planes } : {}), ...(preparando.length ? { preparando } : {}), leidoEn: new Date().toISOString(), ...(error ? { error } : {}),
   }
 }

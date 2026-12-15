@@ -3,9 +3,10 @@
 // Edición cliente (contrato v3 §6.2, red team M1): la fuente es el daemon; la web nunca escribe el archivo.
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../../src/lib/archivo-privado'
 import { estadoDe, estadoDesdeDaemon, fijarComputerUse, fijarComputerUseCliente, leerComputerUse, leerComputerUseCliente, type PedirAlDaemon } from '../../src/features/permisos/lib/computer-use'
 
 const previo = { e: process.env.ARBRAIN_EDICION, d: process.env.ARBRAIN_CONFIG_DIR }
@@ -29,7 +30,7 @@ test('instalación original: la decisión queda en un archivo 0600 que leen las 
   assert.equal(e.encendido, false)
   assert.equal(e.decidido, true)
   const ruta = join(process.env.ARBRAIN_CONFIG_DIR, 'manos', 'computer-use.json')
-  assert.equal(statSync(ruta).mode & 0o777, 0o600)
+  assert.equal(esPrivado(ruta, 0o600), true)
   assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).encendido, false)
   assert.equal(leerComputerUse().encendido, false)
 })

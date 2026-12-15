@@ -2,7 +2,7 @@
 /**
  * Primer arranque de Arbrain para alumnos (11 oct 2026; SPEC del empaquetado › MISIÓN 1-6).
  *
- * Hasta seis pasos, en este orden: bienvenida → aviso de privacidad, términos y licencia → tus llaves → autonomía →
+ * Hasta siete pasos, en este orden: bienvenida → idioma y voz → aviso de privacidad, términos y licencia → tus llaves → autonomía →
  * monitoreo de cohorte → listo (entra al chat con el primer mensaje de Levy). Referentes: el primer arranque de Claude
  * Desktop y el de Raycast: una idea por pantalla, lo seguro es el botón principal, todo se puede cambiar en Ajustes.
  * Lo decidido en cada paso se guarda al continuar; volver atrás no pierde nada. v1.1 (12 oct): el paso de monitoreo
@@ -47,6 +47,7 @@ import { useTheme } from '@/shared/contexts/theme-context'
 import s from './bienvenida.module.css'
 import { localeIntl, tr } from '@/shared/i18n'
 import { SelectorIdioma } from '@/features/configuracion/components/SeccionIdioma'
+import { AsistenteIdiomaVoz, CLAVE_VOLVER_ASISTENTE, guardarIdiomasVoz, type PreferenciaVoz } from '@/features/asistente-voz'
 
 
 interface Estado { aceptado: { version: string } | null; nombre: string | null; completado: string | null }
@@ -95,12 +96,19 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
   const [permisos, setPermisos] = useState<EstadoPermisosLevy | null>(demo?.permisos ?? null)
   const [modo, setModo] = useState<ModoPermisos>('autonomo')
   const [casillas, setCasillas] = useState<Casillas>(CASILLAS_VACIAS)
+  const [voz, setVoz] = useState<PreferenciaVoz | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
   // Oscuro por defecto: el tramo de la hora no decide aquí. Solo «claro» elegido a mano (y vigente) lo pinta claro. El
   // proveedor nace en 'auto' en el servidor y en el cliente, así que el primer pintado ya es oscuro y no hay salto.
   const claro = useTheme().theme === 'light'
+
+  useEffect(() => {
+    if (sessionStorage.getItem(CLAVE_VOLVER_ASISTENTE) !== 'bienvenida') return
+    sessionStorage.removeItem(CLAVE_VOLVER_ASISTENTE)
+    if (!reaceptacion) setPaso('idioma')
+  }, [reaceptacion])
 
   useEffect(() => {
     if (demo) return
@@ -150,6 +158,7 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
     setOcupado(true); setError(null)
     try {
       if (paso === 'bienvenida') { if (nombre.trim() !== (estado?.nombre ?? '')) await post({ accion: 'nombre', nombre }) }
+      if (paso === 'idioma' && voz && !demo) { const fallo = await guardarIdiomasVoz(voz); if (fallo) throw new Error(fallo) }
       if (paso === 'legal') {
         await post({ accion: 'aceptar', version: VERSION_TEXTOS })
         // Primera vez (7 dic 2026): aceptar los textos acepta Autónomo y enciende computer use. Sin texto del daemon no se
@@ -192,7 +201,7 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
       if (ultimo) { window.location.replace('/chat'); return }
       ir(PASOS[i + 1])
     } catch (e) { setError(e instanceof Error ? e.message : tr('No pude guardar. Reintenta.')) } finally { setOcupado(false) }
-  }, [paso, nombre, estado?.nombre, computerUse, cu.disponible, i, PASOS, ultimo, modo, permisos, vigente, demo, reaceptacion])
+  }, [paso, nombre, estado?.nombre, voz, computerUse, cu.disponible, i, PASOS, ultimo, modo, permisos, vigente, demo, reaceptacion])
 
   // Vuelta 2 del primer uso (3 nov 2026): quien pulsó «Iniciar sesión con Claude» en Llaves no vuelve a tocar nada; en
   // cuanto su Claude Code tiene sesión y Levy lo usa, el arranque sigue solo al paso siguiente (una vez).
@@ -259,6 +268,13 @@ export function PrimerArranque({ reaceptacion = false }: { reaceptacion?: boolea
                 <span className="text-[13px] font-medium text-foreground/90">{tr('¿Cómo te llamo?')} <span className="font-normal text-muted">{tr('(opcional)')}</span></span>
                 <input value={nombre} onChange={e => setNombre(e.target.value)} maxLength={60} autoComplete="given-name" placeholder={tr('Tu nombre')} className="input-field mt-1.5 min-h-11" onKeyDown={e => { if (e.key === 'Enter') void continuar() }} />
               </label>
+            </div>
+          )}
+
+          {paso === 'idioma' && (
+            <div data-paso-idioma>
+              <Encabezado refTitulo={titulo} titulo={tr('Idioma y voz')} sub={tr('Dos preguntas por separado: en qué idioma ves Arbrain y con qué voces te lee. Lo vuelves a abrir cuando quieras en Ajustes › Idioma.')} />
+              <AsistenteIdiomaVoz modo="bienvenida" onPreferencia={setVoz} onMasTarde={() => void continuar()} />
             </div>
           )}
 

@@ -106,8 +106,9 @@ describe('enviarPorLaWeb', () => {
 
 describe('herramienta conversacion (MCP de la Cabina)', () => {
   const dirs: string[] = []
+  const bases: Database.Database[] = []
   const previo = { ...process.env }
-  afterEach(() => { process.env = { ...previo }; for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); vi.resetModules() })
+  afterEach(() => { process.env = { ...previo }; for (const b of bases.splice(0)) if (b.open) b.close(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); vi.resetModules() })
 
   async function cargar() {
     const store = mkdtempSync(join(tmpdir(), 'conv-store-')), panel = mkdtempSync(join(tmpdir(), 'conv-panel-'))
@@ -116,6 +117,7 @@ describe('herramienta conversacion (MCP de la Cabina)', () => {
     vi.resetModules()
     const t = await import('./tools.js')
     const db = new Database(join(store, 'claudeclaw.db'))
+    bases.push(db)
     return { t, db, store: new ConversacionesNuevas(db), panel }
   }
 

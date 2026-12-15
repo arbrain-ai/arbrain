@@ -28,7 +28,7 @@ export function faltaParaHecho(pasos: Paso[]): string | null {
     const ultimaSubida = subidas[subidas.length - 1].i
     const desde = Math.max(ultimaAccion, ultimaSubida)
     if (!pasos.slice(desde + 1).some(esLecturaImagenes)) {
-      const nombres = [...new Set(subidas.map(x => (x.p.archivo ?? '').split('/').pop()).filter(Boolean))].join(', ')
+      const nombres = [...new Set(subidas.map(x => (x.p.archivo ?? '').split(/[\\/]/).pop()).filter(Boolean))].join(', ')
       return `subiste ${nombres || 'archivos'} y no comprobaste que quedaron guardados después de tu última acción: recarga la página (web_navegar a la misma URL) y llama a web_verificar con imagenes_subidas: true; cierra «hecho» solo si cumple (si no, repite la subida o cierra con fallo diciendo qué se ve)`
     }
   }
