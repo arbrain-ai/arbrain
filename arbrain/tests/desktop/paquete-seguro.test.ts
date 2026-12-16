@@ -139,7 +139,7 @@ test('public/ (se sirve en la web y viaja en el paquete) no lleva llaves ni .env
   assert.deepEqual(fugas, [])
 })
 
-test('S5: secretosDe lee un archivo de entorno en CRLF, UTF-8 con BOM o UTF-16LE con BOM, y la fuga se encuentra', () => {
+test('secretosDe lee un archivo de entorno en CRLF, UTF-8 con BOM o UTF-16LE con BOM, y la fuga se encuentra', () => {
   const valor = falso('valor-secreto-de-prueba-', 24)
   const publico = falso('publica-', 30)
   const texto = (eol: string) => [`SUPABASE_SERVICE_ROLE_KEY=${valor}`, `NEXT_PUBLIC_SUPABASE_ANON_KEY=${publico}`, 'CORTA=abc', ''].join(eol)

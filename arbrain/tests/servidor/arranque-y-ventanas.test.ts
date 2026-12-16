@@ -221,7 +221,7 @@ test('la espera explicada ofrece Reintentar solo si no hay conexión o el motor 
 const sinComentariosJs = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
 const usaBypass = (t: string) => /-ExecutionPolicy\s+Bypass|\bBypass\b/i.test(sinComentariosJs(t))
 
-test('S3: ni ventanas.mjs ni escritorio.mjs lanzan PowerShell con -ExecutionPolicy Bypass', () => {
+test('ni ventanas.mjs ni escritorio.mjs lanzan PowerShell con -ExecutionPolicy Bypass', () => {
   assert.equal(usaBypass("spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', x])"), true, 'control: el detector ve un Bypass real')
   assert.equal(usaBypass("// sin -ExecutionPolicy Bypass\nspawnSync('powershell.exe', ['-NoProfile'])"), false, 'control: un comentario no cuenta')
   for (const archivo of ['scripts/servidor/ventanas.mjs', 'scripts/escritorio.mjs']) assert.equal(usaBypass(fuente(archivo)), false, archivo)

@@ -48,7 +48,7 @@ test('protegerRuta y carpetaPrivada cierran lo que ya existía abierto', () => {
   rmSync(base, { recursive: true, force: true })
 })
 
-test('A1: `servidor.mjs contrasena --nueva` deja acceso.json y su carpeta de configuración privados', () => {
+test('`servidor.mjs contrasena --nueva` deja acceso.json y su carpeta de configuración privados', () => {
   const datos = nueva()
   const r = spawnSync(process.execPath, [join(RAIZ, 'scripts', 'servidor.mjs'), 'contrasena', '--nueva'], {
     env: { ...process.env, ARBRAIN_SERVIDOR_DATOS: datos }, encoding: 'utf8', timeout: 60_000, windowsHide: true,

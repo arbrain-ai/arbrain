@@ -9,7 +9,7 @@ let base = ''
 const nueva = () => (base = mkdtempSync(join(tmpdir(), 'privado-')))
 afterEach(() => { if (base) rmSync(base, { recursive: true, force: true }); base = '' })
 
-describe('archivos y carpetas privados (A1)', () => {
+describe('archivos y carpetas privados', () => {
   it('control negativo: un archivo recién escrito sin protección NO es privado', () => {
     const f = join(nueva(), 'abierto.txt')
     writeFileSync(f, 'x', { mode: 0o644 })
