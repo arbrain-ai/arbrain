@@ -26,6 +26,7 @@ beforeAll(async () => {
 })
 afterAll(() => {
   if (previo.store === undefined) delete process.env.CLAUDECLAW_STORE_DIR; else process.env.CLAUDECLAW_STORE_DIR = previo.store
+  db.getDb().close()
   rmSync(store, { recursive: true, force: true })
 })
 beforeEach(() => {
@@ -381,7 +382,7 @@ describe('ruta del reporte: la fija el código', () => {
   it('carpeta correcta, fecha de la zona del dueño y nunca «.claude» pegado al nombre', async () => {
     // La misma regla que deja escribir a una rutina sin clic (politica-agentes.ts): el archivo cae dentro de ella.
     const { generadoPorRutina } = await import('./politica-agentes.js')
-    const home = '/tmp/cerebro-de-prueba'
+    const home = join(tmpdir(), 'cerebro-de-prueba')
     const esperadas: Record<string, string> = {
       'arbrain-reporte-manana': '.claude/reportes/diario/2026-11-01-manana.md',
       'arbrain-cierre-dia': '.claude/reportes/diario/2026-11-01-cierre.md',
@@ -398,7 +399,7 @@ describe('ruta del reporte: la fija el código', () => {
       expect(r, x.id).toBe(esperadas[x.id])
       expect(r, x.id).not.toMatch(/\.claude\d|\.claude[^/]/)
       expect(r.startsWith(p.carpetaDe(x)), x.id).toBe(true)
-      expect(generadoPorRutina(`${home}/${r}`, home), x.id).toBe(true)
+      expect(generadoPorRutina(join(home, r), home), x.id).toBe(true)
     }
     // 23:30 del domingo en México ya es lunes en UTC: manda la zona del dueño.
     expect(p.rutaReporte(p.precargada('arbrain-reporte-manana')!, Date.UTC(2026, 10, 2, 5, 30), tz)).toBe('.claude/reportes/diario/2026-11-01-manana.md')

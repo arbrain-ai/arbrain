@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import { closeSync, existsSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs'
-import { join, relative, isAbsolute } from 'node:path'
+import { join, relative, isAbsolute, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { controlAccess, scopedControls, type ControlScope } from './scoped-controls.js'
 import { tr } from '../i18n/tr.js'
@@ -29,7 +29,7 @@ function inspectNativeControls(db: Database.Database, scope: ControlScope, roots
       const file = join(root, project.name, `${id}.jsonl`)
       if (!existsSync(file)) continue
       const resolved = realpathSync(file), rel = relative(resolvedRoot, resolved)
-      if (isAbsolute(rel) || rel === '..' || rel.startsWith('../')) throw new NativeControlProofError(tr('La sesión nativa sale de la raíz de su cuenta.'))
+      if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) throw new NativeControlProofError(tr('La sesión nativa sale de la raíz de su cuenta.'))
       candidates.push({ account, path: resolved })
     }
   }

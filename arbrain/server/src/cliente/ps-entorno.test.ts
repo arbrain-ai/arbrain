@@ -6,7 +6,8 @@
  *
  * Esperado: el daemon no muestra ningún secreto; el CLI muestra SOLO la llave BYOK (inevitable: la usa) y nunca el
  * token del daemon ni el de confirmar; el hook no ve ni la llave ni los tokens, solo el pase de agente.
- * Windows no tiene `ps eww`: se salta allí. Sin binario del CLI para esta plataforma, también.
+ * Windows no tiene `ps eww`: lo que vería otro proceso del usuario es el bloque de entorno del PEB (lo que muestra
+ * Process Explorer), que se lee con `ReadProcessMemory` desde PowerShell. Sin binario del CLI para esta plataforma, se salta.
  */
 import { describe, it, expect } from 'vitest'
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
@@ -23,10 +24,12 @@ const SERVER = join(AQUI, '..', '..')
 const requerir = createRequire(import.meta.url)
 const RESERVADOS = new Set([3000, 3099, 3218, 3300])
 
+const WINDOWS = process.platform === 'win32'
+
 function binarioCli(): string | null {
   try {
     const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`
-    const p = join(dirname(requerir.resolve(`${pkg}/package.json`)), 'claude')
+    const p = join(dirname(requerir.resolve(`${pkg}/package.json`)), WINDOWS ? 'claude.exe' : 'claude')
     return existsSync(p) ? p : null
   } catch { return null }
 }
@@ -46,17 +49,67 @@ const esperar = async (cond: () => boolean, ms: number) => {
   return cond()
 }
 
-/** `ps eww` del pid (lo mismo que vería otro proceso del usuario). En Linux además /proc/<pid>/environ. */
+const LEER_ENTORNO_PS1 = `param([int]$ProcId)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Ent {
+  [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint acceso, bool heredar, int pid);
+  [DllImport("kernel32.dll", SetLastError=true)] static extern bool ReadProcessMemory(IntPtr h, IntPtr dir, byte[] buf, IntPtr n, out IntPtr leidos);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int clase, IntPtr info, int largo, out int ret);
+  static long Ptr(IntPtr h, long dir) { var b = new byte[8]; IntPtr r; if (!ReadProcessMemory(h, (IntPtr)dir, b, (IntPtr)8, out r)) return 0; return BitConverter.ToInt64(b, 0); }
+  public static string Entorno(int pid) {
+    IntPtr h = OpenProcess(0x0410, false, pid);
+    if (h == IntPtr.Zero) return "";
+    try {
+      IntPtr pbi = Marshal.AllocHGlobal(48); int ret;
+      int estado = NtQueryInformationProcess(h, 0, pbi, 48, out ret);
+      long peb = Marshal.ReadInt64(pbi, 8);
+      Marshal.FreeHGlobal(pbi);
+      if (estado != 0 || peb == 0) return "";
+      long pars = Ptr(h, peb + 0x20);
+      long env = Ptr(h, pars + 0x80);
+      long tam = Ptr(h, pars + 0x3F0);
+      if (pars == 0 || env == 0 || tam <= 0 || tam > 4194304) return "";
+      var buf = new byte[tam]; IntPtr leidos;
+      if (!ReadProcessMemory(h, (IntPtr)env, buf, (IntPtr)tam, out leidos)) return "";
+      return Encoding.Unicode.GetString(buf).Replace('\\0', '\\n');
+    } finally { CloseHandle(h); }
+  }
+}
+'@
+$p = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId"
+if ($p) { [Console]::Out.Write($p.CommandLine + "\`n" + [Ent]::Entorno($ProcId)) }
+`
+
+/** `ps eww` del pid (lo mismo que vería otro proceso del usuario). En Linux además /proc/<pid>/environ. En Windows, línea de comandos y entorno del PEB. */
 function entornoVisible(pid: number): string {
   let s = ''
+  if (WINDOWS) {
+    const script = join(tmpdir(), 'arbrain-ps-entorno.ps1')
+    writeFileSync(script, LEER_ENTORNO_PS1)
+    try { s += execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', script, String(pid)], { encoding: 'utf8' }) } catch { /* ya salió */ }
+    return s
+  }
   try { s += execFileSync('ps', ['eww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }) } catch { /* ya salió */ }
   if (process.platform === 'linux') try { s += readFileSync(`/proc/${pid}/environ`, 'utf8') } catch { /* ya salió */ }
   return s
 }
 
+/** Pares `pid ppid nombre` de todos los procesos vivos. */
+function tablaDeProcesos(): Array<[number, number, string]> {
+  if (WINDOWS) {
+    const sal = execFileSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }'], { encoding: 'utf8' })
+    return sal.trim().split(/\r?\n/).map(l => l.trim().split(/\s+/)).map(([p, pp, ...n]) => [Number(p), Number(pp), n.join(' ')])
+  }
+  return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8' }).trim().split('\n').map(l => l.trim().split(/\s+/)).map(([p, pp, ...n]) => [Number(p), Number(pp), n.join(' ')])
+}
+
 /** Descendientes vivos de `raiz` (hijos, nietos…). */
 function descendientes(raiz: number): number[] {
-  const filas = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))
+  const filas = tablaDeProcesos().map(([p, pp]) => [p, pp])
   const out: number[] = []
   let frontera = [raiz]
   while (frontera.length) {
@@ -68,7 +121,7 @@ function descendientes(raiz: number): number[] {
 }
 
 const CLI = binarioCli()
-const correr = process.platform !== 'win32' && !!CLI
+const correr = !!CLI
 
 describe.skipIf(!correr)('ps eww: ningún secreto en el entorno del daemon ni de sus hijos (contrato v2)', () => {
   it('daemon cliente real con HOME temporal', async () => {
@@ -76,15 +129,19 @@ describe.skipIf(!correr)('ps eww: ningún secreto en el entorno del daemon ni de
     const home = join(raiz, 'home'), datos = join(raiz, 'datos'), cerebro = join(raiz, 'cerebro'), salida = join(raiz, 'salida')
     for (const d of [home, datos, join(cerebro, '.claude'), salida]) mkdirSync(d, { recursive: true })
     // Un hook del workspace hace de «Bash del agente»: vuelca su entorno y el `ps eww` de su padre (el CLI).
-    writeFileSync(join(cerebro, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `env > '${salida}/hook-env.txt'; ps eww -o command= -p $PPID > '${salida}/cli-ps.txt' 2>&1; true` }] }] } }))
+    const salidaSh = salida.replace(/\\/g, '/')
+    // En Windows no hay `ps eww` del padre: el hook solo avisa y espera, y la prueba lee el entorno del CLI vivo.
+    const gancho = WINDOWS ? `env > '${salidaSh}/hook-env.txt'; echo listo > '${salidaSh}/cli-ps.txt'; sleep 20; true` : `env > '${salida}/hook-env.txt'; ps eww -o command= -p $PPID > '${salida}/cli-ps.txt' 2>&1; true`
+    writeFileSync(join(cerebro, '.claude', 'settings.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: gancho }] }] } }))
     const T = 'd1'.repeat(32), C = 'c0'.repeat(32), P = 'a9'.repeat(32), LLAVE = 'sk-ant-api03-PRUEBA-falsa-' + 'x'.repeat(40)
     const [puerto, puertoWeb] = [await puertoLibre(), await puertoLibre()]
 
     const tsx = pathToFileURL(requerir.resolve('tsx/esm')).href
     const daemon: ChildProcess = spawn(process.execPath, ['--import', tsx, join(SERVER, 'src', 'index.ts')], {
-      cwd: datos, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: datos, detached: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
       env: {
         PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, TMPDIR: process.env.TMPDIR ?? '/tmp', NODE_ENV: 'production', LOG_LEVEL: 'warn',
+        ...(WINDOWS ? { SystemRoot: process.env.SystemRoot ?? 'C:\\Windows', USERPROFILE: home, TEMP: tmpdir(), TMP: tmpdir(), ComSpec: process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe', APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local') } : {}),
         ARBRAIN_EDICION: 'cliente', ARBRAIN_SECRETOS: 'stdin', ARBRAIN_VIGILAR_STDIN: '1',
         ARBRAIN_DATA_DIR: datos, ARBRAIN_HOME: cerebro, MC_SERVER_PORT: String(puerto), MISSION_CONTROL_ORIGIN: `http://127.0.0.1:${puertoWeb}`,
       },
@@ -103,7 +160,9 @@ describe.skipIf(!correr)('ps eww: ningún secreto en el entorno del daemon ni de
       // 1) El daemon: ni tokens ni llave en lo que ve otro proceso.
       const delDaemon = entornoVisible(pid)
       expect(delDaemon).toContain('ARBRAIN_SECRETOS=stdin')
-      for (const s of [T, C, P, LLAVE]) expect(delDaemon).not.toContain(s)
+      // El pase es la credencial del propio agente y el daemon la deja en su `process.env` para sus hijos: en Windows eso
+      // cambia el bloque de entorno vivo que ve otro proceso; en POSIX `ps eww` solo ve el entorno con el que nació.
+      for (const s of WINDOWS ? [T, C, LLAVE] : [T, C, P, LLAVE]) expect(delDaemon).not.toContain(s)
 
       // 2) Rutas: vida sin credencial; el pase de agente no abre las rutas de la app ni resuelve aunque adivine.
       expect((await fetch(url('/vivo'))).status).toBe(200)
@@ -183,7 +242,8 @@ describe.skipIf(!correr)('ps eww: ningún secreto en el entorno del daemon ni de
       const vistos = hijos.map(h => ({ pid: h, env: entornoVisible(h) }))
       await esperar(() => readFileSync(join(salida, 'cli-ps.txt'), 'utf8').length > 0, 5_000)
       const hookEnv = readFileSync(join(salida, 'hook-env.txt'), 'utf8')
-      const cliPs = readFileSync(join(salida, 'cli-ps.txt'), 'utf8')
+      const nombreCli = tablaDeProcesos().filter(([p, , n]) => hijos.includes(p) && /^claude(\.exe)?$/i.test(n))
+      const cliPs = WINDOWS ? (nombreCli.length ? entornoVisible(nombreCli[0][0]) : '') : readFileSync(join(salida, 'cli-ps.txt'), 'utf8')
 
       // El hook (hijo del CLI, como Bash): ni llave ni tokens; sí su pase y el puerto.
       for (const s of [T, C, LLAVE]) expect(hookEnv).not.toContain(s)
@@ -210,7 +270,8 @@ describe.skipIf(!correr)('ps eww: ningún secreto en el entorno del daemon ni de
     } finally {
       daemon.stdin!.end()
       await esperar(() => daemon.exitCode !== null || daemon.signalCode !== null, 8_000)
-      try { process.kill(-pid, 'SIGKILL') } catch { /* ya salió */ }
+      if (WINDOWS) { try { execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' }) } catch { /* ya salió */ } }
+      else try { process.kill(-pid, 'SIGKILL') } catch { /* ya salió */ }
     }
   }, 150_000)
 })

@@ -8,8 +8,10 @@
 //! corre el apagado ordenado que le pasa la app (daemon por `POST /apagar`, Next y motor matando su grupo). Una
 //! segunda señal durante el apagado sale de inmediato; si el apagado se cuelga, un plazo sale de todos modos.
 //!
-//! Windows no pasa por aquí: los hijos viven en un Job Object con `KILL_ON_JOB_CLOSE` (hijos.rs), que Windows cierra
-//! cuando la app muere por la causa que sea. La instalación de Daniel tampoco: `lib.rs` solo lo instala en cliente.
+//! Windows: el cierre normal (ventana) ya pasa por `RunEvent::Exit`. Los eventos de consola (Ctrl+C, Ctrl+Break, cerrar
+//! la consola desde la que se lanzó, cierre de sesión o apagado) llegan por `SetConsoleCtrlHandler` y corren el mismo
+//! apagado ordenado. Si la app muere sin pasar por aquí, el Job Object con `KILL_ON_JOB_CLOSE` (hijos.rs) se lleva el
+//! árbol, sin gracia para el daemon. La instalación de Daniel tampoco: `lib.rs` solo lo instala en cliente.
 
 #[cfg(unix)]
 mod unix {
@@ -101,6 +103,59 @@ mod unix {
 
 #[cfg(unix)]
 pub use unix::instalar;
+
+#[cfg(windows)]
+mod windows {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use std::thread;
+    use std::time::Duration;
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+
+    /// Salida tras Ctrl+C o Ctrl+Break: la misma convención de Unix (128 + SIGINT).
+    pub const SALIDA: i32 = 130;
+
+    type Apagado = Box<dyn FnOnce(u32) + Send>;
+    static APAGAR: Mutex<Option<Apagado>> = Mutex::new(None);
+    static PLAZO_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static INSTALADO: AtomicBool = AtomicBool::new(false);
+
+    /// Windows corre este manejador en un hilo propio: aquí sí se puede esperar al apagado. La primera vez apaga y sale;
+    /// una segunda mientras tanto devuelve FALSE y el sistema termina el proceso sin esperar.
+    unsafe extern "system" fn manejador(evento: u32) -> BOOL {
+        let Some(apagar) = APAGAR.lock().ok().and_then(|mut a| a.take()) else { return 0 };
+        thread::spawn(|| {
+            thread::sleep(Duration::from_millis(PLAZO_MS.load(Ordering::SeqCst)));
+            std::process::exit(SALIDA);
+        });
+        apagar(evento);
+        std::process::exit(SALIDA);
+    }
+
+    /// Instala el manejador una vez. `apagar` corre con el primer evento de consola; al volver (o pasado `plazo`) el
+    /// proceso sale. Devuelve `false` si ya estaba instalado o el sistema no dejó.
+    pub fn instalar<F>(apagar: F, plazo: Duration) -> bool
+    where
+        F: FnOnce(u32) + Send + 'static,
+    {
+        if INSTALADO.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        PLAZO_MS.store(plazo.as_millis() as u64, Ordering::SeqCst);
+        if let Ok(mut a) = APAGAR.lock() {
+            *a = Some(Box::new(apagar));
+        }
+        let ok = unsafe { SetConsoleCtrlHandler(Some(manejador), 1) } != 0;
+        if !ok {
+            INSTALADO.store(false, Ordering::SeqCst);
+        }
+        ok
+    }
+}
+
+#[cfg(windows)]
+pub use windows::instalar;
 
 #[cfg(test)]
 #[cfg(unix)]
@@ -198,5 +253,77 @@ mod tests {
             assert!(unsafe { libc::kill(-*p, 0) } != 0, "quedó vivo el grupo {p}");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+
+#[cfg(test)]
+#[cfg(windows)]
+mod tests_windows {
+    //! Igual que en Unix: la prueba se relanza como hijo (`ARBRAIN_PRUEBA_SENALES`), esta vez con consola propia para que
+    //! el evento no alcance al resto. El hijo instala el manejador, lanza un proceso como los de la app y se manda a sí
+    //! mismo Ctrl+Break: el apagado ordenado debe correr (deja una marca) y el hijo salir con 130.
+    use crate::hijos;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::System::Console::{GenerateConsoleCtrlEvent, CTRL_BREAK_EVENT};
+
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+
+    fn modo_hijo(dir: &std::path::Path) {
+        let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+        cmd.args(["/c", "ping -n 300 127.0.0.1 >nul"]).stdin(Stdio::null()).stdout(Stdio::null());
+        let hijo = std::sync::Arc::new(std::sync::Mutex::new(Some(hijos::lanzar(&mut cmd).unwrap())));
+        std::fs::write(dir.join("pid"), hijo.lock().unwrap().as_ref().unwrap().id().to_string()).unwrap();
+        let marca = dir.join("apagado");
+        let h = hijo.clone();
+        assert!(super::instalar(
+            move |evento| {
+                std::fs::write(&marca, evento.to_string()).unwrap();
+                if let Some(mut x) = h.lock().unwrap().take() {
+                    hijos::terminar(&mut x, Duration::from_secs(2));
+                }
+            },
+            Duration::from_secs(10),
+        ));
+        assert!(!super::instalar(|_| {}, Duration::from_secs(1)), "se instala una sola vez");
+        assert!(unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0) } != 0, "no se pudo generar Ctrl+Break");
+        std::thread::sleep(Duration::from_secs(60));
+        panic!("el evento de consola no llegó");
+    }
+
+    #[test]
+    fn ctrl_break_apaga_en_orden_y_sale_con_130() {
+        if let Some(dir) = std::env::var_os("ARBRAIN_PRUEBA_SENALES") {
+            modo_hijo(std::path::Path::new(&dir));
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("arbrain-senales-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "senales::tests_windows::ctrl_break_apaga_en_orden_y_sale_con_130", "--nocapture", "--test-threads=1"])
+            .env("ARBRAIN_PRUEBA_SENALES", &dir)
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let t0 = Instant::now();
+        let estado = loop {
+            if let Some(e) = app.try_wait().unwrap() {
+                break e;
+            }
+            if t0.elapsed() > Duration::from_secs(30) {
+                let _ = app.kill();
+                panic!("el hijo no salió tras Ctrl+Break");
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert_eq!(estado.code(), Some(130), "salida ordenada: {estado:?}");
+        assert!(dir.join("apagado").exists(), "el apagado ordenado no corrió");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

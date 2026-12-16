@@ -51,7 +51,7 @@ test('el consentimiento: casillas vacías por defecto, las dos para aceptar; la 
 test('la bienvenida: paso «autonomia» en vez de «computer», Autónomo marcado, Continuar bloqueado sin las dos casillas', () => {
   // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): la primera vez ya no pregunta el nivel; el paso «autonomia»
   // vive en la re-aceptación corta, con las mismas reglas de consentimiento.
-  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'listo'])
+  assert.deepEqual([...PASOS], ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'])
   assert.equal(ETIQUETA.autonomia, 'Autonomía')
   assert.deepEqual(pasosVisibles(true, false), [...PASOS])
   assert.deepEqual(pasosVisibles(false, true, true), ['legal', 'autonomia'])

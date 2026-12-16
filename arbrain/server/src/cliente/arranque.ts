@@ -9,7 +9,7 @@
  * carpetas privadas (0700) y apaga lo que en la máquina de un alumno no corre (barrendero, aviso de subagentes del
  * motor, claude-in-chrome). Nada de esto toca `~/.config/arbrain` ni el `~/.claude` del usuario.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 // Marcador del repo (carril O, A3): `edicion.js` fija ARBRAIN_EDICION al cargarse; este módulo la lee directo.
 import '../edicion.js'
@@ -17,16 +17,11 @@ import { configurarProveedorClaude } from './proveedor.js'
 import { registrarHuellaSembrada } from './hooks-proyecto.js'
 import { leerMotorElegido, VIAS_DE_API } from './suscripcion.js'
 import { LLAVES_COFRE, fijarSecreto, guardarSecretos, leerLineaSincrona, parsearSecretos, secreto, vistaConLlaves } from './cofre.js'
+import { carpetaPrivada } from '../privado.js'
 
 export { CONTRATO_DAEMON } from './contrato.js'
 
 export interface ResultadoArranque { ok: boolean; falta: string[]; dataDir?: string; home?: string }
-
-function carpetaPrivada(ruta: string): void {
-  mkdirSync(ruta, { recursive: true, mode: 0o700 })
-  // mode de mkdir respeta umask y no cambia carpetas existentes: se fija explícito (en Windows chmod no aplica y se ignora).
-  try { if (process.platform !== 'win32') chmodSync(ruta, 0o700) } catch { /* best-effort */ }
-}
 
 /** Marca de que el cerebro ya se sembró desde la plantilla (una sola vez: lo que el alumno borre no resucita). */
 export const MARCA_SEMBRADO = '.arbrain-sembrado.json'

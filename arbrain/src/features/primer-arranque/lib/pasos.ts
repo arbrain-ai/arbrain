@@ -16,14 +16,14 @@
  */
 import { trMarca } from '@/shared/i18n'
 
-/** La bienvenida de la primera vez: nombre → privacidad → llaves → listo. */
-export const PASOS = ['bienvenida', 'legal', 'llaves', 'listo'] as const
+/** La bienvenida de la primera vez: nombre → idioma y voz → privacidad → llaves → listo. */
+export const PASOS = ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'] as const
 /** Todo paso que la pantalla sabe pintar: los de la primera vez y el de autonomía de la re-aceptación corta. */
 export type Paso = typeof PASOS[number] | 'autonomia'
-export const ETIQUETA: Record<Paso, string> = { bienvenida: trMarca('Bienvenida'), legal: trMarca('Privacidad'), llaves: trMarca('Llaves'), autonomia: trMarca('Autonomía'), listo: trMarca('Listo') }
+export const ETIQUETA: Record<Paso, string> = { bienvenida: trMarca('Bienvenida'), idioma: trMarca('Idioma y voz'), legal: trMarca('Privacidad'), llaves: trMarca('Llaves'), autonomia: trMarca('Autonomía'), listo: trMarca('Listo') }
 
 /**
- * Pasos que de verdad se muestran. Desde el 24 nov 2026 la primera vez son siempre los mismos cuatro: el monitoreo (antes
+ * Pasos que de verdad se muestran. Desde el 24 nov 2026 la primera vez son siempre los mismos (hoy cinco, con idioma y voz): el monitoreo (antes
  * solo con `endpoint_configurado`) y computer use (antes dentro de «autonomía») ya no son pasos, viven en Ajustes con su
  * valor por omisión. Los dos primeros argumentos se conservan para que quien llama no cambie (y la prueba de la
  * re-aceptación corta siga igual); no deciden nada.

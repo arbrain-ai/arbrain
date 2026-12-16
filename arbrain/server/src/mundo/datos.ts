@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { RAIZ_MUNDO } from './rutas.js'
 import type { Ficha, Pregunta, Resolucion } from './tipos.js'
 
@@ -25,7 +25,7 @@ export function archivosDe(dir: string, filtro: (rel: string) => boolean = () =>
     for (const n of readdirSync(d).sort()) {
       const p = join(d, n)
       if (statSync(p).isDirectory()) andar(p)
-      else { const rel = relative(dir, p); if (filtro(rel)) out[rel] = readFileSync(p, 'utf8') }
+      else { const rel = relative(dir, p).split(sep).join('/'); if (filtro(rel)) out[rel] = readFileSync(p, 'utf8') }
     }
   }
   andar(dir)

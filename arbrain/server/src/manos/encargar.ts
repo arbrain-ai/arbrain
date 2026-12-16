@@ -19,10 +19,11 @@
  */
 import { AGENTE, DUENO, DUENO_M, ejemploPerfilChrome } from '../dueno.js'
 import { tr } from '../i18n/tr.js'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { carpetaPrivada } from '../privado.js'
 import type { Adaptador, Decisor } from './contrato.js'
 import type { OpcionesPedir, Progreso, ResultadoPedido } from './cerebro.js'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
@@ -93,7 +94,7 @@ export interface RespuestaEncargo {
 function guardarEstado(id: string, datos: Record<string, unknown>): void {
   try {
     const dir = DIR_ENCARGOS()
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    carpetaPrivada(dir)
     const ruta = join(dir, `${id}.json`)
     writeFileSync(`${ruta}.tmp`, JSON.stringify({ id, actualizado: new Date().toISOString(), ...datos }, null, 2), { mode: 0o600 })
     renameSync(`${ruta}.tmp`, ruta)

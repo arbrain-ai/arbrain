@@ -2,8 +2,9 @@ import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatJournal, type TurnIdentity } from './journal.js'
 import { ChatSupervisor } from './supervisor.js'
-import { CorredorRegistro, codeStamp, isCorredorWorker, workerState } from './corredor-registro.js'
-import { CorredorLanzador } from './corredor-lanzador.js'
+import { hostname } from 'node:os'
+import { CorredorRegistro, bootId, codeStamp, isCorredorWorker, workerState } from './corredor-registro.js'
+import { CorredorLanzador, opcionesDeLanzamiento } from './corredor-lanzador.js'
 
 const cleanup: Array<() => void> = []
 afterEach(() => { for (const close of cleanup.splice(0)) close() })
@@ -32,6 +33,11 @@ describe('identidad y vida del corredor', () => {
     expect(workerState('studio:42:u', 'studio', '1700', alive([]))).toBe('dead')
     expect(workerState('mini:42:u', 'studio', '1700', alive([42]))).toBe('dead')
   })
+  it.skipIf(process.platform !== 'win32')('en Windows el arranque se identifica por su hora, no queda «desconocido»', () => {
+    expect(bootId()).toMatch(/^\d{12}$/)
+    expect(workerState(`corredor:${hostname()}:42:${bootId()}:u`, hostname(), bootId(), () => true)).toBe('alive')
+    expect(workerState(`corredor:${hostname()}:42:197001010000:u`, hostname(), bootId(), () => true)).toBe('rebooted')
+  }, 30_000)
   it('el registro olvida a los corredores muertos al verlos', () => {
     const { registro } = base()
     registro.register('corredor:h:1:b:a', 1, 's1')
@@ -66,6 +72,9 @@ describe('relevo de respuestas a preguntas que viven en el corredor', () => {
 })
 
 describe('lanzador', () => {
+  it('el corredor se lanza desacoplado y sin consola visible', () => {
+    expect(opcionesDeLanzamiento('/x', 7, { A: '1' })).toMatchObject({ cwd: '/x', detached: true, windowsHide: true, stdio: ['ignore', 7, 7], env: { A: '1', ARBRAIN_CORREDOR_PARENT: String(process.pid) } })
+  })
   it('lanza solo con cola, sin corredor vigente, y respeta el enfriamiento', () => {
     const { journal, registro, now } = base({ value: Number(codeStamp()) + 60_000 })
     const launch = vi.fn()

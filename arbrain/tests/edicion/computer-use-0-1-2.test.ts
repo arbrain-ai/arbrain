@@ -74,9 +74,9 @@ test('la ruta del interruptor: en Linux encender es 403 sin hablar con el daemon
 test('primer arranque: aceptar los textos deja Autónomo y computer use encendido (7 dic 2026), solo donde existe', () => {
   // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): computer use ya no se pregunta la primera vez; queda apagado
   // y «Listo» lo dice en su línea de «por omisión». La casilla sigue en el paso de autonomía de la re-aceptación corta.
-  assert.deepEqual([...PASOS], ['bienvenida', 'legal', 'llaves', 'listo'])
-  assert.deepEqual(pasosVisibles(false, false), ['bienvenida', 'legal', 'llaves', 'listo'])
-  assert.deepEqual(pasosVisibles(false, true), ['bienvenida', 'legal', 'llaves', 'listo'], 'con computer use la lista no cambia')
+  assert.deepEqual([...PASOS], ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(false, false), ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(false, true), ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'], 'con computer use la lista no cambia')
   assert.deepEqual(pasosVisibles(false, true, true), ['legal', 'autonomia'])
   const c = fuente('src/features/primer-arranque/components/PrimerArranque.tsx')
   assert.match(c, /pasosVisibles\(conMonitoreo, cu\.disponible(, reaceptacion)?\)/)

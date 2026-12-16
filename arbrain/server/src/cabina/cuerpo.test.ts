@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join, sep } from 'node:path'
 import { estadoDe, tachar, cwdPermitido, leerPantalla } from './cuerpo.js'
+
+const TMP = process.platform === 'win32' ? tmpdir() : '/tmp'
 
 describe('cuerpo', () => {
   it('Claude inactivo no se confunde con trabajando', () => {
@@ -19,9 +23,10 @@ describe('cuerpo', () => {
     expect(p.actividad).toBe('Spinning…')
   })
   it('solo /tmp o ~/Developer para subagentes', () => {
-    expect(cwdPermitido('/tmp/prueba')).toBe(true)
+    expect(cwdPermitido(join(TMP, 'prueba'))).toBe(true)
     expect(cwdPermitido('/etc')).toBe(false)
-    expect(cwdPermitido('/tmp/../etc')).toBe(false)
+    expect(cwdPermitido(`${TMP}${sep}..${sep}etc`)).toBe(false)
+    if (process.platform === 'win32') expect(cwdPermitido(join(TMP, 'prueba').toUpperCase())).toBe(true)
   })
 })
 
@@ -142,18 +147,16 @@ describe('delegar2: retomar encola, «¿Arranco?» y skills', async () => {
 
   it('con cwd fuera del repo el encargo lleva el directorio de skills; dentro, no', async () => {
     const { mkdtempSync, mkdirSync } = await import('node:fs')
-    const { tmpdir } = await import('node:os')
-    const { join } = await import('node:path')
     const repo = mkdtempSync(join(tmpdir(), 'repo-'))
     mkdirSync(join(repo, '.claude/skills'), { recursive: true })
     process.env.ARBRAIN_REPO = repo
     try {
-      const fuera = preludioSkills('/tmp/otra-cosa')
+      const fuera = preludioSkills(join(TMP, 'otra-cosa'))
       expect(fuera?.texto).toContain(join(repo, '.claude/skills'))
       expect(fuera?.aviso).toMatch(/fuera del repo/)
       expect(preludioSkills(join(repo, 'arbrain'))).toBeNull()
       process.env.ARBRAIN_REPO = join(repo, 'no-existe')
-      expect(preludioSkills('/tmp/otra-cosa')).toBeNull()
+      expect(preludioSkills(join(TMP, 'otra-cosa'))).toBeNull()
     } finally { delete process.env.ARBRAIN_REPO }
   })
 })

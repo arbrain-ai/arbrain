@@ -1,8 +1,34 @@
 import {spawn,execFile,type ChildProcessWithoutNullStreams} from 'node:child_process'
 import {promisify} from 'node:util'
-import {existsSync,mkdirSync,statSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,renameSync,rmSync,statSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {PROJECT_ROOT,STORE_DIR} from '../config.js'
+import {generacionVoces,idiomasVozGuardados} from '../cliente/voz-idiomas.js'
+/** Proceso de voz del host: en macOS `sayd` (AVSpeechSynthesizer), en Windows `sayd.exe` (SAPI). Mismo protocolo de tuberías. */
+export type ComandoVoz={exe:string;args?:string[]}
+const fuenteVozWindows=()=>join(process.env.MANOS_WINDOWS_FUENTE||fileURLToPath(new URL('../../manos-windows/src',import.meta.url)),'SaydWindows.cs')
+async function compilarSaydWindows(){
+ const fuente=fuenteVozWindows(),directory=join(STORE_DIR,'live-voice'),exe=join(directory,`sayd-${createHash('sha256').update(readFileSync(fuente)).digest('hex').slice(0,12)}.exe`)
+ if(existsSync(exe))return exe
+ const windir=process.env.WINDIR||'C:\\Windows',csc=join(windir,'Microsoft.NET','Framework64','v4.0.30319','csc.exe')
+ if(!existsSync(csc))throw new Error(`No encontré el compilador de .NET Framework 4 (${csc}). Viene con Windows 10/11.`)
+ mkdirSync(directory,{recursive:true});const temporal=`${exe}.${process.pid}.tmp`
+ // System.Speech vive en el GAC, no junto a csc.exe: sin la ruta completa csc no lo encuentra.
+ const speech=join(windir,'Microsoft.NET','assembly','GAC_MSIL','System.Speech','v4.0_4.0.0.0__31bf3856ad364e35','System.Speech.dll')
+ await promisify(execFile)(csc,['/nologo','/optimize','/target:exe',`/out:${temporal}`,`/r:${speech}`,'/r:System.Web.Extensions.dll',fuente],{timeout:60000,windowsHide:true}).catch(e=>{throw new Error(`No pude compilar la voz de Windows: ${String(e.stdout||'').slice(-800)}`)})
+ try{renameSync(temporal,exe)}catch(error){rmSync(temporal,{force:true});if(!existsSync(exe))throw error}
+ return exe
+}
+async function comandoDelHost():Promise<ComandoVoz>{
+ if(process.platform==='win32')return {exe:await compilarSaydWindows()}
+ if(process.platform!=='darwin')throw new Error('La voz del host requiere macOS o Windows.')
+ const source=join(PROJECT_ROOT,'arbrain/server/services/live-voice/sayd.swift'),directory=join(STORE_DIR,'live-voice'),binary=join(directory,'sayd')
+ mkdirSync(directory,{recursive:true})
+ if(!existsSync(binary)||statSync(binary).mtimeMs<statSync(source).mtimeMs)await promisify(execFile)('/usr/bin/swiftc',['-O',source,'-o',binary],{timeout:60000})
+ return {exe:binary}
+}
 export class SpeechFrames{
  private bytes:Buffer=Buffer.alloc(0)
  push(chunk:Buffer){
@@ -18,15 +44,20 @@ export class WarmSpeech{
  private starting:Promise<void>|null=null
  private sequence=0
  private jobs=new Map<number,Job>()
+ private idiomasHijo=''
+ private generacionHijo=0
+ constructor(private readonly comando?:ComandoVoz,private readonly idiomasVoz:()=>string=()=>idiomasVozGuardados().join(','),private readonly generacion:()=>number=generacionVoces){}
  async start(){
-  if(this.child&&!this.child.killed)return
+  const idiomas=this.idiomasVoz(),generacion=this.generacion()
+  if(this.child&&!this.child.killed){
+   // sayd elige la voz al arrancar: tras instalar una voz en Windows hay que reiniciarlo para que la vea.
+   if((idiomas===this.idiomasHijo&&generacion===this.generacionHijo)||this.jobs.size)return
+   const viejo=this.child;this.child=null;viejo.kill()
+  }
   if(this.starting)return this.starting
   this.starting=(async()=>{
-   if(process.platform!=='darwin')throw new Error('La voz Apple requiere el host macOS.')
-   const source=join(PROJECT_ROOT,'arbrain/server/services/live-voice/sayd.swift'),directory=join(STORE_DIR,'live-voice'),binary=join(directory,'sayd')
-   mkdirSync(directory,{recursive:true})
-   if(!existsSync(binary)||statSync(binary).mtimeMs<statSync(source).mtimeMs)await promisify(execFile)('/usr/bin/swiftc',['-O',source,'-o',binary],{timeout:60000})
-   const child=spawn(binary,[],{stdio:['pipe','pipe','pipe']});this.child=child;const frames=new SpeechFrames()
+   const comando=this.comando??await comandoDelHost()
+   const child=spawn(comando.exe,comando.args??[],{stdio:['pipe','pipe','pipe'],windowsHide:true,env:{...process.env,ARBRAIN_VOZ_IDIOMAS:idiomas}});this.child=child;this.idiomasHijo=idiomas;this.generacionHijo=generacion;const frames=new SpeechFrames()
    child.stderr.on('data',()=>{}) // Do not mix diagnostics with the framed PCM protocol.
    child.stdout.on('data',(chunk:Buffer)=>{
     try{for(const frame of frames.push(chunk)){

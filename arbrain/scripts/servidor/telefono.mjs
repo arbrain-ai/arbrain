@@ -21,8 +21,9 @@
  */
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { escribirPrivado } from './privado.mjs'
 
 export const PUERTOS_HTTPS = [443, 8443, 10000]
 const ALFABETO = 'abcdefghjkmnpqrstuvwxyz23456789'
@@ -42,9 +43,7 @@ export function leerEstado(R) {
 
 export function guardarEstado(R, o) {
   const ruta = rutaEstado(R)
-  const tmp = `${ruta}.${process.pid}.tmp`
-  writeFileSync(tmp, JSON.stringify(o, null, 1) + '\n', { mode: 0o600 })
-  renameSync(tmp, ruta)
+  escribirPrivado(ruta, JSON.stringify(o, null, 1) + '\n')
 }
 
 /** Nombre MagicDNS de Tailscale: etiquetas DNS en minúsculas que terminan en `.ts.net`. Nada más se acepta. */

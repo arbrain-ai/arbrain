@@ -20,9 +20,10 @@
  * Capa común: no sabe qué adaptador hay debajo (casa en macOS, windows, o el que venga). Instalación de Daniel: no aplica.
  */
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { escribirPrivado } from '../privado.js'
 import { tr } from '../i18n/tr.js'
 
 export type DecisionApp = 'siempre' | 'conversacion' | 'no'
@@ -90,9 +91,7 @@ export class PermisosApp {
   private guardar(lista: AppSiempre[]): void {
     this.lista = lista
     const ruta = this.ruta()
-    mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 })
-    writeFileSync(`${ruta}.tmp`, JSON.stringify({ apps: lista }, null, 1), { mode: 0o600 })
-    renameSync(`${ruta}.tmp`, ruta)
+    escribirPrivado(ruta, JSON.stringify({ apps: lista }, null, 1))
   }
 
   /** Ajustes › Computer use: quitar una app de «siempre». La próxima vez vuelve a preguntar. */

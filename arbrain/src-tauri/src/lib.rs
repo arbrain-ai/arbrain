@@ -18,6 +18,8 @@ use tauri::menu::{Menu, MenuItem, MenuItemKind, Submenu};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 use uuid::Uuid;
+#[cfg(windows)]
+mod acl_windows;
 mod chat_image;
 #[cfg(target_os = "macos")]
 mod actualizacion;
@@ -356,6 +358,25 @@ fn embedded_node_binary() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// `%ProgramW6432%` (el Program Files de 64 bits aunque la app corra en 32) y `%ProgramFiles%`: la carpeta puede no
+/// ser `C:\Program Files` (otra unidad, otro idioma de Windows).
+#[cfg(windows)]
+fn candidatos_node_windows(leer: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let mut rutas: Vec<PathBuf> = Vec::new();
+    for var in ["ProgramW6432", "ProgramFiles"] {
+        if let Some(base) = leer(var).filter(|b| !b.is_empty()) {
+            let ruta = PathBuf::from(base).join("nodejs").join("node.exe");
+            if !rutas.contains(&ruta) {
+                rutas.push(ruta);
+            }
+        }
+    }
+    if rutas.is_empty() {
+        rutas.push(PathBuf::from(r"C:\Program Files\nodejs\node.exe"));
+    }
+    rutas
+}
+
 pub(crate) fn resolve_node_binary() -> PathBuf {
     // Red team 4 L4-6: en la edición cliente el entorno no sustituye el Node embebido.
     for key in ["MISSION_CONTROL_NODE_BINARY", "NODE_BINARY"].iter().filter(|_| !desktop_env::EDICION_CLIENTE) {
@@ -374,11 +395,10 @@ pub(crate) fn resolve_node_binary() -> PathBuf {
     }
 
     #[cfg(windows)]
-    let candidates: &[&str] = &["C:\\Program Files\\nodejs\\node.exe"];
+    let candidates = candidatos_node_windows(|v| env::var_os(v));
     #[cfg(not(windows))]
-    let candidates: &[&str] = &["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"];
-    for candidate in candidates.iter().copied() {
-        let path = PathBuf::from(candidate);
+    let candidates: Vec<PathBuf> = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"].map(PathBuf::from).to_vec();
+    for path in candidates {
         if path.exists() {
             return path;
         }
@@ -689,14 +709,23 @@ fn lanzar_embebido(app: &AppHandle, port: u16) -> Result<LocalServerInfo, String
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
-    let child = command.spawn().map_err(|error| {
+    let hijo = lanzar_hijo_web(&mut command).map_err(|error| {
         format!(
             "Could not start Next standalone server with `{}`: {}",
             node_binary.to_string_lossy(),
             error
         )
     })?;
-    esperar_y_guardar_servidor(app, hijos::adoptar(child), port, url, &server_js)
+    esperar_y_guardar_servidor(app, hijo, port, url, &server_js)
+}
+
+/// Windows: sin ventana de consola y dentro de un Job Object, que se lleva al árbol de Node si la app cae.
+/// Otros sistemas lo lanzan como siempre (instalación de Daniel).
+fn lanzar_hijo_web(command: &mut Command) -> std::io::Result<hijos::Hijo> {
+    #[cfg(windows)]
+    return hijos::lanzar(command);
+    #[cfg(not(windows))]
+    command.spawn().map(hijos::adoptar)
 }
 
 /// Espera a que el servidor web abra su puerto (30 s) y lo deja como el servidor administrado de la app.
@@ -975,10 +1004,24 @@ fn conceder_ipc_cliente(app: &AppHandle, origen: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Texto para ir entre comillas dentro de un `eval`. `\r` (los errores de Windows traen CRLF) y los separadores de
+/// línea Unicode terminan una línea de JavaScript y partirían el literal.
+fn texto_para_js(texto: &str) -> String {
+    texto
+        .chars()
+        .map(|c| match c {
+            '\\' => "\\\\".to_string(),
+            '"' => "\\\"".to_string(),
+            '\n' | '\r' | '\u{2028}' | '\u{2029}' => " ".to_string(),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 /// Apagado ordenado de la edición cliente fuera del ciclo normal de Tauri (señal de terminación): la web y su
 /// grupo, el daemon por `POST /apagar` (y su árbol si no sale) y el motor. Cada paso es idempotente: si después
 /// llega `RunEvent::Exit`, no queda nada que apagar.
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(not(any(unix, windows)), allow(dead_code))]
 fn apagar_hijos_cliente(app: &AppHandle) {
     stop_local_server(app);
     daemon::apagar(app);
@@ -1098,13 +1141,18 @@ fn programar_guardado_estado(app: &AppHandle) {
     });
 }
 
+/// `<home>/.config/arbrain/<archivo>` por partes: en Windows un literal con `/` deja la ruta con separadores mezclados.
+fn config_arbrain(home: &Path, archivo: &str) -> PathBuf {
+    home.join(".config").join("arbrain").join(archivo)
+}
+
 // F4's launcher writes only a short-lived intent, never a URL or script. The
 // existing macOS reopen event brings the SAME installed window to the chat.
 fn take_hoy_intent() -> bool {
     // El lanzador F4 y su carpeta `~/.config/arbrain` son de la instalación de Daniel.
     if desktop_env::EDICION_CLIENTE { return false; }
     let Some(home) = desktop_env::home_dir() else { return false; };
-    let path = home.join(".config/arbrain/open-hoy.json");
+    let path = config_arbrain(&home, "open-hoy.json");
     let Ok(raw) = fs::read_to_string(&path) else { return false; };
     let _ = fs::remove_file(&path);
     let Ok(value) = serde_json::from_str::<Value>(&raw) else { return false; };
@@ -1121,7 +1169,7 @@ fn take_relevo_silencioso() -> bool {
     // Solo la escribe el relevo de actualizacion.rs, que la edición cliente no usa.
     if desktop_env::EDICION_CLIENTE { return false; }
     let Some(home) = desktop_env::home_dir() else { return false; };
-    let path = home.join(".config/arbrain/relevo-silencioso");
+    let path = config_arbrain(&home, "relevo-silencioso");
     let Ok(raw) = fs::read_to_string(&path) else { return false; };
     let _ = fs::remove_file(&path);
     let age = Utc::now().timestamp() - raw.trim().parse::<i64>().unwrap_or(0);
@@ -1936,6 +1984,23 @@ fn write_json_file(path: &Path, value: &Value) -> Result<String, String> {
     Ok(format!("{:x}", digest))
 }
 
+/// Nombre de la carpeta de un pack: solo `[A-Za-z0-9_-]`. Se rechazan los que Windows reserva como dispositivos (CON,
+/// PRN, AUX, NUL, COM1-9, LPT1-9, con o sin extensión) y los que acaban en punto o espacio, que Windows recorta en silencio.
+fn nombre_de_pack(pedido: &str) -> Result<String, String> {
+    let base = pedido.split('.').next().unwrap_or("").trim_end_matches(' ').to_ascii_uppercase();
+    let digito = |resto: &str| matches!(resto.as_bytes(), [b'1'..=b'9']);
+    let reservado = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || base.strip_prefix("COM").is_some_and(digito)
+        || base.strip_prefix("LPT").is_some_and(digito);
+    if reservado || pedido.ends_with(['.', ' ']) {
+        return Err(format!("El nombre del pack «{pedido}» no sirve: Windows lo reserva o lo recorta (nombre de dispositivo, o termina en punto o espacio)."));
+    }
+    Ok(pedido
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' { ch } else { '-' })
+        .collect())
+}
+
 #[tauri::command]
 fn prepare_offline_pack(
     app: AppHandle,
@@ -1944,18 +2009,11 @@ fn prepare_offline_pack(
     let root = workspace_root(&app)?;
     let conn = open_db(&app)?;
     let generated_at = now();
-    let safe_name = request
-        .name
-        .unwrap_or_else(|| format!("travel-pack-{}", generated_at[..10].to_string()))
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-                ch
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>();
+    let safe_name = nombre_de_pack(
+        &request
+            .name
+            .unwrap_or_else(|| format!("travel-pack-{}", generated_at[..10].to_string())),
+    )?;
     let pack_dir = root.join("packs").join(safe_name);
     fs::create_dir_all(pack_dir.join("docs")).map_err(|error| error.to_string())?;
     fs::create_dir_all(pack_dir.join("drawings")).map_err(|error| error.to_string())?;
@@ -2204,7 +2262,7 @@ pub fn run() {
         .setup(|app| {
             // Edición cliente (carril T): SIGTERM/SIGINT/SIGHUP apagan en orden lo que la app lanzó (sin esto, solo
             // Cmd+Q lo hacía y la web y el motor quedaban huérfanos con su puerto y su socket). Daniel: sin cambio.
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             if desktop_env::EDICION_CLIENTE {
                 let h = app.handle().clone();
                 senales::instalar(move |_| apagar_hijos_cliente(&h), Duration::from_secs(12));
@@ -2279,10 +2337,7 @@ pub fn run() {
                     let h = handle.clone();
                     let _ = handle.run_on_main_thread(move || {
                         if let Some(splash) = h.get_webview_window("splash") {
-                            let msg = error
-                                .replace('\\', "\\\\")
-                                .replace('"', "\\\"")
-                                .replace('\n', " ");
+                            let msg = texto_para_js(&error);
                             let _ = splash.eval(&format!(
                                 "window.__splashError && window.__splashError(\"{}\")",
                                 msg
@@ -2397,7 +2452,73 @@ pub fn run() {
 
 #[cfg(test)]
 mod studio_probe_tests {
-    use super::{quitar_verbatim, status_is_healthy, status_is_not_found, status_is_success};
+    use super::{config_arbrain, nombre_de_pack, quitar_verbatim, status_is_healthy, status_is_not_found, status_is_success, texto_para_js};
+    use std::path::Path;
+
+    #[test]
+    fn error_del_splash_no_parte_el_literal_de_js() {
+        let dentro = texto_para_js("No se pudo\r\nabrir \"C:\\Arbrain\"\u{2028}otra\u{2029}línea\rfin");
+        assert_eq!(dentro, "No se pudo  abrir \\\"C:\\\\Arbrain\\\" otra línea fin");
+        assert!(!dentro.contains(['\r', '\n', '\u{2028}', '\u{2029}']));
+    }
+
+    #[test]
+    fn pack_rechaza_nombres_reservados_de_windows() {
+        for malo in ["CON", "con", "Nul", "AUX", "prn", "COM1", "com9", "LPT1", "lpt9", "CON.txt", "nul.tar.gz", "COM3.json", "CON .txt", "pack.", "pack ", "pack..", "travel-pack-2026-12-14."] {
+            assert!(nombre_de_pack(malo).is_err(), "{malo} debía rechazarse");
+        }
+    }
+
+    #[test]
+    fn pack_acepta_y_sanea_nombres_normales() {
+        assert_eq!(nombre_de_pack("travel-pack-2026-12-14").unwrap(), "travel-pack-2026-12-14");
+        assert_eq!(nombre_de_pack("Mi viaje: Bogotá").unwrap(), "Mi-viaje--Bogot-");
+        for bueno in ["COM0", "COM10", "CONSOLA", "LPT", "console", "aux1", "no-CON"] {
+            assert!(nombre_de_pack(bueno).is_ok(), "{bueno} es un nombre válido");
+        }
+    }
+
+    #[test]
+    fn config_de_arbrain_se_arma_por_partes() {
+        let ruta = config_arbrain(Path::new(if cfg!(windows) { r"C:\Users\ana" } else { "/Users/ana" }), "open-hoy.json");
+        let partes: Vec<_> = ruta.components().rev().take(3).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        assert_eq!(partes, ["open-hoy.json", "arbrain", ".config"]);
+        #[cfg(windows)]
+        assert!(!ruta.to_string_lossy().contains('/'), "separadores mezclados: {}", ruta.display());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn node_se_busca_en_program_files_del_entorno() {
+        use super::candidatos_node_windows;
+        use std::ffi::OsString;
+        let env = |v: &str| match v {
+            "ProgramW6432" => Some(OsString::from(r"D:\Programas")),
+            "ProgramFiles" => Some(OsString::from(r"D:\Programas")),
+            _ => None,
+        };
+        // Sin duplicados y a partir de la variable, no de `C:\Program Files` fijo.
+        assert_eq!(candidatos_node_windows(env), [Path::new(r"D:\Programas\nodejs\node.exe")]);
+        let x86 = |v: &str| (v == "ProgramFiles").then(|| OsString::from(r"E:\Archivos de programa"));
+        assert_eq!(candidatos_node_windows(x86), [Path::new(r"E:\Archivos de programa\nodejs\node.exe")]);
+        let ninguna = |_: &str| None;
+        assert_eq!(candidatos_node_windows(ninguna), [Path::new(r"C:\Program Files\nodejs\node.exe")]);
+        assert_eq!(candidatos_node_windows(|v| std::env::var_os(v))[0].file_name().unwrap(), "node.exe");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn web_de_windows_nace_en_un_job_object() {
+        use super::lanzar_hijo_web;
+        use std::process::{Command, Stdio};
+        let mut cmd = Command::new(std::env::var_os("ComSpec").unwrap());
+        cmd.args(["/c", "ping -n 30 127.0.0.1 >nul"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let mut hijo = lanzar_hijo_web(&mut cmd).unwrap();
+        assert!(hijo.en_job(), "el web debe ir dentro de un Job Object (muere con la app)");
+        assert!(hijo.vivo());
+        crate::hijos::terminar(&mut hijo, std::time::Duration::from_secs(1));
+        assert!(!hijo.vivo());
+    }
 
     #[test]
     fn rutas_verbatim_de_windows_se_simplifican_para_node() {

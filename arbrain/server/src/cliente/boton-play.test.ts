@@ -276,7 +276,11 @@ describe('«Córrelo tú»', () => {
   })
 
   it('la marca de fin solo cuenta con su nonce y con dígitos', () => {
-    expect(comandoConMarca('ls', 'abc')).toContain("__ARBRAIN_FIN_abc_%s__")
+    expect(comandoConMarca('ls', 'abc', 'darwin')).toContain("__ARBRAIN_FIN_abc_%s__")
+    const ps = comandoConMarca('dir', 'abc', 'win32')
+    expect(ps).not.toContain('printf')
+    expect(ps).toContain('$LASTEXITCODE')
+    expect(leerFin(ps, 'abc')).toBeNull()
     expect(leerFin('hola\n__ARBRAIN_FIN_abc_%s__', 'abc')).toBeNull()
     expect(leerFin('hola\n__ARBRAIN_FIN_zzz_0__', 'abc')).toBeNull()
     expect(leerFin('\x1b[31mhola\x1b[0m\n__ARBRAIN_FIN_abc_2__', 'abc')).toEqual({ salida: 'hola', codigo: 2 })

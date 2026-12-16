@@ -6,10 +6,14 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 const RAIZ = join(import.meta.dirname, '..', '..')
-const INSTALAR = join(RAIZ, 'scripts', 'instalar', 'instalar.sh')
+const WIN = process.platform === 'win32'
+// En Windows, `bash` del PATH es el de WSL (otro Linux): el instalador se prueba con el bash de Git for Windows, con rutas /c/….
+const BASH = WIN ? [process.env.ProgramFiles, process.env.ProgramW6432, 'C:\\Program Files'].filter(Boolean).map((d) => join(d!, 'Git', 'bin', 'bash.exe')).find((p) => existsSync(p)) ?? 'bash' : 'bash'
+const aPosix = (p: string) => WIN ? p.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`).replaceAll('\\', '/') : p
+const INSTALAR = aPosix(join(RAIZ, 'scripts', 'instalar', 'instalar.sh'))
 
 function escribir(ruta: string, texto: string, ejecutable = false) {
   mkdirSync(join(ruta, '..'), { recursive: true })
@@ -28,7 +32,7 @@ echo "claude $*" >> "$HOME/llamadas"
 `, true)
   escribir(join(repo, 'VERSION'), '0.2.99\n')
   escribir(join(repo, 'arbrain', 'scripts', 'instalar', 'requisitos.sh'), `mkdir -p "$HOME/.arbrain"
-printf 'export PATH="${bin}:$PATH"\\nexport PY=python3\\n' > "$HOME/.arbrain/entorno.sh"
+printf 'export PATH="${aPosix(bin)}:$PATH"\\nexport PY=python3\\n' > "$HOME/.arbrain/entorno.sh"
 echo "requisitos" >> "$HOME/llamadas"
 . "$HOME/.arbrain/entorno.sh"
 S=no; [ -f "$HOME/.sesion" ] && S=si
@@ -48,9 +52,9 @@ fs.appendFileSync(p.join(H, 'llamadas'), 'app ' + process.argv.slice(2).join(' '
   const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' })
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'Arbrain v0.2.99')
   const correr = (extra: Record<string, string> = {}, ...opciones: string[]) => {
-    const r = spawnSync('bash', [INSTALAR, repo, ...opciones], {
+    const r = spawnSync(BASH, [INSTALAR, aPosix(repo), ...opciones], {
       encoding: 'utf8', timeout: 60_000,
-      env: { NODE_ENV: 'test', HOME: home, PATH: `${bin}:${process.env.PATH}`, ARBRAIN_INSTALAR_PLAZO_S: '8', ...extra },
+      env: { NODE_ENV: 'test', HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}`, ARBRAIN_INSTALAR_PLAZO_S: '8', ...(WIN ? { SYSTEMROOT: process.env.SYSTEMROOT, TEMP: process.env.TEMP } : {}), ...extra },
     })
     return { ...r, ultima: r.stdout.trim().split('\n').pop() ?? '', fases: [...r.stdout.matchAll(/^INSTALAR_FASE (\S+) \d+ (.*)$/gm)].map((m) => `${m[1]}:${m[2]}`) }
   }

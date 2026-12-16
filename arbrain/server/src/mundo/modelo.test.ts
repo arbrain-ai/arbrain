@@ -1,6 +1,6 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { claude } from '../cabina/harness/claude.js'
 import { argvTurno, elegirModelo, entornoHijo, extraerJson, lanzadorClaude, leerStream, llamarClaude } from './modelo.js'
@@ -37,7 +37,7 @@ describe('el modelo sale de un solo lugar (harness/claude.ts)', () => {
     expect(env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined()
     expect(env.HOME).toBe('/h')
     expect(env.CLAUDE_CONFIG_DIR).toBe('/cuenta-bro')
-    expect(env.PATH.split(':')[0]).toBe('/x')
+    expect(env.PATH.split(delimiter)[0]).toBe('/x')
   })
   it('lee el stream real con el lector del adaptador: modelo del init, credencial, herramientas, respuesta y costo', () => {
     expect(leerStream(REAL)).toEqual({ modeloEfectivo: 'claude-opus-5-5', apiKeySource: 'none', herramientas: 0, version: '2.1.321', sesion: 'db1cbe87-b860-4864-ba59-038ece38b701', final: '```json\n{"ok": true}\n```', error: null, tokens: 564, costoListaUsd: 0.004672, limite: null, utilizacion: null, estadoLimite: 'allowed' })
@@ -60,7 +60,8 @@ describe('el modelo sale de un solo lugar (harness/claude.ts)', () => {
   })
 })
 
-describe('lanzador real contra un binario `claude` falso', () => {
+// El binario falso es un script de sh: Windows no lo ejecuta.
+describe.skipIf(process.platform === 'win32')('lanzador real contra un binario `claude` falso', () => {
   const falso = (dormir = false) => {
     const dir = mkdtempSync(join(tmpdir(), 'claude-falso-'))
     const bin = join(dir, 'claude')

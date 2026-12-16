@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { bashDeScripts } from './rutas-so.js'
 import { enCheckoutPrincipal, parsearShortstat, prepararAislamiento, real, slugRama, type PuertoAislamiento } from './aislamiento.js'
 
 /** Un repo principal y un ~/Developer de mentira: wt.sh no corre; se anota lo que se le pidió. */
@@ -20,6 +21,14 @@ function banco(o: { existentes?: string[]; ramas?: string[]; raizGit?: string | 
   }
   return { dev, repo, puerto, llamadas }
 }
+
+describe('el bash de wt.sh', () => {
+  it('Unix usa /bin/bash; Windows, el de Git for Windows, y sin Git no hay', () => {
+    expect(bashDeScripts('darwin', () => 'C:\\x\\bash.exe')).toBe('/bin/bash')
+    expect(bashDeScripts('win32', () => 'C:\\Program Files\\Git\\bin\\bash.exe')).toBe('C:\\Program Files\\Git\\bin\\bash.exe')
+    expect(bashDeScripts('win32', () => null)).toBeNull()
+  })
+})
 
 describe('aislamiento de delegar (brecha 3)', () => {
   it('dentro del checkout principal el default es worktree y conserva la subcarpeta pedida', async () => {

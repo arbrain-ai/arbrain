@@ -218,7 +218,7 @@ export function spawnCodexRpc(options: { bin: string; cwd: string; home: string;
   delete (env as NodeJS.ProcessEnv).OPENAI_API_KEY
   delete (env as NodeJS.ProcessEnv).CODEX_API_KEY
   const child: ChildProcessWithoutNullStreams = spawn(options.bin, ['app-server', '--stdio', '-c', 'notify=[]'], {
-    cwd: options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'],
+    cwd: options.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   })
   // Diagnostics may contain prompts or secrets. Drain but never log raw stderr.
   child.stderr.resume()

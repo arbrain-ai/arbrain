@@ -19,12 +19,12 @@
 import { DUENO, DUENO_M } from '../dueno.js'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
 import { execFile, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, writeFileSync, writeSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { access, open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { basename, delimiter, dirname, join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { readEnvFile } from '../env.js'
@@ -67,15 +67,35 @@ export function leerVar(clave: string, archivo: Record<string, string> = envFile
 
 // ── Binario y entorno ──
 // Edición cliente: solo el PATH y carpetas del propio usuario; nada de Homebrew.
-const CARPETAS = () => esEdicionCliente() ? [join(homedir(), '.local/bin'), join(homedir(), '.npm-global/bin'), join(homedir(), '.bun/bin')] : ['/opt/homebrew/bin', join(homedir(), '.local/bin'), '/usr/local/bin', join(homedir(), '.npm-global/bin'), join(homedir(), '.bun/bin'), '/usr/bin', '/bin']
+const WIN = process.platform === 'win32'
+const CARPETAS = () => esEdicionCliente() ? [join(homedir(), '.local/bin'), join(homedir(), '.npm-global/bin'), join(homedir(), '.bun/bin')]
+  : WIN ? [join(homedir(), '.local', 'bin'), join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'npm'), join(homedir(), '.npm-global', 'bin'), join(homedir(), '.bun', 'bin')]
+    : ['/opt/homebrew/bin', join(homedir(), '.local/bin'), '/usr/local/bin', join(homedir(), '.npm-global/bin'), join(homedir(), '.bun/bin'), '/usr/bin', '/bin']
 const rutaDeBusqueda = () => [...new Set([...(process.env.PATH ?? '').split(delimiter).filter(Boolean), ...CARPETAS()])]
+/** En Windows el npm deja junto a cada CLI un script sin extensión para Git Bash que no se puede lanzar: solo cuentan estas. */
+const EXTENSIONES = WIN ? ['.exe', '.cmd', '.bat'] : ['']
 /** El binario real (no un alias de la shell: en la de Daniel `qwen` apunta a llama-cli). */
 export async function resolverBinario(nombre: string): Promise<string | null> {
-  for (const d of rutaDeBusqueda()) {
-    const p = join(d, nombre)
+  for (const d of rutaDeBusqueda()) for (const ext of EXTENSIONES) {
+    const p = join(d, nombre + ext)
     try { await access(p, constants.X_OK); return p } catch { /* sigue */ }
   }
   return null
+}
+
+/** El `.cmd` de npm solo llama a otro ejecutable (`claude.exe`) o a un script de node: se lanza ese directo, sin cmd.exe de por medio
+ *  (un encargo con saltos de línea, comillas o `&` no sobrevive a esa shell). */
+export function destinoDeShim(contenido: string, carpeta: string, nodeExe = process.execPath): { exe: string; antes: string[] } | null {
+  const exe = /"%dp0%\\([^"]+\.exe)"/i.exec(contenido)?.[1]
+  if (exe) return { exe: win32.join(carpeta, exe), antes: [] }
+  const js = /"%dp0%\\([^"]+\.[cm]?js)"/i.exec(contenido)?.[1]
+  return js ? { exe: nodeExe, antes: [win32.join(carpeta, js)] } : null
+}
+function ejecutableWindows(bin: string): { exe: string; antes: string[] } {
+  if (!/\.(cmd|bat)$/i.test(bin)) return { exe: bin, antes: [] }
+  const d = destinoDeShim(readFileSync(bin, 'utf8'), dirname(bin))
+  if (!d) throw new Error(`No sé lanzar «${basename(bin)}» sin una shell que mutile el encargo: instala el CLI como ejecutable (.exe).`)
+  return d
 }
 
 /** Lo que no debe heredar el subagente: las marcas de la sesión de Claude que lo lanzó, la conversación de la Cabina,
@@ -87,8 +107,8 @@ const NO_HEREDAR = /^(CLAUDECODE|CLAUDE_CODE_.*|CLAUDE_AGENT_SDK.*|ARBRAIN_CABIN
  *  que el adaptador declara (de su nombre en la casa al que el CLI espera). */
 export function entornoPara(ad: Adaptador, base: NodeJS.ProcessEnv = process.env, archivo: Record<string, string> = envFile()): Record<string, string> {
   const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(base)) if (v != null && !NO_HEREDAR.test(k)) env[k] = v
-  env.PATH = [...new Set([...(base.PATH ?? '').split(delimiter).filter(Boolean), ...CARPETAS()])].join(delimiter)
+  for (const [k, v] of Object.entries(base)) if (v != null && !NO_HEREDAR.test(k) && !(WIN && k.toUpperCase() === 'PATH')) env[k] = v
+  env.PATH = [...new Set([...(base.PATH ?? base.Path ?? '').split(delimiter).filter(Boolean), ...CARPETAS()])].join(delimiter)
   // lo que el adaptador exige sale de SUS fuentes, nunca heredado del proceso (un token ajeno no viaja a otro endpoint)
   for (const k of ad.requiere ?? []) delete env[k]
   for (const [destino, d] of Object.entries(ad.entorno ?? {})) {
@@ -165,6 +185,8 @@ export function comandoInteractivo(ad: Adaptador, bin: string, sesion: string, m
 // ── El proceso ──
 /** `"$@"` corre el CLI con su stdout en la bitácora; al salir, la envoltura deja la marca con su código. */
 const ENVOLTURA = `"$@"; c=$?; printf '{"arbrain":"salida","codigo":%d,"en":%s000}\\n' "$c" "$(date +%s)"; exit $c`
+/** La misma envoltura sin /bin/sh (Windows): corre el CLI con su salida en la bitácora y deja la marca con su código. */
+const ENVOLTURA_NODE = `const [, , exe, ...args] = process.argv; const fin = c => process.stdout.write('{"arbrain":"salida","codigo":' + c + ',"en":' + Date.now() + '}\\n', () => process.exit(c)); const h = require('node:child_process').spawn(exe, args, { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true }); h.on('error', e => { process.stderr.write(e.message + '\\n'); fin(127) }); h.on('close', c => fin(c ?? 1))`
 export const MARCA_PROCESO = 'arbrain-subagente'
 
 export interface Turnar { id: number; harness: string; cwd: string; modelo: string | null; esfuerzo?: string | null; /** El que recibe el CLI (catalogo-delegar.ts); sin él, el equivalente del adaptador. */ esfuerzoCli?: string | null; permisos: Subagente['permisos']; /** Perfil de permisos (perfiles.ts); sin campo, total. */ perfil?: Perfil; sesion?: string; texto: string; reanudar: boolean; /** Cuenta de Claude del subagente (harness claude): fija su CLAUDE_CONFIG_DIR. Sin campo, la del .env (registros viejos). */ cuenta?: CuentaClaude; /** Perfil de contexto (perfil-trabajo.ts); sin campo, completo (registros viejos). */ contexto?: 'trabajo' | 'completo' }
@@ -216,7 +238,10 @@ export async function lanzarTurno(t: Turnar): Promise<number> {
   const argv = t.reanudar ? ad.reanudar({ sesion: t.sesion!, texto: t.texto, modelo: t.modelo, esfuerzo, cwd: t.cwd, permisos, ...pt }) : ad.lanzar({ encargo: t.texto, modelo: t.modelo, esfuerzo, cwd: t.cwd, permisos, ...pt, ...(t.sesion ? { sesion: t.sesion } : {}) })
   const out = openSync(ruta, 'a'), err = openSync(ruta.replace(/\.jsonl$/, '.err'), 'a')
   try {
-    const hijo = spawn('/bin/sh', ['-c', ENVOLTURA, MARCA_PROCESO, bin, ...argv], { cwd: t.cwd, env: entornoTurno(ad, t) as NodeJS.ProcessEnv, detached: true, stdio: ['ignore', out, err] })
+    const { exe, antes } = WIN ? ejecutableWindows(bin) : { exe: bin, antes: [] }
+    const hijo = WIN
+      ? spawn(process.execPath, ['-e', ENVOLTURA_NODE, MARCA_PROCESO, exe, ...antes, ...argv], { cwd: t.cwd, env: entornoTurno(ad, t) as NodeJS.ProcessEnv, detached: true, windowsHide: true, stdio: ['ignore', out, err] })
+      : spawn('/bin/sh', ['-c', ENVOLTURA, MARCA_PROCESO, bin, ...argv], { cwd: t.cwd, env: entornoTurno(ad, t) as NodeJS.ProcessEnv, detached: true, stdio: ['ignore', out, err] })
     const pid = hijo.pid
     if (!pid) throw new Error('El sistema no dio pid al subagente.')
     hijo.on('error', () => { /* el código de salida queda en la bitácora */ })
@@ -230,7 +255,10 @@ export async function lanzarTurno(t: Turnar): Promise<number> {
 export function entradaViva(): boolean {
   return (process.env.CABINA_ENTRADA_VIVA ?? readEnvFile(['CABINA_ENTRADA_VIVA']).CABINA_ENTRADA_VIVA) !== '0'
 }
-export const rutaFifo = (id: number) => join(dirBitacoras(), `${id}.in`)
+/** La FIFO `<id>.in` de la bitácora; en Windows, una tubería con nombre cuyo nombre lleva un hash de la carpeta (dos instalaciones no se pisan). */
+export const rutaFifo = (id: number, plataforma: NodeJS.Platform = process.platform) => plataforma === 'win32'
+  ? `\\\\.\\pipe\\arbrain-subagente-${createHash('sha1').update(dirBitacoras().toLowerCase()).digest('hex').slice(0, 10)}-${id}`
+  : join(dirBitacoras(), `${id}.in`)
 const dirEntradas = (id: number) => join(dirBitacoras(), `${id}.entradas`)
 export const PASTOR = () => join(dirname(fileURLToPath(import.meta.url)), '../../scripts/subagentes/pastor.mjs')
 
@@ -238,8 +266,10 @@ async function lanzarConPastor(t: Turnar, ad: Adaptador, vivo: NonNullable<Adapt
   const pv = { sesion: t.sesion, reanudar: t.reanudar, modelo: t.modelo, esfuerzo: esfuerzoParaCli(ad, t.esfuerzo, t.esfuerzoCli), permisos, cwd: t.cwd, ...pt }
   const ruta = rutaBitacora(t.id)
   const rpc = vivo.rpc?.(pv)
+  // el pastor lanza el CLI sin shell: un .cmd de npm no se puede (node ≥ 22 lo rechaza), se lanza su destino
+  const { exe, antes } = WIN ? ejecutableWindows(bin) : { exe: bin, antes: [] }
   const config = {
-    protocolo: vivo.protocolo, bitacora: ruta, err: ruta.replace(/\.jsonl$/, '.err'), fifo: rutaFifo(t.id), bin, argv: vivo.argv(pv), cwd: t.cwd, texto: t.texto,
+    protocolo: vivo.protocolo, bitacora: ruta, err: ruta.replace(/\.jsonl$/, '.err'), fifo: rutaFifo(t.id), bin: exe, argv: [...antes, ...vivo.argv(pv)], cwd: t.cwd, texto: t.texto,
     ocioMs: Number(process.env.CABINA_PASTOR_OCIO_MS) || 1500,
     ...(rpc ? { codex: { hiloParams: rpc.hiloParams, ...(rpc.turno ? { turno: rpc.turno } : {}), ...(t.reanudar && t.sesion ? { hilo: t.sesion } : {}) } } : {}),
   }
@@ -247,7 +277,7 @@ async function lanzarConPastor(t: Turnar, ad: Adaptador, vivo: NonNullable<Adapt
   writeFileSync(rutaConfig, JSON.stringify(config))
   const err = openSync(config.err, 'a')
   try {
-    const hijo = spawn(process.execPath, [PASTOR(), MARCA_PROCESO, rutaConfig], { cwd: t.cwd, env: entornoTurno(ad, t) as NodeJS.ProcessEnv, detached: true, stdio: ['ignore', 'ignore', err] })
+    const hijo = spawn(process.execPath, [PASTOR(), MARCA_PROCESO, rutaConfig], { cwd: t.cwd, env: entornoTurno(ad, t) as NodeJS.ProcessEnv, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', err] })
     if (!hijo.pid) throw new Error('El sistema no dio pid al pastor del subagente.')
     hijo.on('error', () => { /* queda en la bitácora */ })
     hijo.unref()
@@ -258,7 +288,8 @@ async function lanzarConPastor(t: Turnar, ad: Adaptador, vivo: NonNullable<Adapt
 /** Escribe una línea a la FIFO del pastor. false = no hay pastor escuchando (ENXIO) o no se pudo. */
 function escribirFifo(id: number, linea: object): boolean {
   let fd: number
-  try { fd = openSync(rutaFifo(id), constants.O_WRONLY | constants.O_NONBLOCK) } catch { return false }
+  // O_NONBLOCK no existe en Windows; sin servidor en la tubería, open da ENOENT
+  try { fd = openSync(rutaFifo(id), WIN ? constants.O_WRONLY : constants.O_WRONLY | constants.O_NONBLOCK) } catch { return false }
   try { writeSync(fd, JSON.stringify(linea) + '\n'); return true } catch { return false } finally { closeSync(fd) }
 }
 
@@ -292,12 +323,23 @@ export async function entregarEnVivo(sub: Subagente, texto: string, esperaMs = 6
 export async function estaVivo(pid: number | undefined): Promise<boolean> {
   if (!pid) return false
   try { process.kill(pid, 0) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EPERM') return false }
-  try { return (await run('ps', ['-o', 'command=', '-p', String(pid)], { timeout: 4000 })).stdout.includes(MARCA_PROCESO) } catch { return false }
+  // PowerShell tarda de medio segundo en adelante por consulta: lo ya verificado vale unos segundos
+  if (WIN && (marcados.get(pid) ?? 0) > Date.now()) return true
+  try {
+    const salida = WIN
+      ? await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`], { timeout: 10_000, windowsHide: true })
+      : await run('ps', ['-o', 'command=', '-p', String(pid)], { timeout: 4000 })
+    const suyo = salida.stdout.includes(MARCA_PROCESO)
+    if (WIN && suyo) { marcados.set(pid, Date.now() + 10_000); if (marcados.size > 200) marcados.delete(marcados.keys().next().value!) }
+    return suyo
+  } catch { return false }
 }
+const marcados = new Map<number, number>()
 
-/** Mata el grupo entero (la envoltura y el CLI con sus hijos): TERM y, si sigue, KILL a los 4 s. */
+/** Mata el grupo entero (la envoltura y el CLI con sus hijos): TERM y, si sigue, KILL a los 4 s. En Windows, taskkill /T de una vez. */
 export async function matar(pid: number | undefined): Promise<boolean> {
   if (!(await estaVivo(pid))) return false
+  if (WIN) return run('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 10_000, windowsHide: true }).then(() => true, () => false)
   try { process.kill(-pid!, 'SIGTERM') } catch { try { process.kill(pid!, 'SIGTERM') } catch { return false } }
   setTimeout(() => { void estaVivo(pid).then(v => { if (v) { try { process.kill(-pid!, 'SIGKILL') } catch { /* ya salió */ } } }) }, 4000).unref()
   return true
@@ -498,8 +540,8 @@ export async function detenerSubagente(id: number, o: { esperaMs?: number } = {}
   let como: 'protocolo' | 'señal' | 'terminado' = 'protocolo'
   if (!(adaptador(sub.harness)?.vivo && escribirFifo(id, { tipo: 'detener' }) && await salio(espera))) {
     como = 'señal'
-    try { process.kill(-sub.pid!, 'SIGINT') } catch { /* ya salió */ }
-    if (!(await salio(8000))) { como = 'terminado'; await matar(sub.pid); await salio(6000) }
+    if (!WIN) try { process.kill(-sub.pid!, 'SIGINT') } catch { /* ya salió */ }
+    if (WIN || !(await salio(8000))) { como = 'terminado'; await matar(sub.pid); await salio(6000) }
   }
   const e = await estadoDe(sub)
   let cola: string[] = []

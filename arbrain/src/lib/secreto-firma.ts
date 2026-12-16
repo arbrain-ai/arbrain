@@ -14,8 +14,9 @@
  * solo si no hay carpeta escribible. Una sola resolución por proceso (`globalThis`, la misma clave que ya usaban los dos módulos).
  */
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { linkSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { carpetaPrivada, escribirPrivado } from './archivo-privado'
 import { dirConfigArbrain } from './rutas-instalacion'
 
 type Env = Record<string, string | undefined>
@@ -32,14 +33,15 @@ export function leerOCrearSecreto(archivo: string): Buffer {
   const leer = () => { try { const t = readFileSync(archivo, 'utf8'); return hex64(t) ? Buffer.from(t.trim()) : null } catch { return null } }
   const existente = leer()
   if (existente) return existente
-  mkdirSync(dirname(archivo), { recursive: true })
+  carpetaPrivada(dirname(archivo))
   const nuevo = randomBytes(32).toString('hex')
-  try { writeFileSync(archivo, nuevo + '\n', { flag: 'wx', mode: 0o600 }); return Buffer.from(nuevo) } catch { /* ya existe: lo creó otro proceso, o está corrupto */ }
+  // Crear con enlace duro es atómico como `wx` y el secreto nunca existe sin su ACL (Windows).
+  const propio = `${archivo}.${process.pid}.nuevo`
+  escribirPrivado(propio, nuevo + '\n')
+  try { linkSync(propio, archivo); return Buffer.from(nuevo) } catch { /* ya existe: lo creó otro proceso, o está corrupto */ } finally { rmSync(propio, { force: true }) }
   const del_otro = leer()
   if (del_otro) return del_otro
-  const tmp = `${archivo}.${process.pid}.tmp`
-  writeFileSync(tmp, nuevo + '\n', { mode: 0o600 })
-  renameSync(tmp, archivo)
+  escribirPrivado(archivo, nuevo + '\n')
   return Buffer.from(nuevo)
 }
 

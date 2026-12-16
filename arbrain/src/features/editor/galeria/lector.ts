@@ -61,9 +61,9 @@ export async function candidatas(dir: string): Promise<string[]> {
   const out: string[] = []
   for (const sub of ['thumbnails', 'thumbs']) {
     for (const e of await lista(path.join(dir, sub))) {
-      if (e.isFile() && IMG.test(e.name) && !/^(?:_|ref[-_])/i.test(e.name)) out.push(path.join(sub, e.name))
+      if (e.isFile() && IMG.test(e.name) && !/^(?:_|ref[-_])/i.test(e.name)) out.push(path.posix.join(sub, e.name))
       else if (e.isDirectory() && !e.name.startsWith('.') && !/^ref/i.test(e.name)) {
-        for (const f of await lista(path.join(dir, sub, e.name))) if (f.isFile() && IMG.test(f.name) && !/^(?:_|ref[-_])/i.test(f.name)) out.push(path.join(sub, e.name, f.name))
+        for (const f of await lista(path.join(dir, sub, e.name))) if (f.isFile() && IMG.test(f.name) && !/^(?:_|ref[-_])/i.test(f.name)) out.push(path.posix.join(sub, e.name, f.name))
       }
     }
   }
@@ -82,12 +82,12 @@ export async function elegidaEnDisco(dir: string, chosen: unknown): Promise<stri
 
 export async function finalesDe(dir: string, id: string): Promise<Final[]> {
   const out: Final[] = []
-  for (const sub of ['renders', 'final', 'finales', 'edit', path.join('design', 'out')]) {
+  for (const sub of ['renders', 'final', 'finales', 'edit', 'design/out']) {
     for (const e of await lista(path.join(dir, sub))) {
       if (!e.isFile() || !MEDIA.test(e.name) || e.name.startsWith('_') || e.name.startsWith('.')) continue
       try {
         const st = await fsp.stat(path.join(dir, sub, e.name))
-        const rel = path.join(sub, e.name)
+        const rel = path.posix.join(sub, e.name)
         out.push({ nombre: rel, tipo: tipoFinal(e.name), bytes: st.size, modificado: st.mtime.toISOString(), url: `/api/editor/galeria/final?id=${encodeURIComponent(id)}&f=${encodeURIComponent(rel)}` })
       } catch { /* se movió mientras leía */ }
     }
@@ -243,7 +243,7 @@ async function postDe(dir: string, l: Leido): Promise<{ cuerpo: string; fuente: 
  */
 export async function transcriptDe(dir: string): Promise<TranscriptFicha | null> {
   const candidatosJson: { rel: string; corte: TranscriptFicha['corte'] }[] = [{ rel: 'words_out.json', corte: 'final' }]
-  for (const sub of ['edit/transcripts', 'transcripts']) for (const e of await lista(path.join(dir, sub))) if (e.isFile() && e.name.endsWith('.json')) candidatosJson.push({ rel: path.join(sub, e.name), corte: 'crudo' })
+  for (const sub of ['edit/transcripts', 'transcripts']) for (const e of await lista(path.join(dir, sub))) if (e.isFile() && e.name.endsWith('.json')) candidatosJson.push({ rel: path.posix.join(sub, e.name), corte: 'crudo' })
   for (const n of ['edit/tx_verbatim.json', 'edit/verbatim.json', 'edit/transcript.json', 'edit/tx_source.json', 'edit/words-source.json']) candidatosJson.push({ rel: n, corte: 'crudo' })
   for (const c of candidatosJson) {
     const j = await json<unknown>(path.join(dir, c.rel))
@@ -255,7 +255,7 @@ export async function transcriptDe(dir: string): Promise<TranscriptFicha | null>
   for (const sub of ['transcripts', 'transcript', '.']) {
     for (const e of await lista(path.join(dir, sub))) {
       if (!e.isFile() || !/transcript.*\.txt$/i.test(e.name)) continue
-      const rel = path.join(sub, e.name)
+      const rel = path.posix.join(sub, e.name)
       const segs = transcriptDeTexto(await fsp.readFile(path.join(dir, rel), 'utf8'))
       if (segs.length > 3 || (segs.length && /intro/i.test(e.name))) return { fuente: rel.replace(/^\.\//, ''), corte: 'texto', segmentos: segs, palabras: segs.reduce((n, s) => n + s.texto.split(/\s+/).length, 0) }
     }

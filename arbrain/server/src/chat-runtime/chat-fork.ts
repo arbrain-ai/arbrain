@@ -124,7 +124,7 @@ export function forkClaudeEnHijo(nativeId: string, title: string, configDir: str
   if (configDir) env.CLAUDE_CONFIG_DIR = configDir
   else delete env.CLAUDE_CONFIG_DIR
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, ['--input-type=module', '-e', SCRIPT_HIJO], { cwd: RAIZ_AGENT_SERVER, env, timeout: timeoutMs, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
+    execFile(process.execPath, ['--input-type=module', '-e', SCRIPT_HIJO], { cwd: RAIZ_AGENT_SERVER, env, timeout: timeoutMs, maxBuffer: 1 << 20, windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
         let detalle = ''
         try { detalle = String((JSON.parse(stderr) as { error?: unknown }).error ?? '') } catch { detalle = stderr.trim().split('\n').filter(Boolean).slice(-1).join(' ') }

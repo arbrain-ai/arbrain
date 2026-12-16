@@ -11,6 +11,7 @@ import { SeccionTelefono } from '@/features/telefono/SeccionTelefono'
 import { SeccionMaquinas } from '@/features/telefono/SeccionMaquinas'
 import { SeccionAtajos } from './SeccionAtajos'
 import { SeccionIdioma } from './SeccionIdioma'
+import { EntradaAsistenteVoz } from '@/features/asistente-voz'
 import { tr } from '@/shared/i18n/tr'
 import { SeccionPanel } from './SeccionPanel'
 import { SeccionMejoras } from '@/features/mejoras/components/SeccionMejoras'
@@ -229,6 +230,7 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
                 {seccion === 'autonomia' && <SeccionAutonomia />}
                 {seccion === 'directo' && <SeccionDirecto />}
                 {seccion === 'idioma' && <SeccionIdioma />}
+                {seccion === 'idioma' && esEdicionCliente() && <EntradaAsistenteVoz />}
                 {seccion === 'mejoras' && <SeccionMejoras />}
               </div>
             </div>

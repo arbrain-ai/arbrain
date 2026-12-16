@@ -103,7 +103,7 @@ describe('llamadasDeAprobacion: cada RPC → la herramienta equivalente', () => 
   })
   it('applyPatch v1 y grantRoot', () => {
     const r = pedir('applyPatchApproval', { callId: 'c', fileChanges: { '/x/a.md': { type: 'add', content: 'x' } }, grantRoot: '/x' }) as { llamadas: Array<{ herramienta: string; input: Record<string, unknown> }> }
-    expect(r.llamadas.map(l => [l.herramienta, l.input.file_path])).toEqual([['Write', '/x/a.md'], ['Write', '/x/.arbrain-permiso-carpeta']])
+    expect(r.llamadas.map(l => [l.herramienta, l.input.file_path])).toEqual([['Write', '/x/a.md'], ['Write', join('/x', '.arbrain-permiso-carpeta')]])
   })
   it('permisos: red → negar; rutas → Read/Write', () => {
     expect(pedir('item/permissions/requestApproval', { itemId: 'p', cwd: home, permissions: { network: { enabled: true } } })).toHaveProperty('negar')

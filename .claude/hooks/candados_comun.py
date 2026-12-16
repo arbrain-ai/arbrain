@@ -11,6 +11,7 @@ Contrato de salida:
 # Anotaciones como texto: el python3 de Apple (3.9) no entiende `str | None` al cargar y el freno no corría (23 oct 2026).
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -65,14 +66,25 @@ def contexto(texto: str) -> int:
 OPERADORES = {';', '&', '&&', '|', '||', '(', ')', '\n', ';;', '|&'}
 
 
-def tokens_shell(cmd: str) -> list[str]:
+def tokens_shell(cmd: str, literal: bool = False) -> list[str]:
     """Tokeniza como bash (comillas fuera) y conserva los operadores como tokens propios.
+    `literal`: la contrabarra no escapa (rutas de Windows como C:\\Windows\\explorer.exe).
     Lanza ValueError con comillas desbalanceadas: quien llama decide si abre o cierra."""
     lex = shlex.shlex(cmd, posix=True, punctuation_chars=';&|()\n')
     lex.whitespace = ' \t\r'
     lex.whitespace_split = True
     lex.commenters = ''
+    if literal:
+        lex.escape = ''
     return list(lex)
+
+
+EXT_WINDOWS = re.compile(r'\.(exe|com|cmd|bat)$', re.I)
+
+
+def nombre_base(t: str) -> str:
+    """Programa sin carpeta (barra o contrabarra) ni extensión de Windows: C:\\Windows\\explorer.exe → explorer."""
+    return EXT_WINDOWS.sub('', re.split(r'[\\/]', t)[-1])
 
 
 HEREDOC = re.compile(r'<<-?\s*([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\1')
@@ -94,10 +106,10 @@ def sin_heredocs(cmd: str) -> str:
     return '\n'.join(salida)
 
 
-def segmentos(cmd: str, profundidad: int = 0) -> list[list[str]]:
+def segmentos(cmd: str, profundidad: int = 0, literal: bool = False) -> list[list[str]]:
     """Comandos simples del texto. Desenvuelve `bash -c "..."`, `sh -c`, `zsh -c` y `eval`."""
     segs, actual = [], []
-    for t in tokens_shell(sin_heredocs(cmd)):
+    for t in tokens_shell(sin_heredocs(cmd), literal):
         if t in OPERADORES or (t and set(t) <= set(';&|()\n')):
             if actual:
                 segs.append(actual)
@@ -110,7 +122,7 @@ def segmentos(cmd: str, profundidad: int = 0) -> list[list[str]]:
         extra = []
         for s in segs:
             for i, t in enumerate(s):
-                base = os.path.basename(t)
+                base = nombre_base(t)
                 anidado = None
                 if base in ('bash', 'sh', 'zsh') and '-c' in s[i + 1:i + 4]:
                     j = s.index('-c', i + 1)
@@ -119,15 +131,76 @@ def segmentos(cmd: str, profundidad: int = 0) -> list[list[str]]:
                     anidado = ' '.join(s[i + 1:])
                 if anidado:
                     try:
-                        extra.extend(segmentos(anidado, profundidad + 1))
+                        extra.extend(segmentos(anidado, profundidad + 1, literal))
                     except ValueError:
                         extra.append(anidado.split())
         segs.extend(extra)
     return segs
 
 
+# ---------- Windows: PowerShell y cmd ----------
+
+SHELLS_PS = {'powershell', 'pwsh'}
+FLAG_COMANDO_PS = {'-c', '-command'}
+FLAG_CODIFICADO_PS = {'-e', '-ec', '-enc', '-encodedcommand'}
+FLAG_COMANDO_CMD = {'/c', '/k', '/r'}
+
+
+def _decodificar_ps(b64: str) -> str:
+    try:
+        return base64.b64decode(b64).decode('utf-16-le')
+    except Exception:
+        return ''
+
+
+def segmentos_windows(cmd: str, profundidad: int = 0) -> list[list[str]]:
+    """Comandos simples de PowerShell, cmd o Git Bash en Windows: rutas con contrabarra intactas, llaves de
+    PowerShell como tokens propios y desenvuelve `powershell -c "..."`, `-EncodedCommand <base64>`, `cmd /c ...`
+    (y lo que ya desenvuelve `segmentos`). Lanza ValueError como `segmentos`."""
+    segs = []
+    for s in segmentos(re.sub(r'([{}])', r' \1 ', cmd), profundidad, literal=True):
+        actual = []
+        for t in s:
+            if t in ('{', '}'):
+                if actual:
+                    segs.append(actual)
+                segs.append([t])
+                actual = []
+            else:
+                actual.append(t)
+        if actual:
+            segs.append(actual)
+    if profundidad >= 3:
+        return segs
+    salida = []
+    for s in segs:
+        salida.append(s)
+        for i, t in enumerate(s):
+            base, anidado = nombre_base(t).lower(), ''
+            resto = [a.lower() for a in s[i + 1:]]
+            if base in SHELLS_PS:
+                for j, a in enumerate(resto):
+                    if a in FLAG_COMANDO_PS:
+                        anidado = ' '.join(s[i + 2 + j:])
+                        break
+                    if a in FLAG_CODIFICADO_PS and i + 2 + j < len(s):
+                        anidado = _decodificar_ps(s[i + 2 + j])
+                        break
+            elif base == 'cmd':
+                for j, a in enumerate(resto):
+                    if a in FLAG_COMANDO_CMD:
+                        anidado = ' '.join(s[i + 2 + j:])
+                        break
+            if anidado.strip():
+                try:
+                    salida.extend(segmentos_windows(anidado, profundidad + 1))
+                except ValueError:
+                    salida.append(anidado.split())
+    return salida
+
+
 def bases(seg: list[str]) -> list[str]:
-    return [os.path.basename(t) for t in seg]
+    return [nombre_base(t) for t in seg]
 
 
 # ---------- La cita del dueño ----------
@@ -198,7 +271,7 @@ def clave_sesion(payload: dict) -> str:
 
 # ---------- Programa en posición de comando ----------
 
-PREFIJOS = {'nohup', 'command', 'exec', 'sudo', 'time', 'do', 'then', 'else', '{', '!', 'builtin'}
+PREFIJOS = {'nohup', 'command', 'exec', 'sudo', 'time', 'do', 'then', 'else', '{', '}', '!', 'builtin'}
 ENVOLTORIOS = {'xargs', 'env', 'timeout', 'gtimeout', 'caffeinate', 'nice'}
 INTERPRETES = re.compile(r'^(python[0-9.]*|bash|sh|zsh|node|tsx|uv|ruby|perl)$')
 
@@ -213,7 +286,7 @@ def programa(seg: list[str]) -> tuple[str, list[str]]:
         if t in PREFIJOS or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', t):
             i += 1
             continue
-        nombre = os.path.basename(t)
+        nombre = nombre_base(t)
         if nombre in ENVOLTORIOS:
             i += 1
             while i < len(seg) and (seg[i].startswith('-') or re.match(r'^[0-9.]+[smhd]?$', seg[i])):
@@ -226,6 +299,6 @@ def programa(seg: list[str]) -> tuple[str, list[str]]:
             while j < len(seg) and seg[j].startswith('-'):
                 j += 2 if seg[j] in ('-m', '-W', '-X') else 1
             if j < len(seg) and not seg[j].startswith('-') and '-c' not in seg[i + 1:j]:
-                return os.path.basename(seg[j]), seg[j + 1:]
+                return nombre_base(seg[j]), seg[j + 1:]
         return nombre, seg[i + 1:]
     return '', []

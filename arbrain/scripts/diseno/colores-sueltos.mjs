@@ -6,10 +6,11 @@
 import postcss from 'postcss'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SUPERFICIES, ESCENAS, PALETAS_DATO, BLOQUES_TOKEN, RE_COLOR, enmascarar } from './colores.mjs'
 
-const RAIZ = new URL('../../', import.meta.url).pathname
-const lista = rel => { const abs = join(RAIZ, rel); return statSync(abs).isFile() ? [rel] : readdirSync(abs, { recursive: true }).map(f => join(rel, String(f))) }
+const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
+const lista = rel => { const abs = join(RAIZ, rel); return statSync(abs).isFile() ? [rel] : readdirSync(abs, { recursive: true }).map(f => join(rel, String(f)).replaceAll('\\', '/')) }
 const enToken = nodo => { for (let p = nodo.parent; p; p = p.parent) { if (p.type === 'rule' && BLOQUES_TOKEN.includes(p.selector.trim())) return true; if (p.type === 'atrule' && (BLOQUES_TOKEN.includes(`@${p.name} ${p.params}`.trim()) || BLOQUES_TOKEN.includes(`@${p.name}`))) return true } return false }
 
 export function sueltos() {
@@ -35,7 +36,7 @@ export function sueltos() {
   return hallados
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const h = sueltos()
   if (process.argv.includes('--json')) console.log(JSON.stringify(h, null, 1))
   else {

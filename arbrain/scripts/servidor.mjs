@@ -31,7 +31,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { homedir, tmpdir } from 'node:os'
@@ -46,6 +46,8 @@ import {
 import { PRELUDIO_WEB } from './servidor/preludio-web.mjs'
 import { armarPaquete, programaYaCompilado } from './servidor/programa.mjs'
 import { apartarMarcadoresVacios } from './servidor/marcadores-sandbox.mjs'
+import { carpetaPrivada, escribirPrivado } from './servidor/privado.mjs'
+import { pathDeArranque } from './servidor/path-arranque.mjs'
 import * as telefono from './servidor/telefono.mjs'
 import * as conectar from './servidor/conectar.mjs'
 import { avisoCaida, trasCaida } from './servidor/reintentos.mjs'
@@ -84,17 +86,7 @@ function fallar(msg, codigo = 1) {
   try { appendFileSync(join(R.logs, 'servidor.log'), `${ahora()} ERROR ${msg}\n`) } catch { /* */ }
   process.exit(codigo)
 }
-function privada(dir) {
-  mkdirSync(dir, { recursive: true })
-  if (!WIN) try { chmodSync(dir, 0o700) } catch { /* */ }
-}
-function escribirPrivado(ruta, texto) {
-  privada(dirname(ruta))
-  const tmp = `${ruta}.${process.pid}.tmp`
-  writeFileSync(tmp, texto, { mode: 0o600 })
-  renameSync(tmp, ruta)
-  if (!WIN) try { chmodSync(ruta, 0o600) } catch { /* */ }
-}
+const privada = carpetaPrivada
 const leerJson = (ruta) => { try { return JSON.parse(readFileSync(ruta, 'utf8')) } catch { return null } }
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms))
 const iguales = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y) }
@@ -624,7 +616,7 @@ function daemonInfo() {
 /** Escribe y registra la unidad de arranque automático de ESTA copia y ESTA carpeta de datos (arranque-auto.mjs). */
 function activarArranque(simular = false) {
   const comando = auto.comandoArranque({ node: process.execPath, script: fileURLToPath(import.meta.url), datos: DATOS })
-  const path = [dirname(process.execPath), ...(process.platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : []), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(WIN ? ';' : ':')
+  const path = pathDeArranque(process.platform, process.execPath)
   privada(R.logs)
   return auto.activar({ plataforma: process.platform, home: homedir(), env: process.env, comando, path, log: join(R.logs, 'servidor.log'), simular })
 }

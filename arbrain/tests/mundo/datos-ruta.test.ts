@@ -7,9 +7,9 @@ import { resolverRuta } from '../../src/lib/mundo/datos'
 const RAIZ = '/tmp/mundo-prueba'
 
 test('resuelve rutas de datos dentro de la carpeta', () => {
-  assert.equal(resolverRuta(['manifiesto.json'], RAIZ), path.join(RAIZ, 'manifiesto.json'))
-  assert.equal(resolverRuta(['dem', '3', '4', '2.png'], RAIZ), path.join(RAIZ, 'dem/3/4/2.png'))
-  assert.equal(resolverRuta(['glifos', 'Noto Sans Regular', '0-255.pbf'], RAIZ), path.join(RAIZ, 'glifos/Noto Sans Regular/0-255.pbf'))
+  assert.equal(resolverRuta(['manifiesto.json'], RAIZ), path.resolve(RAIZ, 'manifiesto.json'))
+  assert.equal(resolverRuta(['dem', '3', '4', '2.png'], RAIZ), path.resolve(RAIZ, 'dem/3/4/2.png'))
+  assert.equal(resolverRuta(['glifos', 'Noto Sans Regular', '0-255.pbf'], RAIZ), path.resolve(RAIZ, 'glifos/Noto Sans Regular/0-255.pbf'))
 })
 
 test('rechaza escapes, ocultos y extensiones que no son datos', () => {

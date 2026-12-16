@@ -52,7 +52,8 @@ test('ffmpeg: una sola pasada, sin shell (la ruta va como argumento) y con el ta
 })
 
 // ── Generación real con ffmpeg (se omite si el equipo no lo tiene) ──
-const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find(p => existsSync(p))
+const enPath = () => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return 'ffmpeg' } catch { return undefined } }
+const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find(p => existsSync(p)) ?? enPath()
 let dir = '', video = ''
 before(() => {
   if (!FFMPEG) return

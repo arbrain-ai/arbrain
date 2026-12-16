@@ -11,10 +11,14 @@
  * carpeta de datos, solo en memoria. Tope de entradas: las más viejas salen primero. Si la persona reescribe la nota a
  * mano, la marca sigue (preguntar de más es barato; obedecer una orden escondida, no).
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { carpetaPrivada } from '../privado.js'
 
 const MAX = 2000
+const WINDOWS = process.platform === 'win32'
+/** NTFS no distingue mayúsculas y las rutas llegan con `\` o con `/`: en Windows se comparan en una sola forma. */
+const clave = (p: string) => WINDOWS ? p.replace(/\\/g, '/').toLowerCase() : p
 
 export interface Procedencia {
   marcar(real: string, fuente: string): void
@@ -39,7 +43,7 @@ export function crearProcedencia(archivo: string | null): Procedencia {
   const guardar = () => {
     if (!archivo || !mapa) return
     try {
-      mkdirSync(dirname(archivo), { recursive: true, mode: 0o700 })
+      carpetaPrivada(dirname(archivo))
       const tmp = `${archivo}.${process.pid}.tmp`
       writeFileSync(tmp, JSON.stringify({ archivos: Object.fromEntries(mapa) }) + '\n', { mode: 0o600 })
       renameSync(tmp, archivo)
@@ -53,12 +57,20 @@ export function crearProcedencia(archivo: string | null): Procedencia {
       while (m.size > MAX) m.delete(m.keys().next().value as string)
       guardar()
     },
-    de(real) { return cargar().get(real)?.fuente ?? null },
+    de(real) {
+      const m = cargar()
+      const exacta = m.get(real)
+      if (exacta || !WINDOWS) return exacta?.fuente ?? null
+      const k = clave(real)
+      for (const [ruta, v] of m) if (clave(ruta) === k) return v.fuente
+      return null
+    },
     bajo(dir) {
       const m = cargar()
       if (!m.size) return null
-      const pref = dir.endsWith('/') ? dir : dir + '/'
-      for (const [ruta, v] of m) if (ruta === dir || ruta.startsWith(pref)) return v.fuente
+      const d = clave(dir)
+      const pref = d.endsWith('/') ? d : d + '/'
+      for (const [ruta, v] of m) { const r = clave(ruta); if (r === d || r.startsWith(pref)) return v.fuente }
       return null
     },
   }

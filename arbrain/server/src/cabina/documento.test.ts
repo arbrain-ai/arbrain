@@ -1,16 +1,18 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO, destinoPermitido, resolverRuta, tipoDocumento, validarDocumento, volumenExterno } from './documento.js'
 import { callCabina, parseMostrar } from './tools.js'
 
-const raices = { repo: '/Users/x/Developer/artificial-brain', home: '/Users/x' }
+const raices = { repo: resolve('/Users/x/Developer/artificial-brain'), home: resolve('/Users/x') }
+const TMP = process.platform === 'win32' ? tmpdir() : '/tmp'
 
 describe('vista documento', () => {
   it('resuelve relativa al repo, ~ y absoluta dentro de las raíces', () => {
-    expect(resolverRuta('docs/a.md', raices)).toEqual({ abs: '/Users/x/Developer/artificial-brain/docs/a.md' })
-    expect(resolverRuta('~/Developer/otro/b.txt', raices)).toEqual({ abs: '/Users/x/Developer/otro/b.txt' })
-    expect(resolverRuta('/tmp/c.html', raices)).toEqual({ abs: '/tmp/c.html' })
+    expect(resolverRuta('docs/a.md', raices)).toEqual({ abs: join(raices.repo, 'docs', 'a.md') })
+    expect(resolverRuta('~/Developer/otro/b.txt', raices)).toEqual({ abs: join(raices.home, 'Developer', 'otro', 'b.txt') })
+    expect(resolverRuta(join(TMP, 'c.html'), raices)).toEqual({ abs: join(TMP, 'c.html') })
   })
   it('rechaza subir, salir de las raíces y credenciales', () => {
     expect(resolverRuta('docs/../../x.md', raices)).toMatchObject({ error: expect.stringMatching(/\.\./) })
@@ -27,10 +29,10 @@ describe('vista documento', () => {
     expect(validarDocumento('arbrain/server/src/cabina/tools.ts')).toMatchObject({ error: expect.stringMatching(/código/) })
   })
   it('exige que exista y que un enlace no salga de lo permitido', () => {
-    const dir = `/tmp/cabina-doc-test-${process.pid}`
+    const dir = join(TMP, `cabina-doc-test-${process.pid}`)
     mkdirSync(dir, { recursive: true })
     writeFileSync(`${dir}/ok.md`, '# hola')
-    try { symlinkSync('/etc/hosts', `${dir}/fuera.md`) } catch { /* ya existe */ }
+    try { symlinkSync(process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'win.ini') : '/etc/hosts', `${dir}/fuera.md`) } catch { /* ya existe */ }
     expect(validarDocumento(`${dir}/ok.md`)).toMatchObject({ tipo: 'md' })
     expect(validarDocumento(`${dir}/no-existe.md`)).toMatchObject({ error: expect.stringMatching(/No existe/) })
     expect(validarDocumento(`${dir}/fuera.md`)).toMatchObject({ error: expect.stringMatching(/fuera/) })
@@ -53,7 +55,7 @@ describe('vista documento', () => {
 describe('visor único: pdf, audio, carpeta, versiones y tiempo', () => {
   it('clasifica pdf y audio y acepta tiempo, compararCon y versiones de video', () => {
     expect(['a.pdf', 'a.m4a', 'a.wav'].map(tipoDocumento)).toEqual(['pdf', 'audio', 'audio'])
-    const dir = `/tmp/cabina-visor-test-${process.pid}`
+    const dir = join(TMP, `cabina-visor-test-${process.pid}`)
     mkdirSync(dir, { recursive: true })
     for (const n of ['v1.mp4', 'v2.mp4', 'v3.mp4', 'a.m4a', 'x.pdf']) writeFileSync(`${dir}/${n}`, 'x')
     const ok = parseMostrar({ vista: 'documento', ruta: `${dir}/v1.mp4`, compararCon: `${dir}/v2.mp4`, versiones: [`${dir}/v3.mp4`], tiempo: 130.4 })
@@ -91,7 +93,7 @@ describe('vista documento: enlaces hacia un disco externo del dueño', () => {
       '/Volumes/KINGSTON/u/.docker/a.md', '/Volumes/KINGSTON/u/.env', '/Volumes/KINGSTON/u/id_rsa', '/Volumes/KINGSTON/Backups.backupdb/a.md'])
       expect(destinoPermitido(p, dueno)).toEqual(expect.any(String))
   })
-  it('validarDocumento: un enlace en /tmp hacia un archivo del disco montado pasa; uno a un disco sin montar no', () => {
+  it.skipIf(process.platform === 'win32')('validarDocumento: un enlace en /tmp hacia un archivo del disco montado pasa; uno a un disco sin montar no', () => {
     const dir = `/tmp/cabina-doc-volumen-${process.pid}`
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
     try {

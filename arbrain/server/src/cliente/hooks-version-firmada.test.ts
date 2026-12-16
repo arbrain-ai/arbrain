@@ -90,6 +90,17 @@ describe('ganchos de una versión firmada (reporte de un fundador, v0.2.9)', () 
     expect(ganchosDeVersionFirmada(otra.home, otra.env).motivo).toMatch(/no verifica/)
     expect(verificarHooksProyecto(otra.env).ok).toBe(false)
   })
+  it('un gancho que apunta fuera del cerebro no vale, con ruta relativa, con ruta absoluta y con barras de Windows', () => {
+    const fuera = join(tmp, 'fuera-del-cerebro')
+    mkdirSync(fuera, { recursive: true })
+    const comandos = ['node ../fuera-del-cerebro/x.js', `node "${join(fuera, 'x.js')}"`, 'node ../../x.js', ...(process.platform === 'win32' ? ['node "..\\fuera-del-cerebro\\x.js"'] : [])]
+    for (const [i, command] of comandos.entries()) {
+      const home = join(tmp, `fuera-${i}`)
+      mkdirSync(join(home, '.claude'), { recursive: true })
+      writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } }))
+      expect(ganchosDeVersionFirmada(home, { ARBRAIN_FIRMAS_PERMITIDAS: ancla }), command).toEqual({ motivo: 'un gancho apunta fuera del cerebro' })
+    }
+  })
   it('sin ancla de firmas: se queda como antes (sin ganchos) y lo dice', () => {
     const { home } = cerebro('sin-ancla')
     const env = { ARBRAIN_HOME: home, ARBRAIN_FIRMAS_PERMITIDAS: join(tmp, 'no-existe') }

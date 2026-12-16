@@ -48,7 +48,7 @@ import { deshacerDesde, rehacer, abrirConSdk } from './chat-runtime/deshacer.js'
 import { entornoClaude } from './cliente/cofre.js'
 import { changeChatControls, effortControlPatch, ultracodeControlPatch } from './chat-runtime/chat-controls.js'
 import { hostname } from 'node:os'
-import { readFileSync, readdirSync, statSync, existsSync, openSync, readSync, closeSync, realpathSync } from 'fs'
+import { readFileSync, readdirSync, statSync, existsSync, openSync, readSync, closeSync } from 'fs'
 import { join, dirname } from 'path'
 import { homedir } from 'os'
 import { execFile } from 'child_process'
@@ -118,7 +118,7 @@ import { llaveVoz, paseAgenteValido, rutaSoloApp } from './cliente/cofre.js'
 import { CONTRATO_DAEMON } from './cliente/contrato.js'
 // v3: la web muestra si el Bash de los agentes corre en sandbox (sin él, todo comando pide confirmación).
 import { sandboxActivo } from './cliente/sandbox.js'
-import { motivoFsRechazo } from './fs-acceso.js'
+import { resolverRutaFs } from './fs-acceso.js'
 import { extractFileMarkers, uploadToStorage, type StagedAttachment } from './file-attach.js'
 import { esCuentaApi, esCuentaChat, motorApiEncendido, registroPublico } from './modelos/registro.js'
 import { catalogoPublico, consultarOpenRouter, guardarHabilitado, leerHabilitados } from './modelos/catalogo.js'
@@ -793,19 +793,8 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 const FS_TEXT_CAP = 1_500_000 // bytes servidos por /fs/read
 
-function fsResolveSafe(raw: string | null): string | null {
-  if (!raw) return null
-  const expanded = raw === '~' ? homedir() : raw.startsWith('~/') ? join(homedir(), raw.slice(2)) : raw
-  try {
-    const real = realpathSync(expanded)
-    // Edición cliente (AUDITORIA I6): solo el workspace y nunca secretos. Daniel: $HOME como siempre (fs-acceso.ts).
-    let workspace = PROJECT_ROOT
-    try { workspace = realpathSync(PROJECT_ROOT) } catch { /* sin realpath: la ruta tal cual */ }
-    return motivoFsRechazo(real, { home: homedir(), cliente: esEdicionCliente(), workspace }) ? null : real
-  } catch {
-    return null
-  }
-}
+// Edición cliente (AUDITORIA I6): solo el workspace y nunca secretos. Daniel: $HOME como siempre (fs-acceso.ts).
+const fsResolveSafe = (raw: string | null): string | null => resolverRutaFs(raw, { home: homedir(), cliente: esEdicionCliente(), workspace: PROJECT_ROOT })
 
 function gitLsFiles(root: string): Promise<string[]> {
   return new Promise((resolve) => {
@@ -1028,6 +1017,11 @@ async function rutasCliente(req: IncomingMessage, res: ServerResponse, ruta: str
     if (req.method === 'GET' && m) { const e = store.estadoDe(m[1]); sendJSON(res, e ? 200 : 404, e ?? { error: tr('No existe ese pedido de permiso.') }); return true }
     sendJSON(res, 404, { error: tr('Ruta desconocida.') })
     return true
+  }
+  if (ruta === '/voz-idiomas' || ruta.startsWith('/voz-idiomas/')) {
+    const { vozIdiomasDelDaemon } = await import('./cliente/voz-idiomas.js')
+    const r = await vozIdiomasDelDaemon().atender(req.method, ruta, cuerpo, secretoApp())
+    if (r) { sendJSON(res, r.status, r.cuerpo); return true }
   }
   if (req.method === 'GET' && ruta === '/manos/estado') {
     // M1: lo que el proceso de manos necesita saber (interruptor y voz de la persona). Con el pase: es solo lectura.

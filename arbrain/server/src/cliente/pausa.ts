@@ -12,10 +12,11 @@
  * una pausa sobrevive a un reinicio del daemon. Pausar lo puede pedir la app con su token; reanudar exige además el
  * secreto de confirmar (X-Arbrain-Confirmar): un agente nunca se despausa. Instalación de Daniel: no se usa.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
 import { trMarca } from '../i18n/tr.js'
+import { carpetaPrivada } from '../privado.js'
 
 /** Para el agente tal cual; a la persona le llega con `tr(MENSAJE_PAUSA)` (chat, Taller › Rutinas). */
 export const MENSAJE_PAUSA = trMarca('Arbrain está en pausa: la persona detuvo todo desde la app. No se ejecutó nada. Cuando ella pulse «Reanudar», vuelve a intentarlo.')
@@ -40,7 +41,7 @@ function leer(): EstadoPausa {
 
 function guardar(e: EstadoPausa): void {
   estado = e
-  try { const p = archivo(); mkdirSync(dirname(p), { recursive: true, mode: 0o700 }); writeFileSync(p, JSON.stringify(e) + '\n', { mode: 0o600 }) }
+  try { const p = archivo(); carpetaPrivada(dirname(p)); writeFileSync(p, JSON.stringify(e) + '\n', { mode: 0o600 }) }
   catch { /* el estado en memoria manda; el archivo solo lo persiste entre aperturas */ }
 }
 

@@ -89,7 +89,7 @@ test('códigos de entrada: forma, un solo uso, vencen a los 10 minutos, máximo 
 test('binario: el explícito (.mjs con este Node), el del PATH o los lugares conocidos por sistema', () => {
   const b = binarioTailscale({ env: { ARBRAIN_TAILSCALE: '/x/falso.mjs', ARBRAIN_TAILSCALE_SOCKET: '/tmp/ts.sock' }, existe: () => true, node: '/n/node' })
   assert.deepEqual(b, { cmd: '/n/node', pre: ['/x/falso.mjs', '--socket=/tmp/ts.sock'] })
-  assert.equal(binarioTailscale({ env: { PATH: '/a:/b' }, plataforma: 'linux', existe: (p: string) => p === '/b/tailscale' })?.cmd, '/b/tailscale')
+  assert.equal(binarioTailscale({ env: { PATH: '/a:/b' }, plataforma: 'linux', existe: (p: string) => p === join('/b', 'tailscale') })?.cmd, join('/b', 'tailscale'))
   assert.equal(binarioTailscale({ env: { PATH: '' }, plataforma: 'darwin', existe: (p: string) => p.startsWith('/Applications/') })?.cmd, '/Applications/Tailscale.app/Contents/MacOS/Tailscale')
   assert.match(binarioTailscale({ env: { Path: '', ProgramFiles: 'C:\\PF' }, plataforma: 'win32', existe: (p: string) => /tailscale\.exe$/.test(p) })?.cmd ?? '', /PF.Tailscale.tailscale\.exe$/)
   assert.equal(binarioTailscale({ env: { PATH: '' }, plataforma: 'linux', existe: () => false }), null)

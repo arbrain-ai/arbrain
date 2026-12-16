@@ -1,5 +1,6 @@
 //! Pruebas del motor con el BINARIO real, en sockets aislados de /tmp.
-//! Nunca tocan el ptyd ni el motor de Daniel.
+//! Nunca tocan el ptyd ni el motor de Daniel. Windows tiene las suyas en `tests/windows.rs`.
+#![cfg(unix)]
 
 use arbrain_motor::client::Conn;
 use arbrain_motor::proto::*;

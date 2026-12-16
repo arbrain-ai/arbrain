@@ -152,7 +152,7 @@ test('leerMarcador: el laboratorio de ARBRAIN_MUNDO_LAB con su marcador, su sell
 })
 
 test('la carpeta del laboratorio se configura en un solo lugar y lo que se muestra no lleva el usuario', () => {
-  assert.equal(dirLab({ ARBRAIN_MUNDO_LAB: '/tmp/otro-lab' }), '/tmp/otro-lab')
+  assert.equal(dirLab({ ARBRAIN_MUNDO_LAB: '/tmp/otro-lab' }), path.resolve('/tmp/otro-lab'))
   assert.ok(dirLab({}).endsWith(path.join('Developer', 'labs', 'mapa-mundo-ia', '2026-12-02-fase-1')))
   assert.equal(rutaVisible(path.join(homedir(), 'Developer', 'labs')), `~${path.sep}Developer${path.sep}labs`)
   assert.equal(rutaVisible('/tmp/x'), '/tmp/x')

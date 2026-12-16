@@ -24,10 +24,15 @@ const INTERPRETES: [&str; 12] = [
 ];
 
 fn base(s: &str) -> String {
-    std::path::Path::new(s)
+    let b = std::path::Path::new(s)
         .file_name()
         .map(|f| f.to_string_lossy().to_string())
-        .unwrap_or_else(|| s.to_string())
+        .unwrap_or_else(|| s.to_string());
+    let low = b.to_lowercase();
+    match [".exe", ".cmd", ".bat"].iter().find(|e| low.ends_with(*e)) {
+        Some(e) if b.len() > e.len() => b[..b.len() - e.len()].to_string(),
+        _ => b,
+    }
 }
 
 /// El programa real de una línea de comando (atraviesa `env FOO=1`, `node script`…).
@@ -98,6 +103,70 @@ pub fn fg_info(pgid: i32) -> Option<ProcInfo> {
     })
 }
 
+#[cfg(windows)]
+fn procesos() -> sysinfo::System {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing(),
+    );
+    sys
+}
+
+/// Hijos directos de `padre` (un pid reciclado no cuenta: el hijo nació después que su padre).
+#[cfg(windows)]
+fn hijos(sys: &sysinfo::System, padre: u32) -> Vec<(u32, u64)> {
+    let inicio = sys
+        .process(sysinfo::Pid::from_u32(padre))
+        .map_or(0, |p| p.start_time());
+    sys.processes()
+        .iter()
+        .filter(|(pid, p)| {
+            pid.as_u32() != padre
+                && p.parent().map(|x| x.as_u32()) == Some(padre)
+                && p.start_time() >= inicio
+        })
+        .map(|(pid, p)| (pid.as_u32(), p.start_time()))
+        .collect()
+}
+
+/// Windows no tiene grupo en primer plano: es el descendiente más nuevo del shell, bajando por los hijos más nuevos
+/// (`claude` dentro de PowerShell). Sin hijos, el propio shell.
+#[cfg(windows)]
+pub fn primer_plano(shell: u32) -> i32 {
+    let sys = procesos();
+    let mut actual = shell;
+    for _ in 0..16 {
+        match hijos(&sys, actual).into_iter().max_by_key(|&(pid, t)| (t, pid)) {
+            Some((pid, _)) => actual = pid,
+            None => break,
+        }
+    }
+    actual as i32
+}
+
+/// Mata los descendientes de `raiz` de abajo hacia arriba (sin tocar `raiz`).
+#[cfg(windows)]
+pub fn matar_descendientes(raiz: u32) {
+    let sys = procesos();
+    let mut orden = Vec::new();
+    let mut pendientes = vec![raiz];
+    while let Some(p) = pendientes.pop() {
+        for (h, _) in hijos(&sys, p) {
+            if !orden.contains(&h) && h != raiz {
+                orden.push(h);
+                pendientes.push(h);
+            }
+        }
+    }
+    for pid in orden.into_iter().rev() {
+        if let Some(p) = sys.process(sysinfo::Pid::from_u32(pid)) {
+            p.kill();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +188,12 @@ mod tests {
             Some("zsh")
         );
         assert_eq!(programa_de(&v(&["node"])).as_deref(), Some("node"));
+    }
+    #[test]
+    fn nombres_de_windows_sin_extension() {
+        assert_eq!(programa_de(&v(&["claude.exe", "--resume", "x"])).as_deref(), Some("claude"));
+        assert_eq!(programa_de(&v(&["NODE.EXE", "codex", "--yolo"])).as_deref(), Some("codex"));
+        assert_eq!(programa_de(&v(&["npx.cmd", "pi"])).as_deref(), Some("pi"));
+        assert_eq!(programa_de(&v(&[".exe"])).as_deref(), Some(".exe"));
     }
 }

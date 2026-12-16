@@ -15,15 +15,16 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { candidatoMedio, type MedioResuelto } from '@/features/canvas/model/nervio'
+import { conBarras, dentroDe } from '@/lib/ruta-portable'
 
 export type RaicesMedios = Record<string, string>
 
-/** Las raíces permitidas. `ARBRAIN_MEDIOS_RAICES=alias=/ruta:alias2=/ruta2` las reemplaza (pruebas, otra instalación). */
+/** Las raíces permitidas. `ARBRAIN_MEDIOS_RAICES=alias=/ruta:alias2=/ruta2` las reemplaza (pruebas, otra instalación); en Windows se separan con `;`. */
 export function raicesMedios(env: NodeJS.ProcessEnv = process.env): RaicesMedios {
   const crudo = env.ARBRAIN_MEDIOS_RAICES
   if (crudo) {
     const out: RaicesMedios = {}
-    for (const par of crudo.split(':')) {
+    for (const par of crudo.split(path.delimiter)) {
       const i = par.indexOf('=')
       if (i > 0 && path.isAbsolute(par.slice(i + 1))) out[par.slice(0, i)] = par.slice(i + 1)
     }
@@ -39,7 +40,6 @@ export const TIPOS_MEDIO: Record<string, { mime: string; clase: 'video' | 'audio
   aac: { mime: 'audio/aac', clase: 'audio' }, wav: { mime: 'audio/wav', clase: 'audio' }, ogg: { mime: 'audio/ogg', clase: 'audio' },
 }
 const extDe = (p: string) => path.extname(p).slice(1).toLowerCase()
-const dentro = (abs: string, base: string) => abs === base || abs.startsWith(base.endsWith('/') ? base : base + '/')
 
 export class ErrorMedio extends Error { constructor(msg: string, public status = 400) { super(msg) } }
 
@@ -70,14 +70,15 @@ export async function resolverArchivo(src: string, raices: RaicesMedios = raices
   let mejor: ArchivoMedio | null = null
   for (const cand of await expandir(raiz, segs)) {
     const real = await realpath(cand).catch(() => null)
-    if (!real || !dentro(real, raizReal)) continue
-    if (real.slice(raizReal.length).split('/').some(p => p.startsWith('.'))) continue
+    if (!real || !dentroDe(real, raizReal)) continue
+    const relativa = conBarras(real).slice(conBarras(raizReal).length)
+    if (relativa.split('/').some(p => p.startsWith('.'))) continue
     const t = TIPOS_MEDIO[extDe(real)]
     if (!t) continue
     const info = await stat(real).catch(() => null)
     if (!info?.isFile()) continue
     if (!mejor || info.mtimeMs > mejor.mtimeMs) {
-      mejor = { real, ruta: `medio:${alias}${real.slice(raizReal.length)}`, bytes: info.size, mtimeMs: info.mtimeMs, mime: t.mime, clase: t.clase }
+      mejor = { real, ruta: `medio:${alias}${relativa}`, bytes: info.size, mtimeMs: info.mtimeMs, mime: t.mime, clase: t.clase }
     }
   }
   if (!mejor) throw new ErrorMedio(segs.includes('*') ? 'Todavía no hay ningún archivo que coincida.' : 'Ese archivo no existe.', 404)

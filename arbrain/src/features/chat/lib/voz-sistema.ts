@@ -82,6 +82,17 @@ export function consejoSinVozEspanol(p: Plataforma): string {
   return 'Tu sistema no tiene una voz en español: instala una (en Linux, por ejemplo, el paquete speech-dispatcher con espeak-ng).'
 }
 
+export function dondeAgregarVoz(p: Plataforma): string {
+  if (p === 'windows') return tr('En Windows: Configuración › Hora e idioma › Voz › Agregar voces, y en Idioma marca «Reconocimiento de texto» para leer la pantalla.')
+  if (p === 'mac') return tr('En tu Mac: Ajustes del Sistema › Accesibilidad › Contenido hablado › Voz del sistema › Gestionar voces. La lectura de pantalla ya viene con macOS.')
+  return tr('En Linux: instala una voz de ese idioma desde tu gestor de paquetes (por ejemplo, speech-dispatcher con espeak-ng).')
+}
+
+export function vozPreferidaDe(atributo: string | null | undefined): string | null {
+  const primero = (atributo ?? '').split(',')[0]?.trim() ?? ''
+  return /^[a-z]{2}-[A-Z]{2}$/.test(primero) ? primero : null
+}
+
 // ── Grabación del dictado ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** En orden de preferencia. Groq acepta los cuatro; webm/opus es lo que graba Chromium (WebView2, Chrome, Edge). */

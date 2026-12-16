@@ -147,7 +147,7 @@ describe('inteligencia · agregación', () => {
     expect(j.medible.costo.sim_opus_v1.costoPorJugadorTurno).toBeCloseTo(5.4 / 33, 4)
     expect(j.medible.costo.directo_opus.costoPorPreguntaMuestra).toBeCloseTo(0.8 / 2, 6)
     expect(r.markdown).toContain('| P01 |')
-    expect(r.archivos.map(a => a.split('/').at(-1))).toEqual(['INTELIGENCIA.md', 'INTELIGENCIA.json', 'INTELIGENCIA.svg'])
+    expect(r.archivos.map(a => a.split(/[\\/]/).at(-1))).toEqual(['INTELIGENCIA.md', 'INTELIGENCIA.json', 'INTELIGENCIA.svg'])
     expect(readFileSync(r.archivos[2], 'utf8')).toContain('<svg')
   })
 

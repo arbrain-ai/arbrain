@@ -28,6 +28,7 @@ afterAll(() => {
   s._ejecutorParaPruebas(null)
   for (const [k, v] of [['CLAUDECLAW_STORE_DIR', previo.store], ['ARBRAIN_EDICION', previo.edicion], ['ARBRAIN_RUTINAS_PARALELO', previo.paralelo]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
   if (previoCola === undefined) delete process.env.ARBRAIN_COLA_MEMORIA; else process.env.ARBRAIN_COLA_MEMORIA = previoCola
+  db.getDb().close()
   rmSync(store, { recursive: true, force: true })
 })
 
