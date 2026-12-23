@@ -1,0 +1,19 @@
+# Sonda de capacidad de equipos Mac (23 dic 2026). Solo imprime la versión y termina.
+name: sonda mac
+on:
+  push:
+    branches: ['sonda-**']
+permissions:
+  contents: read
+jobs:
+  sonda:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-26]
+    steps:
+      - run: |
+          sw_vers; uname -m; ls -d /Applications/Xcode_*.app; swift --version
