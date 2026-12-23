@@ -107,3 +107,12 @@ test('«Lanzando N»: los intentos fallidos y los repetidos no cuentan (turno re
   // Ninguno nació: lo dice, con cuántos intentos.
   assert.equal(textoDelegados(delegadosDe(conSalidas(turno(fallo('a', 'X'), fallo('b', 'Y')), { a: 'x', b: 'x' }))!), 'No pudo lanzar los 2 subagentes')
 })
+
+test('la delegación sin argumentos todavía conserva la señal hasta recibir resultado', () => {
+  for (const toolName of ['Agent', 'Task', 'mcp__cabina__delegar', 'cabina_delegar']) {
+    const toolCalls = [{ toolName, toolId: 'd', status: 'running' as const }]
+    assert.deepEqual(delegadosDe({ toolCalls }), { nombres: [], estado: 'corriendo', total: 1 })
+    assert.equal(delegadosDe({ toolCalls, toolOutputs: { d: { content: 'ok' } } })?.estado, 'listo')
+    assert.equal(delegadosDe({ toolCalls, toolOutputs: { d: { content: '', isError: true } } })?.estado, 'error')
+  }
+})

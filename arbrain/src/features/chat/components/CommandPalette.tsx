@@ -1,21 +1,23 @@
 'use client'
 import { tr } from '@/shared/i18n'
-import { Fragment, useEffect, useRef, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import {
   Trash2, Minimize2, Activity, CheckSquare, Bot, BarChart2, HelpCircle, Cpu,
-  Sparkles, Brain, Plug, ListTodo, Gauge, Zap, Network, Coins, ClipboardList, Target, Repeat,
-  SlidersHorizontal, Terminal, Puzzle, Users,
+  Sparkles, Brain, Plug, ListTodo, Gauge, Zap, Network, Coins, Target, Repeat,
+  SlidersHorizontal, Terminal, Puzzle, Users, Square, GitFork, ScanSearch, Undo2,
   type LucideIcon,
 } from 'lucide-react'
-import { ETIQUETA_SECCION, type ComandoCatalogo, type SeccionComando } from '../lib/command-catalog'
+import { ETIQUETA_SECCION, etiquetaDisponibilidad, type ComandoCatalogo, type SeccionComando } from '../lib/command-catalog'
 import { PopoverAnclado } from '@/shared/components/PopoverAnclado'
+import s from './comandos.module.css'
+import { Hilo } from './CompactSeparator'
 
 interface IconoDef { icon: LucideIcon; iconClass: string }
 
 // Iconos de los comandos de siempre; el resto usa el genérico de su sección.
 const ICONOS: Record<string, IconoDef> = {
   '/clear':   { icon: Trash2,      iconClass: 'bg-red-500/15 text-red-400' },
-  '/compact': { icon: Minimize2,   iconClass: 'bg-orange-500/15 text-orange-400' },
+  '/compact': { icon: Minimize2,   iconClass: 'bg-brand/10 text-brand-ink' },
   '/status':  { icon: Activity,    iconClass: 'bg-emerald-500/15 text-emerald-400' },
   '/skills':  { icon: Sparkles,    iconClass: 'bg-pink-500/15 text-pink-400' },
   '/memory':  { icon: Brain,       iconClass: 'bg-fuchsia-500/15 text-fuchsia-400' },
@@ -32,6 +34,10 @@ const ICONOS: Record<string, IconoDef> = {
   '/help':    { icon: HelpCircle,  iconClass: 'bg-card-active text-muted' },
   '/goal':    { icon: Target,      iconClass: 'bg-rose-500/15 text-rose-400' },
   '/loop':    { icon: Repeat,      iconClass: 'bg-indigo-500/15 text-indigo-400' },
+  '/stop':    { icon: Square,      iconClass: 'bg-red-500/15 text-red-400' },
+  '/fork':    { icon: GitFork,     iconClass: 'bg-sky-500/15 text-sky-400' },
+  '/review':  { icon: ScanSearch,  iconClass: 'bg-emerald-500/15 text-emerald-400' },
+  '/rewind':  { icon: Undo2,       iconClass: 'bg-amber-500/15 text-amber-400' },
 }
 
 const ICONO_SECCION: Record<SeccionComando, IconoDef> = {
@@ -49,6 +55,8 @@ export function iconoDeComando(c: Pick<ComandoCatalogo, 'name' | 'section'>): Ic
 interface Props {
   /** Ya filtrados con `filtrarComandos`: el mismo arreglo que usa el teclado. */
   comandos: ComandoCatalogo[]
+  listaId: string
+  filtrando: boolean
   selectedIndex: number
   onSelect: (cmd: string) => void
   onClose: () => void
@@ -56,25 +64,30 @@ interface Props {
   ancla?: RefObject<HTMLElement | null>
 }
 
-export function CommandPalette({ comandos, selectedIndex, onSelect, onClose, ancla }: Props) {
+export function CommandPalette({ listaId, filtrando, comandos, selectedIndex, onSelect, onClose, ancla }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
 
   // Close on click outside
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose()
     }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('pointerdown', handler)
+    return () => document.removeEventListener('pointerdown', handler)
   }, [onClose])
 
-  // Scroll selected item into view on keyboard navigation
-  useEffect(() => {
-    if (!listRef.current) return
-    const items = listRef.current.querySelectorAll<HTMLElement>('[data-cmd]')
-    items[selectedIndex]?.scrollIntoView({ block: 'nearest' })
-  }, [selectedIndex, comandos])
+  // Desplazar únicamente la lista. scrollIntoView también mueve los antecesores.
+  useLayoutEffect(() => {
+    const lista = listRef.current
+    const opcion = lista?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!lista || !opcion) return
+    if (!selectedIndex) { lista.scrollTop = 0; return }
+    const y = opcion.offsetTop
+    if (y < lista.scrollTop || opcion.offsetHeight > lista.clientHeight) lista.scrollTop = y
+    else if (y + opcion.offsetHeight > lista.scrollTop + lista.clientHeight)
+      lista.scrollTop = Math.max(y + opcion.offsetHeight - lista.clientHeight, 0)
+  }, [selectedIndex, comandos, filtrando])
 
   const conteo = new Map<SeccionComando, number>()
   for (const c of comandos) conteo.set(c.section, (conteo.get(c.section) ?? 0) + 1)
@@ -85,80 +98,47 @@ export function CommandPalette({ comandos, selectedIndex, onSelect, onClose, anc
       ancla={ancla}
       panelRef={ref}
       ancho="ancla"
-      altoMax={390}
+      altoMax={filtrando ? 144 : 344}
       hojaEnMovil={false}
       data-paleta-comandos
-      className="flex flex-col bg-card/96 backdrop-blur-xl border border-border rounded-2xl shadow-[0_-4px_6px_-2px_rgba(0,0,0,0.35),0_-16px_48px_rgba(0,0,0,0.75)] overflow-hidden"
+      data-filtrando={filtrando || undefined}
+      className={s.panel}
     >
-      {/* Header */}
-      <div className="shrink-0 flex items-center gap-2 px-3.5 py-2 border-b border-border-subtle bg-card/40">
-        <div className="w-4 h-4 rounded-md bg-brand/15 flex items-center justify-center">
-          <span className="text-[9px] font-bold text-brand-ink leading-none">/</span>
-        </div>
-        <span className="text-[10px] text-muted uppercase tracking-widest font-semibold">{tr('Comandos')}</span>
-        <span className="text-[10px] text-muted/60 font-mono">{comandos.length}</span>
-        <span className="ml-auto text-[9px] text-muted/60 hidden sm:block font-mono">
-          ↑↓ · Tab/Enter · Esc
-        </span>
-      </div>
-
-      {/* Command list */}
-      <ul
-        ref={listRef}
-        role="listbox"
-        aria-label={tr('Comandos de Levy')}
-        data-popover-scroll
-        className="py-1 min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
-        {!comandos.length && (
-          <li className="px-3.5 py-6 text-center text-[12px] text-muted" role="presentation">{tr('Sin coincidencias')}</li>
-        )}
+      {!filtrando && <div className={s.cabecera}>
+        <span>{tr('Comandos')} · {comandos.length}</span>
+        <span className="hidden sm:block">↑↓ · Tab/Enter · Esc</span>
+      </div>}
+      <ul ref={listRef} id={listaId} role="listbox" aria-label={tr('Comandos de Levy')}
+        data-popover-scroll className={s.lista}>
+        {!comandos.length && <li role="presentation" className={s.vacio}><span role="status">{tr('Sin coincidencias')}</span></li>}
         {comandos.map((cmd, i) => {
-          const { icon: Icon, iconClass } = iconoDeComando(cmd)
+          const { icon: Icon } = iconoDeComando(cmd)
           const active = i === selectedIndex
           const primero = i === 0 || comandos[i - 1].section !== cmd.section
+          const etiqueta = etiquetaDisponibilidad(cmd.disponibilidad)
+          const nota = cmd.disponibilidad?.nota
           return (
             <Fragment key={cmd.name}>
-              {primero && (
-                <li role="presentation" className="px-3.5 pt-2 pb-1 flex items-center gap-2 text-[10px] uppercase tracking-widest font-semibold text-muted/70">
-                  {ETIQUETA_SECCION[cmd.section]}
-                  <span className="font-mono text-muted/50">{conteo.get(cmd.section)}</span>
-                </li>
-              )}
-              <li data-cmd role="option" aria-selected={active}>
-                <button
-                  onMouseDown={(e) => { e.preventDefault(); onSelect(cmd.name) }}
-                  className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors ${
-                    active ? 'bg-violet-500/[0.10]' : 'hover:bg-card'
-                  }`}
-                >
-                  {/* Icon bubble */}
-                  <div data-icono-comando className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconClass}`}>
-                    <Icon size={15} strokeWidth={1.75} />
-                  </div>
-
-                  {/* Text */}
-                  <div className="flex-1 min-w-0">
-                    <span className={`flex items-baseline gap-2 text-[13px] font-mono font-semibold transition-colors ${active ? 'text-foreground' : 'text-foreground/80'}`}>
-                      <span className="truncate">{cmd.name}</span>
-                      {cmd.argumentHint && (
-                        <span className="text-[10px] font-normal text-muted/60 truncate">{tr(cmd.argumentHint)}</span>
-                      )}
-                    </span>
-                    {cmd.description && (
-                      <span className={`block text-[11px] truncate mt-0.5 transition-colors ${active ? 'text-muted' : 'text-muted/80'}`}>
-                        {tr(cmd.description)}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Enter hint */}
-                  {active && (
-                    <span className="shrink-0 text-[9px] font-mono text-violet-400/60 bg-violet-500/10 px-1.5 py-0.5 rounded-md hidden sm:block">
-                      Enter
-                    </span>
-                  )}
-                </button>
+              {!filtrando && primero && <li role="presentation" className={s.seccion}>
+                {ETIQUETA_SECCION[cmd.section]} · {conteo.get(cmd.section)}
+              </li>}
+              <li data-cmd role="option" id={`${listaId}-${i}`} aria-selected={active}
+                title={nota ? tr(nota) : undefined}
+                onMouseDown={e => e.preventDefault()} onClick={() => onSelect(cmd.name)}>
+                <span data-icono-comando className={s.icono} aria-hidden>
+                  {cmd.name === '/compact' ? <Hilo /> : <Icon size={16} strokeWidth={1.75} />}
+                </span>
+                <span className={s.texto}>
+                  <span className={s.nombre}>
+                    <strong className="truncate">{cmd.name}</strong>
+                    {cmd.argumentHint && <span className="truncate">{tr(cmd.argumentHint)}</span>}
+                    {etiqueta && <span className="shrink-0" data-disponibilidad={cmd.disponibilidad?.soporte}>{etiqueta}</span>}
+                  </span>
+                  {cmd.description && <span className="truncate">{cmd.name === '/compact' ? tr('Resume el contexto para seguir en este hilo') : tr(cmd.description)}</span>}
+                  {etiqueta && active && nota && <span className={s.nota}>{tr(nota)}</span>}
+                </span>
+                {active && <kbd aria-hidden className={s.tecla}>↵</kbd>}
+                <span className="sr-only">{ETIQUETA_SECCION[cmd.section]}</span>
               </li>
             </Fragment>
           )

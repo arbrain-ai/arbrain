@@ -1,6 +1,7 @@
 'use client'
 
 import { CLAVE_TEMA, CLAVE_TEMA_HASTA, finDelTramo, temaAhora, temaGuardadoVigente } from '@/shared/lib/tema-por-hora'
+import { fondoDeBarra } from '@/shared/lib/barra-nativa'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
@@ -75,13 +76,17 @@ function syncNativeTitlebarTheme(resolved: 'light' | 'dark'): void {
   }).__TAURI_INTERNALS__
   const invoke = internals?.invoke
   if (typeof invoke !== 'function') return
-  // Vía principal: comando propio `tema_nativo` (fija el tema de TODAS las ventanas y la apariencia de cada
-  // NSWindow, y repinta la barra). Respaldo: set_theme del plugin de ventana (solo NSApp).
+  // Vía principal: comando propio `tema_nativo` (fija el tema de TODAS las ventanas, la apariencia de cada NSWindow y,
+  // desde macOS 26, el color de la franja que pinta WebKit: `fondo`, el del <body> ya con el tema nuevo; 17 dic 2026).
+  // Respaldo: set_theme del plugin de ventana (solo NSApp). Un binario anterior ignora `fondo`.
+  let fondoBody: string | null = null
+  try { fondoBody = getComputedStyle(document.body ?? document.documentElement).backgroundColor } catch { /* sin estilos: el del tema */ }
+  const fondo = fondoDeBarra(fondoBody, resolved)
   const respaldo = (err: unknown) => {
     console.warn('[tema] tema_nativo falló, uso plugin:window|set_theme', err)
     try { void invoke('plugin:window|set_theme', { label: 'main', value: resolved }).catch(() => {}) } catch { /* inerte */ }
   }
-  try { void invoke('tema_nativo', { tema: resolved }).catch(respaldo) } catch (err) { respaldo(err) }
+  try { void invoke('tema_nativo', { tema: resolved, fondo }).catch(respaldo) } catch (err) { respaldo(err) }
 }
 
 // ── Un solo tema para todas las ventanas (25 oct 2026, Daniel: «el atajo "t" debería aplicar el cambio de tema a toda

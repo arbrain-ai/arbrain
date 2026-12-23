@@ -5,6 +5,7 @@
  * apps/web/src/components/chat/{ModelPickerContent,ModelPickerSidebar,ComposerModelEffort}.tsx.
  * Pruebas: tests/chat/proveedores.test.ts.
  */
+import { esEdicionCliente } from '@/lib/edicion'
 
 export type Facturacion = 'suscripcion' | 'por-uso'
 export interface ModeloProveedor {
@@ -52,6 +53,7 @@ export function nombreProveedor(p: Pick<Proveedor, 'etiqueta' | 'alias' | 'cuent
 /** Lo que distingue la cuenta: su alias o su espacio. Nada si es la principal o se llama como el proveedor
  *  (Antigravity vive en el espacio `antigravity`: «Antigravity antigravity» no dice nada). */
 export function marcaDeCuenta(p: Pick<Proveedor, 'etiqueta' | 'alias' | 'cuenta'>): string | null {
+  if (esEdicionCliente()) return null // una cuenta por proveedor: el nombre del proveedor basta
   if (p.alias) return p.alias
   if (!p.cuenta || p.cuenta === 'default' || p.cuenta.toLowerCase() === p.etiqueta.toLowerCase()) return null
   return p.cuenta

@@ -28,6 +28,7 @@ export interface CommandOwnerState {
   active1d: number | null
   active7d: number | null
   active30d: number | null
+  topVideoCutoff?: string | null
   topVideoTitle30d: string | null
   topVideoRevenueCents30d: number | null
   topVideoPayments30d: number | null

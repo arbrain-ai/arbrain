@@ -32,7 +32,7 @@ import Database from 'better-sqlite3'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -61,7 +61,18 @@ const registroPath = () => join(configDir(), 'subagentes.json')
 export const TOPES = {
   // El proceso MCP de la cabina no hereda arbrain/server/.env: se lee también del archivo (2 oct 2026).
   paralelo: () => Number(process.env.CABINA_MAX_SUBAGENTES ?? readEnvFile()['CABINA_MAX_SUBAGENTES']) || 3,
-  tokensDia: () => Number(process.env.CABINA_TOPE_TOKENS_DIA ?? readEnvFile()['CABINA_TOPE_TOKENS_DIA']) || 3_000_000,
+  // 17 dic 2026 (Daniel): sin tope diario artificial en el Studio (`Infinity`); la cautela viene del plan real (cuota-plan.ts).
+  tokensDia: () => leerTopeTokens(process.env.CABINA_TOPE_TOKENS_DIA ?? readEnvFile()['CABINA_TOPE_TOKENS_DIA']),
+}
+export const TOPE_TOKENS_DEFAULT = 3_000_000
+/** `CABINA_TOPE_TOKENS_DIA`: un entero positivo (acepta `3_000_000` o `3,000,000`) o ilimitado (`Infinity`, `infinito`,
+ *  `ilimitado`, `sin-tope`, `off`, `none`) → Infinity. Vacío, cero, negativo o ilegible → el default de 3 M (antes un
+ *  negativo dejaba el tope siempre alcanzado). */
+export function leerTopeTokens(raw: string | undefined): number {
+  const v = (raw ?? '').trim()
+  if (/^(\+?infinity|infinito|ilimitado|sin[- ]?tope|off|none)$/i.test(v)) return Infinity
+  const n = Number(v.replace(/[_,]/g, ''))
+  return v && Number.isFinite(n) && n > 0 ? Math.floor(n) : TOPE_TOKENS_DEFAULT
 }
 /** Lista blanca del camino viejo (pantalla): solo los CLIs cuya pantalla se sabe leer. */
 export const HARNESS_PERMITIDOS = ['claude', 'codex'] as const
@@ -89,14 +100,26 @@ export function tachar(texto: string): string {
 // ── Registro de subagentes (lo que Levy lanzó) ──
 /** `avisarA`: la conversación de Levy que lo lanzó (chat vivo): al terminar, el agent-server la despierta.
  *  `avisadoHasta` (ms) = última actividad ya avisada; `avisadoFin` = ya se avisó que su proceso murió. */
-export interface SubagenteOrigen { owner: string; account: string; conversationId: string }
-/** Pregunta abierta del subagente (5 oct 2026): la ve primero Levy; a Daniel solo sube si Levy no la atiende. */
-export interface PreguntaAbierta { texto: string; tipo: 'dialogo' | 'pregunta'; firma: string; desde: number }
+export interface SubagenteOrigen {
+  owner: string; account: string; conversationId: string
+  hiloCodex?: string
+  /** Silencio explícito (`avisar:false` al delegar): su cierre no despierta al chat. El origen se guarda igual. */
+  sinAviso?: true
+  /** Marca que dejó la versión del 20 al 23 dic 2026, cuando en Codex el silencio era el default y nadie lo había pedido.
+   *  Ya no se escribe. Quien la trae vuelve solo si su turno cierra con el retorno ya encendido (`Relevos.heredado`). */
+  soloOrigen?: true
+  turnoOrigen?: string
+}
+/** Pregunta abierta del subagente (5 oct 2026). Es de Levy, en la conversación que lo lanzó; nunca sube sola a la persona
+ *  (23 dic 2026). `avisada` = cuándo se le dijo a esa conversación; null = todavía no lo sabe. */
+export interface PreguntaAbierta { texto: string; tipo: 'dialogo' | 'pregunta'; firma: string; desde: number; avisada?: number | null }
 export interface Subagente { /** «Recibido» desde el Taller (11 nov 2026): cuándo el dueño lo dio por visto; sale de «Trabajando para ti» y queda en «Recibidos». Reversible. */ recibido?: string; /** Cuenta de Claude en la que nació (harness claude, 3 nov 2026); su sesión vive en esa carpeta. */ cuenta?: 'default' | 'bro'; /** Perfil de contexto (14 dic 2026, perfil-trabajo.ts): «trabajo» = sin RETRATO, MAPA, now ni negocio. */ contexto?: 'trabajo' | 'completo'; /** Perfil de permisos (29 oct 2026, perfiles.ts); sin campo = total. */ perfil?: import('./perfiles.js').Perfil; /** El CLI no acepta la guardia: corre sin lista negra (gemini, qwen, opencode en total). */ sinGuardia?: boolean; /** Plan versionado del que salió el encargo (plan.ts): ruta en el repo y commit aprobado. */ plan?: { ruta: string; commit: string | null }; avisarA?: SubagenteOrigen; avisadoHasta?: number; avisadoFin?: string; fin?: string; id: number; nombre: string; harness: string; encargo: string; cwd: string; creado: string; modelo?: string; esfuerzo?: string; cerrado?: string; motor?: boolean; pid?: number; sesion?: string; tokens?: number | null; permisos?: Permisos; entrega?: 'entregado' | 'pendiente' | 'falló'; entregaNota?: string; espera?: string; aviso?: string
   /** Conversación del chat desde la que Levy lo lanzó (3 oct 2026); null = no se pudo saber. */
   origen?: string | null
   pregunta?: PreguntaAbierta
-  /** ISO: la pregunta subió a Daniel (Levy no la atendió a tiempo o su conversación ya no existe). */
+  /** Por qué su pregunta no llegó a ninguna conversación de Levy. Se borra al encontrarle una o cuando alguien lo retoma. */
+  sinCoordinador?: string
+  /** Marcas de la versión anterior, que subía la pregunta a la persona a los 10 min. Ya no se escriben: solo se leen para retirarlas. */
   escalado?: string
   escaladoPor?: string
   /** Se perdió del registro y se reconstruyó del diario de turnos (5 oct 2026). */
@@ -122,7 +145,9 @@ export interface Subagente { /** «Recibido» desde el Taller (11 nov 2026): cu�
   aislamiento?: 'worktree' | 'carpeta'
   rama?: string
   /** El esfuerzo que recibió su CLI, si difiere del pedido (catalogo-delegar.ts: codex sin max en su catálogo → xhigh). */
-  esfuerzoCli?: string }
+  esfuerzoCli?: string
+  /** Cuota del plan de su cuenta al nacer (17 dic 2026, cuota-plan.ts). */
+  cuota?: { estado: import('./cuota-plan.js').EstadoCuota; percent: number | null; ventana: string | null; resetsAt: string | null } }
 
 /*
  * El registro es un JSON que escriben DOS procesos: el MCP de la Cabina (delegar, retomar, cerrar) y el
@@ -153,6 +178,11 @@ export async function leerRegistro(): Promise<Subagente[]> {
   const respaldo = await leerArchivo(registroPath() + '.bak').catch(() => null)
   if (respaldo) return respaldo
   throw new RegistroIlegible(`El registro de subagentes no se puede leer (${registroPath().replace(homedir(), '~')}); no se toca hasta repararlo.`)
+}
+/** El registro en este instante, sin esperas ni respaldo: para el pulso del servidor, que decide y escribe en una sola
+ *  transacción. null = ahora no se puede leer. */
+export function leerRegistroYa(): Subagente[] | null {
+  try { const l = JSON.parse(readFileSync(registroPath(), 'utf8')); return Array.isArray(l) ? l : null } catch { return null }
 }
 async function escribirAtomico(ruta: string, texto: string) {
   const tmp = `${ruta}.${process.pid}.${randomUUID().slice(0, 6)}.tmp`
@@ -202,6 +232,21 @@ export async function mutarRegistro(fn: (l: Subagente[]) => Subagente[] | null):
 /** Cambia UNA entrada sin pisar lo que otro proceso (MCP stdio y agent-server) escribió entre medias. */
 export async function anotar(id: number, pid: number | undefined, cambio: Partial<Subagente>) {
   await mutarRegistro(l => l.map(s => s.id === id && !s.cerrado && (pid == null || s.pid == null || s.pid === pid) ? { ...s, ...cambio } : s))
+}
+
+/** Lo que deja de valer cuando su pregunta ya no está abierta. */
+export const SIN_PREGUNTA = { pregunta: undefined, sinCoordinador: undefined, escalado: undefined, escaladoPor: undefined } satisfies Partial<Subagente>
+
+/** Un encargo que ninguna conversación atiende es de quien lo retoma: ahí vuelven su cierre y su siguiente pregunta. El que ya
+ *  tiene la suya no cambia de manos. */
+export const adoptar = (s: Subagente, quien?: SubagenteOrigen): Partial<Subagente> =>
+  quien && (!s.avisarA || s.sinCoordinador) ? { avisarA: quien, origen: quien.conversationId, sinCoordinador: undefined } : {}
+
+/** La conversación donde Levy ya leyó la pregunta de unos encargos sueltos se queda con los que nadie retomó en ese turno: no se
+ *  le cuentan otra vez en la siguiente. Lo que ya habían terminado no la despierta. */
+export async function quedarseCon(ids: number[], quien: SubagenteOrigen, ahora = Date.now()): Promise<void> {
+  const suelto = (s: Subagente) => ids.includes(s.id) && !s.cerrado && !!s.sinCoordinador
+  await mutarRegistro(l => l.some(suelto) ? l.map(s => suelto(s) ? { ...s, ...adoptar(s, quien), avisadoHasta: ahora, ...(s.pregunta ? { pregunta: { ...s.pregunta, avisada: ahora } } : {}) } : s) : null)
 }
 
 const PERMITIDOS = ['/tmp/', '/private/tmp/', join(homedir(), 'Developer') + '/']
@@ -263,13 +308,37 @@ export function preludioSkills(cwd: string): { texto: string; aviso: string } | 
 const fechaMx = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
 const deHoy = (s: Subagente) => fechaMx(new Date(s.creado)) === fechaMx(new Date())
 
-export interface Topes { paralelo: { vivos: number; max: number }; tokens: { hoy: number; max: number; sinMedir: number } }
+/**
+ * Topes locales de la Cabina (contrato en docs/business-os/cabina-cuota-plan.md). `tokens.max` es null cuando el tope
+ * diario es ilimitado (JSON no tiene Infinity: `JSON.stringify(Infinity)` ya daba null sin decirlo); la estadística del
+ * día se calcula igual. Ningún campo es NaN: lo que no se puede medir va en `sinMedir`, no en la suma.
+ * Esto son tokens acumulados por los subagentes del día: NO es la cuota del plan (cuota-plan.ts) ni el % de contexto.
+ */
+export interface TopeTokens {
+  hoy: number; max: number | null; ilimitado: boolean; sinMedir: number
+  /** Subagentes nacidos hoy y cuántos reportaron tokens. */
+  subagentes: number; medidos: number
+  /** Solo con tope finito: lo que falta (≥ 0) y el % usado (0..100, redondeado). Ilimitado → null. */
+  restante: number | null; porcentaje: number | null
+}
+export interface Topes { paralelo: { vivos: number; max: number }; tokens: TopeTokens }
 export function calcularTopes(registro: Subagente[], vivos: Set<number>): Topes {
   const hoyL = registro.filter(deHoy)
+  const medidos = hoyL.filter(s => typeof s.tokens === 'number' && Number.isFinite(s.tokens))
+  const hoy = medidos.reduce((a, s) => a + (s.tokens as number), 0)
+  const tope = TOPES.tokensDia(), finito = Number.isFinite(tope)
   return {
     paralelo: { vivos: registro.filter(s => !s.cerrado && vivos.has(s.id)).length, max: TOPES.paralelo() },
-    tokens: { hoy: hoyL.reduce((a, s) => a + (s.tokens ?? 0), 0), max: TOPES.tokensDia(), sinMedir: hoyL.filter(s => s.tokens == null).length },
+    tokens: {
+      hoy, max: finito ? tope : null, ilimitado: !finito, sinMedir: hoyL.length - medidos.length, subagentes: hoyL.length, medidos: medidos.length,
+      restante: finito ? Math.max(0, tope - hoy) : null, porcentaje: finito ? Math.min(100, Math.round(hoy / tope * 1000) / 10) : null,
+    },
   }
+}
+/** El rechazo por tope diario, o null si se puede lanzar (ilimitado nunca rechaza). */
+export function rechazoTopeTokens(t: TopeTokens): string | null {
+  if (t.max === null || t.hoy < t.max) return null
+  return `Tope de tokens del día alcanzado (${t.hoy.toLocaleString('es-MX')}/${t.max.toLocaleString('es-MX')}; CABINA_TOPE_TOKENS_DIA).`
 }
 
 export async function delegar(p: import('./sin-pantalla.js').PedidoDelegar): Promise<Subagente> {
@@ -294,7 +363,8 @@ export async function delegar(p: import('./sin-pantalla.js').PedidoDelegar): Pro
   const { terms } = await motor.info()
   const topes = calcularTopes(registro, new Set(terms.map(t => t.id)))
   if (topes.paralelo.vivos >= topes.paralelo.max) throw new Error(`Tope de subagentes en paralelo alcanzado (${topes.paralelo.vivos}/${topes.paralelo.max}). Cierra uno antes de lanzar otro.`)
-  if (topes.tokens.hoy >= topes.tokens.max) throw new Error(`Tope de tokens del día alcanzado (${topes.tokens.hoy.toLocaleString('es-MX')}/${topes.tokens.max.toLocaleString('es-MX')}).`)
+  const sinTokens = rechazoTopeTokens(topes.tokens)
+  if (sinTokens) throw new Error(sinTokens)
   // la carpeta nace solo si el lanzamiento pasa los topes: un rechazo no deja nada
   await mkdir(p.cwd, { recursive: true })
   const sesion = p.harness === 'claude' ? randomUUID() : undefined
@@ -372,8 +442,12 @@ export function dialogoAbierto(pantalla: string): { pregunta: string; opciones: 
   return { pregunta: (pregunta ?? antes[antes.length - 1] ?? 'Elige una opción').slice(0, 400), opciones: opciones.slice(0, 8).map(o => o.slice(0, 160)) }
 }
 
-/** ¿Es solo pedir luz verde para empezar el encargo (y no una duda de fondo)? */
+/** Lo que sale, cuesta, borra o cambia algo ajeno: pedir luz verde para eso es pedir un permiso. */
+const PIDE_PERMISO = /\b(autoriz|permiso|borr|elimin|sobrescrib|public|env[ií]|cobr|push|merge|fusion|deploy|despl(e|ie)g|producci|reinici|remove|delete|overwrite|publish|send|pay|(mand|compr)(ar|o|a|e)(?!\w)|pag(ar|o|a|ue)(?!\w))/i
+
+/** ¿Es solo pedir luz verde para empezar el encargo (y no una duda de fondo, ni un permiso que nadie ha dado)? */
 export function esConfirmacion(pregunta: string): boolean {
+  if (PIDE_PERMISO.test(pregunta)) return false
   const ultima = (pregunta.match(/[^.!?¿？]*[¿]?[^.!?？]*[?？]\s*$/)?.[0] ?? pregunta).trim()
   const pide = /\b(arranco|arrancar|arranque|empiezo|empezar|empiece|comienzo|comenzar|comience|procedo|proceder|proceda|inicio|iniciar|inicie|sigo|continúo|continuar|lo hago|lo ejecuto|adelante|le doy|doy luz verde|me pongo)\b|go ahead|\b(proceed|start|begin|kick off)\b|\bready (to|for)\b/i
   const eligeEntre = /\b(o bien|cuál|cuáles|which|either|opción|option|A\)|B\))/i
@@ -563,10 +637,13 @@ export async function enviarSeguimiento(texto: string, p: PuertoSeguimiento, o: 
   return { encolado, confirmado: false }
 }
 
-export async function retomar(id: number, texto: string, cambio: { modelo?: string; esfuerzo?: string } = {}): Promise<Seguimiento & { eleccion?: string }> {
+/** `quien`: la conversación de Levy que lo retoma (sin ella, lo escribe la persona desde el Taller). */
+export async function retomar(id: number, texto: string, cambio: { modelo?: string; esfuerzo?: string } = {}, quien?: SubagenteOrigen): Promise<Seguimiento & { eleccion?: string }> {
   const sub = await propio(id)
-  if (sub.modo === 'sin-pantalla') return (await import('./sin-pantalla.js')).retomarSinPantalla(id, texto, cambio)
+  if (sub.modo === 'sin-pantalla') return (await import('./sin-pantalla.js')).retomarSinPantalla(id, texto, cambio, quien)
   if (cambio.modelo || cambio.esfuerzo) throw new Error('Este subagente corre en el motor de pantalla: no cambia de modelo ni de esfuerzo al retomar. Lánzalo de nuevo con delegar.')
+  const adopta = adoptar(sub, quien)
+  if (Object.keys(adopta).length) await anotar(id, sub.pid, adopta)
   if (!sub.motor) { await gate('send', { id, text: texto.slice(0, 4000), ready: true }, 60_000); return { encolado: false, confirmado: true } }
   const termino = async () => {
     const t = (await motor.info()).terms.find(x => x.id === id)
@@ -778,7 +855,7 @@ export async function apagarHuerfano(firma: string) {
 
 /** Una sola lista de lo que trabaja para Daniel: terminales (motor o, de respaldo, el gate de
  *  SFTerm) + `internas` (subagentes y comandos en segundo plano de los turnos de Levy). */
-export interface Trabajos { fuente: 'motor' | 'sfterm-gate' | 'ninguna'; sfterm: boolean; internas: TareaInterna[]; motor?: MotorResumen; topes?: Topes; permitidos: { harness: readonly string[]; carpetas: string[] }; terminales: Terminal[]; servidores: Servidor[]; servicios: Servicio[]; procesos?: Proceso[]; /** Planes de encargo por correr (plan.ts): el dueño los edita y los corre desde el Taller. */ planes?: import('./plan.js').PlanPendiente[]; /** Lanzamientos que todavía preparan su copia (preparando.ts): el Taller los pinta como «Preparando». */ preparando?: import('./preparando.js').Preparando[]; leidoEn: string; error?: string }
+export interface Trabajos { fuente: 'motor' | 'sfterm-gate' | 'ninguna'; sfterm: boolean; internas: TareaInterna[]; motor?: MotorResumen; topes?: Topes; /** Cuota real del plan por cuenta (cuota-plan.ts): eje distinto de `topes` (tokens locales) y del % de contexto. */ cuota?: Record<string, import('./cuota-plan.js').CuotaCuenta>; permitidos: { harness: readonly string[]; carpetas: string[] }; terminales: Terminal[]; servidores: Servidor[]; servicios: Servicio[]; procesos?: Proceso[]; /** Planes de encargo por correr (plan.ts): el dueño los edita y los corre desde el Taller. */ planes?: import('./plan.js').PlanPendiente[]; /** Lanzamientos que todavía preparan su copia (preparando.ts): el Taller los pinta como «Preparando». */ preparando?: import('./preparando.js').Preparando[]; leidoEn: string; error?: string }
 
 // ── De qué conversación salió cada subagente (3 oct 2026, Daniel: «no sé de qué conversación viene») ──
 // El MCP de la cabina corre sin saber en qué conversación está (su config es JSON fijo para no romper el pool).
@@ -1013,8 +1090,10 @@ async function leerTrabajos(lineas: number): Promise<Trabajos> {
   const planes = esEdicionCliente() ? [] : await import('./plan.js').then(m => m.planesPendientes(new Set(registro.map(s => s.plan?.ruta).filter((r): r is string => !!r)))).catch(() => [])
   // Lo que `delegar` todavía prepara (2 nov 2026): sin esto, el Taller decía «Nadie trabaja» mientras nacía su worktree.
   const preparando = await import('./preparando.js').then(m => m.leerPreparando()).catch(() => [])
+  // Cuota del plan (17 dic 2026): solo archivos locales con caché de 15 s; si falla, la vista sigue sin ella.
+  const cuota = esEdicionCliente() ? undefined : await import('./cuota-plan.js').then(async m => m.cuotaDeCuentas(registro, { legado: (await import('./sin-pantalla.js')).cuentaLegado() })).catch(() => undefined)
   return {
-    fuente, sfterm: fuente !== 'ninguna', internas: int.map(t => ({ ...t, descripcion: tachar(t.descripcion), ...(t.actividad ? { actividad: tachar(t.actividad) } : {}), ...(t.resumen ? { resumen: tachar(t.resumen).slice(0, 300) } : {}), ...(t.resultado ? { resultado: undefined } : {}) })), ...(resumen ? { motor: resumen } : {}), ...(topes ? { topes } : {}),
+    fuente, sfterm: fuente !== 'ninguna', internas: int.map(t => ({ ...t, descripcion: tachar(t.descripcion), ...(t.actividad ? { actividad: tachar(t.actividad) } : {}), ...(t.resumen ? { resumen: tachar(t.resumen).slice(0, 300) } : {}), ...(t.resultado ? { resultado: undefined } : {}) })), ...(resumen ? { motor: resumen } : {}), ...(topes ? { topes } : {}), ...(cuota ? { cuota } : {}),
     permitidos: { harness: permitidos, carpetas: ['/tmp', '~/Developer'] },
     terminales, servidores: srv, servicios: svc, ...(procs ? { procesos: procs } : {}), ...(planes.length ? { planes } : {}), ...(preparando.length ? { preparando } : {}), leidoEn: new Date().toISOString(), ...(error ? { error } : {}),
   }

@@ -1042,14 +1042,14 @@ fn create_main_window(app: &AppHandle, server_url: &str) -> Result<(), tauri::Er
         .inner_size(1440.0, 920.0)
         .min_inner_size(1080.0, 720.0)
         .resizable(true)
-        // Titlebar nativa en oscuro por default (la app arranca en tema dark). El
-        // toggle de tema la sigue en runtime via getCurrentWindow().setTheme (JS).
-        .theme(Some(tauri::Theme::Dark))
+        // Titlebar nativa: el último tema que pidió la web (oscuro al arrancar). Después la sigue tema_nativo (tema.rs).
+        .theme(Some(tema::actual()))
         // El handler nativo de drag&drop de Tauri intercepta los eventos HTML5
         // (draggable/onDrop del sidebar del canvas); sin esto, arrastrar pages
         // a folders no funciona en la desktop app.
         .disable_drag_drop_handler()
         .build()?;
+    tema::heredar(&ventana);
 
     let _ = ventana.restore_state(ESTADO_VENTANA);
     if !con_estado && !ventana.is_maximized().unwrap_or(false) {

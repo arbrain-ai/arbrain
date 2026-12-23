@@ -58,7 +58,7 @@ export const MAPA_DESCRIPTION = `El mapa del mundo de ${DUENO} y sus partidas; a
 /** El texto largo, a demanda (ayuda {tema:"mapa"}). */
 export const textoMapaLargo = (quien: string) => `El mapa del mundo de Arbrain (sección Mundo y pestaña «Mundo» del panel): el planeta real con relieve de tierra y fondo marino, ríos, lagos, fronteras y ciudades, con fronteras históricas por año. Úsalo para enseñar geopolítica mientras conversas: mueve el mapa y luego explica lo que ${quien} está viendo. Una orden por llamada; cada respuesta trae lo que la app confirmó y el estado nuevo (centro, zoom, año, iluminados, países y ciudades en pantalla). Si no tiene el mapa abierto, la app abre la pestaña Mundo en su panel principal y espera a que cargue (leer no abre nada). accion:
 · volar: lugar (país, ciudad o rasgo físico por su nombre en español o inglés, o ISO3: «Corea del Sur», «Himalaya», «Golfo Pérsico») o lon y lat en grados; zoom opcional 0–12 (1.5 el planeta, 3–4 una región, 5–6 un país chico, 7+ una ciudad); duracionMs opcional. Si no encuentra el lugar, pásale lon/lat.
-· anio: fronteras políticas de ese año (datos históricos con su rango; fuera del rango usa el más cercano y lo dice). El año en curso o uno futuro = las de hoy.
+· anio: fronteras políticas de ese año, de 1000 a. C. a hoy: un número (negativo = antes de Cristo, astronómico: 0 = 1 a. C., −499 = 500 a. C.) o texto («117», «500 a. C.», «44 a.C.», «1550 d. C.»); un intervalo («1547-1551», «146 a. C.–117») pone su primer año. Antes de 1886 el dato viene por tramos (Cliopatria; Mesoamérica y otras regiones reconstruidas por Arbrain con sus fuentes): la respuesta dice de qué año a qué año vale ese mapa; dilo así («este mapa vale de 117 a 126»). Desde 1886, CShapes año por año. Fuera del rango usa el más cercano y lo dice. El año en curso o uno futuro = las de hoy.
 · iluminar: lugares = países a iluminar, en lista o texto separado por comas (nombre es/en o ISO3; las de ese año si hay año puesto), nota = una línea que se pinta junto a la luz; limpiar:true (o lugares vacío) apaga la luz. Iluminar reemplaza lo iluminado antes.
 · capas: prender y/o apagar, en lista o texto separado por comas, de ${CAPAS_MAPA.join(', ')} (fisico = mares, cordilleras y desiertos; etiquetas = los nombres).
 · modo: 2d (mapa plano) o 3d (globo).
@@ -85,6 +85,27 @@ const texto = (v: unknown, max: number, campo: string): string | undefined => {
   return v.trim().slice(0, max) || undefined
 }
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().trim()
+
+/**
+ * Un año dicho como lo dice una persona, a numeración astronómica (la del globo: 0 = 1 a. C., −499 = 500 a. C.):
+ * 117, -499, «117», «500 a. C.», «44 a.C.», «500 BC», «1550 d. C.», «AD 117», «año 800». Un intervalo («1547-1551»,
+ * «146 a. C.–117», «del 1500 al 1520») vale por su primer año. null si no se entiende.
+ */
+export function anioDeTexto(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v) : null
+  if (typeof v !== 'string' || !v.trim()) return null
+  const t = sinAcentos(v).replace(/[–—]/g, '-').replace(/\s+/g, ' ')
+  // El primer año del texto con su era (a. C. / BC / antes de Cristo; d. C. / AD); si la era va solo al final de un
+  // intervalo («500-300 a. C.»), vale para los dos extremos.
+  const m = t.match(/^(?:del |de |entre )?(-?\d{1,5})\s*(a\.?\s*c\.?|a\.?\s*de\s*c\.?|antes de cristo|bc|bce|d\.?\s*c\.?|ad|ce)?(?:\s*(?:-|al|a|y)\s*(-?\d{1,5})\s*(a\.?\s*c\.?|a\.?\s*de\s*c\.?|antes de cristo|bc|bce|d\.?\s*c\.?|ad|ce)?)?\s*$/)
+    ?? t.match(/^(?:ad|ano) (\d{1,5})()()()$/)
+  if (!m) return null
+  const n = Number(m[1])
+  if (!Number.isFinite(n)) return null
+  const era = m[2] || (m[3] != null ? m[4] : '') || ''
+  const antes = /^(a|antes|bc|bce)/.test(era.replace(/\s/g, '')) && !/^ad/.test(era)
+  return antes ? 1 - Math.abs(n) : n
+}
 /** Cómo se puede decir cada capa («ríos», «nombres», «mares»…). */
 /** Cómo se puede decir cada piel («satélite», «foto», «atlas», «oscuro»…). */
 const ALIAS_PIEL: Record<string, PielMapa> = {
@@ -126,9 +147,9 @@ export function parseMapa(raw: unknown): OrdenMapa {
       return { que: 'volar', ...(lugar ? { lugar } : {}), ...(lon != null ? { lon, lat } : {}), ...(zoom != null ? { zoom } : {}), ...(duracionMs != null && duracionMs >= 0 ? { duracionMs: Math.min(7500, Math.round(duracionMs)) } : {}) }
     }
     case 'anio': {
-      const anio = num(o.anio)
-      if (anio == null || Math.abs(anio) > 10_000) throw new Error('anio necesita un año (p. ej. 1950); el año en curso = fronteras de hoy.')
-      return { que: 'anio', anio: Math.round(anio) }
+      const anio = anioDeTexto(o.anio ?? o.desde)
+      if (anio == null || Math.abs(anio) > 10_000) throw new Error('anio necesita un año: 1950, -499 (= 500 a. C.), «117», «44 a. C.» o un intervalo «1547-1551» (vale su primer año); el año en curso = fronteras de hoy.')
+      return { que: 'anio', anio }
     }
     case 'iluminar': {
       const limpiar = o.limpiar === true
@@ -209,7 +230,7 @@ export function resumenOrden(o: OrdenBus): string {
     case 'pausar': return 'pausar la partida'
     case 'salir_partida': return 'salir de la partida'
     case 'volar': return `volar a ${o.lugar ?? `${o.lat}, ${o.lon}`}${o.zoom != null ? ` (zoom ${o.zoom})` : ''}`
-    case 'anio': return `año ${o.anio}`
+    case 'anio': return `año ${o.anio <= 0 ? `${1 - o.anio} a. C.` : o.anio}`
     case 'iluminar': return o.limpiar ? 'apagar la luz' : `iluminar ${o.lugares.join(', ')}`
     case 'capas': return [o.prender?.length ? `prender ${o.prender.join(', ')}` : '', o.apagar?.length ? `apagar ${o.apagar.join(', ')}` : ''].filter(Boolean).join(' y ')
     case 'modo': return `modo ${o.modo}`

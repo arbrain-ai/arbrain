@@ -26,7 +26,8 @@ export function monitorDestino(monitores: MonitorL[], principal: { x: number; y:
   return [...(otros.length ? otros : monitores)].sort((a, b) => b.ancho * b.alto - a.ancho * a.alto)[0]
 }
 
-async function monitoresLogicos(): Promise<{ monitores: MonitorL[]; centro: { x: number; y: number } } | null> {
+/** Monitores (lógicos) y centro de esta ventana; null si la app no los da. También lo usa «Ver en el otro monitor» del chat. */
+export async function monitoresLogicos(): Promise<{ monitores: MonitorL[]; centro: { x: number; y: number } } | null> {
   try {
     const w = await import('@tauri-apps/api/window')
     const actual = w.getCurrentWindow()

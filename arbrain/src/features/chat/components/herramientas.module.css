@@ -53,8 +53,7 @@
 }
 
 /* ─── Rastro del turno (25 oct 2026, «respuesta primero, rastro plegado») ───────────────────────────────────────────
-   El turno terminado enseña la respuesta y debajo, plegado, «Cómo lo hice · N pasos ›». Mientras trabaja: una línea viva
-   en español + reloj y el grupo en curso; el resto plegado. Mismas tintas que los pasos: nada de titanio ni glow nuevo. */
+   Una línea de actividad con pasos y duración. El desplegable intercala avances y pasos. */
 .accionLarga { max-width: none; flex: 0 1 auto; min-width: 0; }
 .cuenta { flex: none; font: 400 var(--tam-paso)/20px var(--font-sans); color: var(--muted); white-space: nowrap; }
 .flecha { transition: transform 0.15s ease; }
@@ -88,6 +87,9 @@
 .giro[data-quieto]::after { animation: none; border-top-color: transparent; }
 .giro[data-quieto] { border-color: rgba(var(--foreground-rgb), 0.25); }
 .linea { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(var(--foreground-rgb), 0.82); }
+/* Por qué espera se lee completo, también en el teléfono. */
+.linea[data-espera] { white-space: normal; text-align: left; }
+.agentes > svg:first-child { color: var(--actividad-agente); }
 .agentes {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--tam-fila-paso); padding: 3px 0; border: 0; background: transparent;
   color: var(--muted); font: 500 var(--tam-paso)/20px var(--font-sans); cursor: pointer;
@@ -132,7 +134,7 @@
 .imagenLeida img { display: block; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; }
 .imagenLeida:focus-visible { outline: 2px solid rgba(var(--primary-rgb), 0.7); outline-offset: 1px; }
 
-/* Delegación en una línea (27 oct 2026): punto de estado (morado y quieto mientras corren, 28 oct) + nombres cortos + clic al Taller. Misma tinta que el rastro. */
+/* Acceso al Taller. Ámbar fijo mientras se lanza, morado al terminar y rojo si falla. */
 .delegados {
   display: flex; align-items: center; gap: 7px; max-width: 100%; min-height: 26px; padding: 2px 0; border: 0; background: transparent;
   color: var(--muted); font: 500 var(--tam-paso)/20px var(--font-sans); cursor: pointer; text-align: left;
@@ -141,7 +143,7 @@
 .delegados:focus-visible { outline: 2px solid rgba(var(--primary-rgb), 0.7); outline-offset: 1px; }
 @media (pointer: coarse) { .delegados { min-height: 36px; } }
 .puntoEstado { flex: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(var(--foreground-rgb), 0.35); }
-.puntoEstado[data-estado='corriendo'] { background: rgb(var(--primary-rgb)); }
+.puntoEstado[data-estado='corriendo'] { background: var(--actividad-agente); }
 .puntoEstado[data-estado='listo'] { background: rgba(var(--primary-rgb), 0.55); }
 .puntoEstado[data-estado='error'] { background: var(--error); }
 
@@ -164,3 +166,60 @@
 @media (hover: hover) { .encargoBoton:hover { color: rgba(var(--foreground-rgb), 0.9); background: rgba(var(--foreground-rgb), 0.05); } }
 .encargoBoton:focus-visible { outline: 2px solid rgba(var(--primary-rgb), 0.7); outline-offset: 1px; }
 @media (pointer: coarse) { .encargo { min-height: 34px; } .encargoBoton { padding: 6px 8px; } }
+
+/* ─── Turno estilo T3 Code (15 dic 2026) ─────────────────────────────────────────────────────────────────────────────
+   Un ícono lucide por tipo de acción en lugar del punto (comando, leer, editar, web, buscar, subagente, razonamiento,
+   mezcla, otro, tareas, error). Tinta apagada al terminar; en curso late; falló en rojo. Los textos intermedios son
+   párrafos de la respuesta, un punto más tenues, para que la respuesta final siga mandando. */
+.iconoAccion { flex: none; width: 15px; height: 15px; margin: 0 1px 0 0; color: rgba(var(--foreground-rgb), 0.5); }
+.paso[data-estado='corriendo'] .iconoAccion { color: rgba(var(--foreground-rgb), 0.85); animation: lateIcono 1.4s ease-in-out infinite; }
+.paso[data-estado='error'] .iconoAccion[data-accion='error'] { color: var(--l-tinta-rojo, #e0484d); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vistaPrevia {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 var(--tam-paso)/20px var(--font-sans); color: var(--muted);
+}
+.tiempo { display: grid; gap: 2px; margin: 0 0 4px; min-width: 0; }
+.textoIntermedio { margin: 2px 0 6px; min-width: 0; color: rgba(var(--foreground-rgb), 0.86); font-size: var(--tam-texto); }
+.textoIntermedio :global(p:last-child) { margin-bottom: 0; }
+.cuerpo .textoIntermedio { color: rgba(var(--foreground-rgb), 0.78); }
+.filaViva { display: flex; cursor: default; }
+/* La línea viva abre y cierra el turno en curso cuando hay pasos o avances que ver (15 dic 2026). */
+.filaViva[aria-expanded] { cursor: pointer; gap: 6px; }
+/* Al enfocar con teclado desde fuera de la vista, dejar libre la franja del lector flotante. */
+.filaViva[aria-expanded], .registro [data-revision-turno] { scroll-margin-block-start: 72px; }
+.filaViva .flecha { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.rastro[data-abierto] > .tiempo { margin-bottom: 2px; }
+@keyframes lateIcono { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .paso[data-estado='corriendo'] .iconoAccion { animation: none; } }
+
+/* La etiqueta cambia en su sitio. El registro crece hasta un límite y luego se recorre con teclado o tacto. */
+.filaViva:disabled { opacity: 1; }
+.filaViva .linea { text-align: left; }
+.fallos { flex: none; white-space: nowrap; }
+.fallos, .registro [data-paso][data-estado='error'] { color: var(--l-tinta-rojo, #d2424d); }
+.registro {
+  margin: 3px 0 8px 6px; padding: 0 4px 0 12px; border-left: 1px solid var(--border);
+  max-width: 36rem; max-height: min(288px, 38dvh); overflow-y: auto; min-width: 0;
+  scrollbar-gutter: stable; font-size: var(--tam-paso); color: var(--muted);
+}
+.registro:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+.registro [data-revision-turno] { overflow-wrap: anywhere; }
+.registro > ol { list-style: none; padding: 0; margin: 0; }
+.registro [data-paso] {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 7ch; gap: 10px; align-items: center;
+  min-height: 32px; margin: 0; padding: 3px 0; line-height: 1.35;
+}
+.registro [data-paso] span:first-of-type { color: var(--foreground); overflow-wrap: anywhere; }
+.registro [data-paso] span:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.registro [data-paso][data-estado='corriendo'] { color: var(--brand-ink); }
+@media (pointer: coarse) { .filaViva[aria-expanded] { min-height: 44px; } }
+@media (max-width: 480px) {
+  .registro { padding-left: 8px; font-size: 12px; }
+  .registro [data-paso] { gap: 5px; }
+  .filaViva[aria-expanded] { gap: 4px; padding-right: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filaViva .linea > span { animation: cambioAccion 140ms ease-out; }
+}
+@keyframes cambioAccion { from { opacity: .68; } to { opacity: 1; } }

@@ -49,6 +49,10 @@ export function guardable(f: Pick<Fijada, 'id' | 'input' | 'guardada'>): boolean
   return f.input.vista === 'reporte' || (f.input.vista === 'lienzo' && !!f.input.paginaId)
 }
 
+/** Una pestaña cerrada a mano en ESTA ventana, con el lugar que tenía (22 dic 2026). Vive en memoria: al recargar se olvida. */
+export interface Cerrada { clave: string; fijada?: Fijada; indice: number; anclada: boolean }
+const TOPE_CERRADAS = 20
+
 /** 'taller' es la de la casa; lo demás es el id de una fijada. (Tareas se retiró el 3 dic 2026: pestanas-fuera.ts › TAREAS.) */
 export type PestanaPanel = 'taller' | (string & {})
 
@@ -74,6 +78,9 @@ const CLAVE_ACOMODO = 'arbrain.panelDerecho.acomodo'
 
 /** Calendario y Objetivos son UNA vista (4 oct 2026, pedido de Daniel): «objetivos» es un alias que abre la vista unificada en su escala. */
 export const alias = (i: MostrarInput): MostrarInput => i.vista === 'objetivos' ? { ...i, vista: 'calendario', alcance: i.alcance ?? 'mes' } : i
+
+/** Volver a mostrar una pestaña no le quita el ícono que ya tenía (22 dic 2026). */
+const conIcono = (i: MostrarInput, icono?: string): MostrarInput => icono ? { ...i, icono } : i
 
 /** Dos invocaciones que piden lo mismo (misma vista, alcance, fecha, sección) son una sola pestaña.
  *  Calendario es SECCIÓN del panel (2 oct 2026): una sola pestaña. Otra semana que Levy muestre reemplaza lo que
@@ -204,6 +211,10 @@ interface Estado {
   soltar: (id: string) => void
   /** Cierra cualquier pestaña: el Taller o una fijada. */
   cerrar: (clave: PestanaPanel) => void
+  /** Las cerradas a mano en esta ventana, la última al final. */
+  cerradas: Cerrada[]
+  /** Devuelve la última cerrada a su lugar y a la vista; el id de la pestaña que quedó, o null si no hay ninguna. */
+  reabrirCerrada: () => string | null
   /** Reabre el Taller (desde «+») y lo deja a la vista. */
   abrirCasa: (clave: 'taller') => void
   /** Quita TODA pestaña de esa vista o ruta (Levy con `soltar: true`), la haya abierto quien la haya abierto; devuelve las que cerró. */
@@ -266,6 +277,7 @@ export const usePanelFijadas = create<Estado>((set, get) => {
     ancladas: [],
     enVentana: {},
     ajenas: [],
+    cerradas: [],
     activa: TALLER,
     cargado: false,
     cargar: () => {
@@ -325,7 +337,7 @@ export const usePanelFijadas = create<Estado>((set, get) => {
       // La misma vista pedida otra vez reemplaza su enfoque y título, pero conserva su lugar. Lo que Daniel
       // abrió a mano sigue siendo suyo aunque Levy lo vuelva a mostrar.
       const fijadas = previa
-        ? get().fijadas.map(f => f === previa ? { ...f, input, en: ahora, deLevy: !!(f.deLevy && origen.deLevy), conversacion: origen.conversacion ?? f.conversacion, guardada: f.guardada || origen.guardada || undefined } : f)
+        ? get().fijadas.map(f => f === previa ? { ...f, input: conIcono(input, f.input.icono), en: ahora, deLevy: !!(f.deLevy && origen.deLevy), conversacion: origen.conversacion ?? f.conversacion, guardada: f.guardada || origen.guardada || undefined } : f)
         : [...get().fijadas, { id, input, en: ahora, ...(origen.deLevy ? { deLevy: true } : {}), ...(origen.conversacion ? { conversacion: origen.conversacion } : {}), ...(origen.guardada ? { guardada: true } : {}) }]
       const quedo = previa?.id ?? id
       // Lo nuevo va al final; si Daniel ya lo acomodó, respeta su lugar.
@@ -350,8 +362,34 @@ export const usePanelFijadas = create<Estado>((set, get) => {
     soltar: (id) => get().cerrar(id),
     cerrar: (clave) => {
       const activa = get().activa === clave ? vecina(clave) : get().activa
+      const fijada = get().fijadas.find(f => f.id === clave)
+      if (fijada || (clave === TALLER && get().taller)) {
+        set({ cerradas: [...get().cerradas, { clave, fijada, indice: get().orden.indexOf(clave), anclada: get().ancladas.includes(clave) }].slice(-TOPE_CERRADAS) })
+      }
       if (clave === TALLER) { guardarTodo({ taller: false, activa }); return }
       guardarTodo({ fijadas: get().fijadas.filter(f => f.id !== clave), orden: get().orden.filter(c => c !== clave), activa })
+    },
+    reabrirCerrada: () => {
+      const c = get().cerradas.at(-1)
+      if (!c) return null
+      set({ cerradas: get().cerradas.slice(0, -1) })
+      const enVentana = propia === PRINCIPAL ? get().enVentana : { ...get().enVentana, [c.clave]: propia }
+      if (!c.fijada) {
+        // Si ya volvió por otro lado (el «+» del teléfono, otra ventana), se queda donde está.
+        if (!get().taller) guardarTodo({ taller: true, enVentana, activa: TALLER }, TALLER)
+        return TALLER
+      }
+      const abierta = fijadaDe(get().fijadas, c.clave, c.fijada.input)
+      if (abierta) return abierta.id
+      // Reabierta a mano es de Daniel: ya no se cierra sola al cambiar de conversación.
+      const { deLevy: _deLevy, ...fijada } = c.fijada
+      guardarTodo({
+        fijadas: [...get().fijadas, { ...fijada, input: fechaViva(fijada.input) }],
+        orden: [...get().orden.slice(0, Math.max(0, c.indice)), c.clave, ...get().orden.slice(Math.max(0, c.indice))],
+        ancladas: c.anclada ? [...get().ancladas, c.clave] : get().ancladas,
+        enVentana, activa: c.clave,
+      }, c.clave)
+      return c.clave
     },
     abrirCasa: (clave) => {
       get().cargar()

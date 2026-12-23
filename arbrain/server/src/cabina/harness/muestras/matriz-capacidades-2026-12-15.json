@@ -1,0 +1,465 @@
+{
+  "generadaEn": "2026-12-15T12:26:09.573Z",
+  "maquina": "local",
+  "filas": [
+    {
+      "proveedor": "claude",
+      "version": "0.3.321",
+      "fuente": "sdk.d.ts + command-catalog.json [default]",
+      "detectadoEn": "2026-12-15T12:25:54.276Z",
+      "celdas": {
+        "compact": {
+          "soporte": "nativo",
+          "via": "/compact del SDK (compact_boundary)",
+          "evidencia": "supportedCommands incluye compact",
+          "conectado": true
+        },
+        "context": {
+          "soporte": "nativo",
+          "via": "Query.getContextUsage() + /context",
+          "evidencia": "método getContextUsage; comando context",
+          "conectado": true
+        },
+        "model": {
+          "soporte": "nativo",
+          "via": "Query.setModel + supportedModels",
+          "evidencia": "método setModel",
+          "conectado": true
+        },
+        "effort": {
+          "soporte": "nativo",
+          "via": "/effort (applyFlagSettings)",
+          "evidencia": "comando effort; método applyFlagSettings",
+          "conectado": true
+        },
+        "goal": {
+          "soporte": "nativo",
+          "via": "/goal del SDK (+ freno de Arbrain: meta-claude.ts)",
+          "evidencia": "supportedCommands incluye goal",
+          "conectado": true
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "Query.interrupt",
+          "evidencia": "método interrupt",
+          "conectado": true
+        },
+        "bifurcar": {
+          "soporte": "nativo",
+          "via": "resume + forkSession",
+          "evidencia": "opción forkSession",
+          "conectado": true
+        },
+        "revisar": {
+          "soporte": "parcial",
+          "via": "/code-review (comando, no un modo de revisión del motor)",
+          "evidencia": "comando de revisión en la lista",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "nativo",
+          "via": "resumeSessionAt + Query.rewindFiles (archivos, con checkpointing)",
+          "evidencia": "opción resumeSessionAt; método rewindFiles",
+          "conectado": true
+        }
+      },
+      "notas": []
+    },
+    {
+      "proveedor": "codex",
+      "version": "0.177.3",
+      "fuente": "codex app-server generate-json-schema",
+      "detectadoEn": "2026-12-15T12:25:54.369Z",
+      "celdas": {
+        "compact": {
+          "soporte": "nativo",
+          "via": "thread/compact/start → ítem contextCompaction + turn/completed",
+          "evidencia": "método thread/compact/start; ítem contextCompaction; thread/compacted (obsoleto)",
+          "conectado": true
+        },
+        "context": {
+          "soporte": "nativo",
+          "via": "thread/tokenUsage/updated (last.totalTokens / modelContextWindow)",
+          "evidencia": "notificación thread/tokenUsage/updated",
+          "conectado": true
+        },
+        "model": {
+          "soporte": "nativo",
+          "via": "model/list + turn/start.model",
+          "evidencia": "métodos model/list y turn/start",
+          "conectado": true
+        },
+        "effort": {
+          "soporte": "nativo",
+          "via": "turn/start.effort (catálogo de model/list)",
+          "evidencia": "turn/start acepta effort",
+          "conectado": true
+        },
+        "goal": {
+          "soporte": "nativo",
+          "via": "thread/goal/set|get|clear",
+          "evidencia": "métodos thread/goal/*",
+          "conectado": true
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "turn/interrupt",
+          "evidencia": "método turn/interrupt",
+          "conectado": true
+        },
+        "bifurcar": {
+          "soporte": "nativo",
+          "via": "thread/fork",
+          "evidencia": "método thread/fork",
+          "conectado": true
+        },
+        "revisar": {
+          "soporte": "nativo",
+          "via": "review/start",
+          "evidencia": "método review/start",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "nativo",
+          "via": "thread/revert (beforeTurnId)",
+          "evidencia": "método thread/revert; thread/rollback ya no existe",
+          "conectado": false
+        }
+      },
+      "notas": [
+        "thread/rollback desapareció del esquema; rebobinar es thread/revert.",
+        "thread/compacted está en el esquema pero marcado obsoleto; en la sonda real no llegó: la evidencia es el ítem contextCompaction."
+      ]
+    },
+    {
+      "proveedor": "antigravity",
+      "version": "1.5.29",
+      "fuente": "agy acp (sonda ACP)",
+      "detectadoEn": "2026-12-15T12:26:00.638Z",
+      "celdas": {
+        "compact": {
+          "soporte": "nativo",
+          "via": "comando ACP /compact (prompt que empieza con «/compact»)",
+          "evidencia": "available_commands_update incluye compact (propio, no una skill)",
+          "conectado": true
+        },
+        "context": {
+          "soporte": "parcial",
+          "via": "usage_update dentro de session/update (solo durante un turno)",
+          "evidencia": "ACP no tiene consulta de contexto; el uso llega con el turno",
+          "conectado": true
+        },
+        "model": {
+          "soporte": "parcial",
+          "via": "session/set_config_option model",
+          "evidencia": "configOptions.model: 1 opción(es)",
+          "conectado": true
+        },
+        "effort": {
+          "soporte": "nativo",
+          "via": "session/set_config_option thought_level",
+          "evidencia": "configOptions.thought_level: low|medium|high|xhigh",
+          "conectado": true
+        },
+        "goal": {
+          "soporte": "nativo",
+          "via": "comando ACP /goal (prompt que empieza con «/goal»)",
+          "evidencia": "available_commands_update incluye goal (propio, no una skill)",
+          "conectado": false
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "session/cancel (estándar ACP)",
+          "evidencia": "protocolo ACP v1",
+          "conectado": true
+        },
+        "bifurcar": {
+          "soporte": "nativo",
+          "via": "session/fork (sessionCapabilities.fork)",
+          "evidencia": "agentCapabilities.sessionCapabilities.fork",
+          "conectado": false
+        },
+        "revisar": {
+          "soporte": "parcial",
+          "via": "skill instalada /review (instrucciones, no un comando del motor)",
+          "evidencia": "review coincide con una SKILL.md instalada",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "ACP no tiene rebobinar; session/load solo reproduce la historia",
+          "conectado": false
+        }
+      },
+      "notas": [
+        "Recuperar una sesión: session/load y session/resume.",
+        "Además anuncia 5 skills instaladas (automate, goal, review, review-bugbot, review-security…): cuentan como equivalente parcial, no como comando del motor."
+      ]
+    },
+    {
+      "proveedor": "opencode",
+      "version": "1.18.27",
+      "fuente": "opencode acp (sonda ACP)",
+      "detectadoEn": "2026-12-15T12:26:07.197Z",
+      "celdas": {
+        "compact": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "available_commands_update sin compact",
+          "conectado": false
+        },
+        "context": {
+          "soporte": "parcial",
+          "via": "usage_update dentro de session/update (solo durante un turno)",
+          "evidencia": "ACP no tiene consulta de contexto; el uso llega con el turno",
+          "conectado": false
+        },
+        "model": {
+          "soporte": "nativo",
+          "via": "session/set_config_option model",
+          "evidencia": "configOptions.model: 12 opción(es)",
+          "conectado": false
+        },
+        "effort": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "configOptions sin nivel de pensamiento",
+          "conectado": false
+        },
+        "goal": {
+          "soporte": "parcial",
+          "via": "skill instalada /goal (instrucciones, no un comando del motor)",
+          "evidencia": "goal coincide con una SKILL.md instalada",
+          "conectado": false
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "session/cancel (estándar ACP)",
+          "evidencia": "protocolo ACP v1",
+          "conectado": false
+        },
+        "bifurcar": {
+          "soporte": "nativo",
+          "via": "session/fork (sessionCapabilities.fork)",
+          "evidencia": "agentCapabilities.sessionCapabilities.fork",
+          "conectado": false
+        },
+        "revisar": {
+          "soporte": "nativo",
+          "via": "comando ACP /review (prompt que empieza con «/review»)",
+          "evidencia": "available_commands_update incluye review (propio, no una skill)",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "ACP no tiene rebobinar; session/load solo reproduce la historia",
+          "conectado": false
+        }
+      },
+      "notas": [
+        "Recuperar una sesión: session/load y session/resume.",
+        "OpenCode tiene compactar en su TUI y en su servidor HTTP, pero no lo anuncia por ACP: en el arnés de Arbrain no está disponible.",
+        "Además anuncia 4 skills instaladas (automate, goal, review-bugbot, review-security…): cuentan como equivalente parcial, no como comando del motor."
+      ]
+    },
+    {
+      "proveedor": "gemini",
+      "version": "0.56.0",
+      "fuente": "gemini --acp (sonda ACP)",
+      "detectadoEn": "2026-12-15T12:26:08.376Z",
+      "celdas": {
+        "compact": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Gemini API key is missing or not configured.",
+          "conectado": false
+        },
+        "context": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "model": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "effort": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "goal": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Gemini API key is missing or not configured.",
+          "conectado": false
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "session/cancel (estándar ACP)",
+          "evidencia": "protocolo ACP v1",
+          "conectado": false
+        },
+        "bifurcar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "sessionCapabilities sin fork",
+          "conectado": false
+        },
+        "revisar": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Gemini API key is missing or not configured.",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "ACP no tiene rebobinar; session/load solo reproduce la historia",
+          "conectado": false
+        }
+      },
+      "notas": [
+        "Sin sesión en la sonda (Gemini API key is missing or not configured.): la sonda no usa llaves; los comandos quedan desconocidos hasta sondear con la credencial del adaptador.",
+        "Recuperar una sesión: session/load."
+      ]
+    },
+    {
+      "proveedor": "qwen",
+      "version": "0.25.0",
+      "fuente": "qwen --acp (sonda ACP)",
+      "detectadoEn": "2026-12-15T12:26:09.567Z",
+      "celdas": {
+        "compact": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Authentication required: Use Qwen Code CLI to authenticate first.",
+          "conectado": false
+        },
+        "context": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "model": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "effort": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "sin sesión en la sonda",
+          "conectado": false
+        },
+        "goal": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Authentication required: Use Qwen Code CLI to authenticate first.",
+          "conectado": false
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "session/cancel (estándar ACP)",
+          "evidencia": "protocolo ACP v1",
+          "conectado": false
+        },
+        "bifurcar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "sessionCapabilities sin fork",
+          "conectado": false
+        },
+        "revisar": {
+          "soporte": "desconocido",
+          "via": "—",
+          "evidencia": "session/new falló en la sonda: Authentication required: Use Qwen Code CLI to authenticate first.",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "no-soportado",
+          "via": "—",
+          "evidencia": "ACP no tiene rebobinar; session/load solo reproduce la historia",
+          "conectado": false
+        }
+      },
+      "notas": [
+        "Sin sesión en la sonda (Authentication required: Use Qwen Code CLI to authenticate first.): la sonda no usa llaves; los comandos quedan desconocidos hasta sondear con la credencial del adaptador.",
+        "Recuperar una sesión: session/load y session/resume."
+      ]
+    },
+    {
+      "proveedor": "abliterated",
+      "version": "0.3.321",
+      "fuente": "sdk.d.ts + command-catalog.json [abliterated]",
+      "detectadoEn": "2026-12-15T12:26:09.573Z",
+      "celdas": {
+        "compact": {
+          "soporte": "parcial",
+          "via": "/compact del SDK (compact_boundary)",
+          "evidencia": "supportedCommands incluye compact; corre contra un endpoint ajeno (sin medir)",
+          "conectado": true
+        },
+        "context": {
+          "soporte": "nativo",
+          "via": "Query.getContextUsage() + /context",
+          "evidencia": "método getContextUsage; comando context",
+          "conectado": true
+        },
+        "model": {
+          "soporte": "nativo",
+          "via": "Query.setModel + supportedModels",
+          "evidencia": "método setModel",
+          "conectado": true
+        },
+        "effort": {
+          "soporte": "nativo",
+          "via": "/effort (applyFlagSettings)",
+          "evidencia": "comando effort; método applyFlagSettings",
+          "conectado": true
+        },
+        "goal": {
+          "soporte": "parcial",
+          "via": "/goal del SDK (+ freno de Arbrain: meta-claude.ts)",
+          "evidencia": "supportedCommands incluye goal; corre contra un endpoint ajeno (sin medir)",
+          "conectado": true
+        },
+        "detener": {
+          "soporte": "nativo",
+          "via": "Query.interrupt",
+          "evidencia": "método interrupt",
+          "conectado": true
+        },
+        "bifurcar": {
+          "soporte": "nativo",
+          "via": "resume + forkSession",
+          "evidencia": "opción forkSession",
+          "conectado": true
+        },
+        "revisar": {
+          "soporte": "parcial",
+          "via": "/code-review (comando, no un modo de revisión del motor)",
+          "evidencia": "comando de revisión en la lista",
+          "conectado": false
+        },
+        "rebobinar": {
+          "soporte": "nativo",
+          "via": "resumeSessionAt + Query.rewindFiles (archivos, con checkpointing)",
+          "evidencia": "opción resumeSessionAt; método rewindFiles",
+          "conectado": true
+        }
+      },
+      "notas": [
+        "Mismo Claude Code contra api.abliteration.ai o el pod propio: los comandos existen; lo que llama al modelo no se midió contra ese endpoint."
+      ]
+    }
+  ]
+}

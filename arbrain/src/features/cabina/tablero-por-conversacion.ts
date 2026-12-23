@@ -26,7 +26,7 @@ const PESO = Object.fromEntries(ORDEN_EN_GRUPO.map((c, i) => [c, i])) as Record<
 
 export const sinPrefijo = (id: string | null | undefined) => (id ?? '').replace(/^sdk:/, '')
 
-export type ParteResumen = 'trabajando' | 'te-espera' | 'sin-terminar' | 'listo'
+export type ParteResumen = 'evaluando' | 'trabajando' | 'te-espera' | 'suelta' | 'con-levy' | 'sin-terminar' | 'listo'
 export interface Tramo {
   /** Clave del renglón (`tipo` + `id`), la misma que usa la lista: así un tramo y su renglón se resaltan juntos. */
   clave: string; nombre: string; columna: Columna
@@ -40,11 +40,12 @@ export interface GrupoConversacion {
   conversacion: string
   activa: boolean
   filas: FilaTablero[]
-  cuenta: { trabajando: number; teEspera: number; sinTerminar: number; listos: number }
+  /** `teEspera` = tus sesiones; lo que espera un encargo es de Levy (`conLevy`) o de nadie todavía (`sueltas`). */
+  cuenta: { evaluando: number; trabajando: number; teEspera: number; sueltas: number; conLevy: number; sinTerminar: number; listos: number }
   resumen: { parte: ParteResumen; n: number; texto: string }[]
-  /** Trabaja o te pregunta algo ahora. */
+  /** Trabaja o pregunta algo ahora. */
   vivo: boolean
-  /** Hay algo que te toca (pregunta o no pudo terminar). */
+  /** Hay algo que te toca (una pregunta que Levy no tiene, o no pudo terminar). */
   pide: boolean
   /** Último hecho medido del grupo (ms): ordena los grupos. */
   reciente: number
@@ -63,7 +64,10 @@ export const VENTANA_MIN_MS = 10 * 60_000
 export function resumenGrupo(c: GrupoConversacion['cuenta']): GrupoConversacion['resumen'] {
   const partes: { parte: ParteResumen; n: number; texto: (n: number) => string }[] = [
     { parte: 'trabajando', n: c.trabajando, texto: n => tr('{n} trabajando', { n }) },
+    { parte: 'evaluando', n: c.evaluando, texto: n => trn(n, '{n} evaluación', '{n} evaluaciones') },
     { parte: 'te-espera', n: c.teEspera, texto: n => trn(n, '{n} te espera', '{n} te esperan') },
+    { parte: 'suelta', n: c.sueltas, texto: n => trn(n, '{n} pregunta sin atender', '{n} preguntas sin atender') },
+    { parte: 'con-levy', n: c.conLevy, texto: n => tr('{n} con Levy', { n }) },
     { parte: 'sin-terminar', n: c.sinTerminar, texto: n => tr('{n} sin terminar', { n }) },
     { parte: 'listo', n: c.listos, texto: n => trn(n, '{n} listo', '{n} listos') },
   ]
@@ -103,10 +107,12 @@ export function agruparPorConversacion(t: Tablero, { activa = null, ahora = Date
     // Estable: dentro de una misma columna conserva el orden del tablero (lo más nuevo primero).
     const filas = lista.map((f, i) => ({ f, i })).sort((a, b) => PESO[a.f.columna] - PESO[b.f.columna] || a.i - b.i).map(x => x.f)
     const n = (c: Columna) => filas.filter(f => f.columna === c).length
-    const cuenta = { trabajando: n('trabajando'), teEspera: n('te-espera'), sinTerminar: n('falló') + n('murió'), listos: n('listo') }
+    const evaluando = filas.filter(f => f.columna === 'trabajando' && f.evaluacionDe).length
+    const esperan = filas.filter(f => f.columna === 'te-espera'), sueltas = esperan.filter(f => f.suelta).length, teEspera = esperan.filter(f => !f.conLevy).length
+    const cuenta = { evaluando, trabajando: n('trabajando') - evaluando, teEspera, sueltas, conLevy: esperan.length - sueltas - teEspera, sinTerminar: n('falló') + n('murió'), listos: n('listo') }
     const esActiva = !!abiertaId && conversacion === abiertaId
-    const vivo = cuenta.trabajando + cuenta.teEspera > 0
-    const pide = cuenta.teEspera + cuenta.sinTerminar > 0
+    const vivo = cuenta.trabajando + evaluando + esperan.length > 0
+    const pide = teEspera + sueltas + cuenta.sinTerminar > 0
     return {
       conversacion, activa: esActiva, filas, cuenta, resumen: resumenGrupo(cuenta), vivo, pide,
       reciente: Math.max(0, ...filas.map(f => abierta(f) ? ahora : Math.max(f.fin, f.desde))),

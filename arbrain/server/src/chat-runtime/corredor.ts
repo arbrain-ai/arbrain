@@ -19,10 +19,11 @@ import { answerUserQuestion, hasPendingUserQuestion } from '../agent.js'
 import { answerCodexQuestion, hasPendingCodexQuestion } from '../codex-agent.js'
 import { logger } from '../logger.js'
 import { ChatJournal } from './journal.js'
+import { lectorReciente } from '../lector-actividad.js'
 import { ChatSupervisor } from './supervisor.js'
 import { executeChatJob } from './chat-job.js'
 import { ChatInjections } from './inyecciones.js'
-import { inyectarEnMotor, sinLeerEnMotor } from './inyeccion-motor.js'
+import { canalEnMotor, inyectarEnMotor, sinLeerEnMotor } from './inyeccion-motor.js'
 import { claudeRuntimePool } from './claude-pool.js'
 import { colaActiva, colaDelDaemon } from '../cliente/cola-memoria.js'
 import { instalarAdoptante } from './adoptante.js'
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
     run: (turn, emit, signal) => executeChatJob(journal, turn, emit, signal),
     deliver: async () => false,
     deliveries: false,
+    lectorActivo: lectorReciente,
     canClaim: () => !draining,
     workerConfirmedDead,
     deathCause: worker => workerState(worker) === 'rebooted' ? 'reboot' : isCorredorWorker(worker) ? 'runner' : 'server',
@@ -76,6 +78,7 @@ async function main(): Promise<void> {
     // Lo que Daniel escribe con un turno vivo lo registra el agent-server; aquí, dueño del proceso Claude, se empuja.
     injections: new ChatInjections(db, journal),
     inject: inyectarEnMotor,
+    canal: canalEnMotor,
     unreadInjections: sinLeerEnMotor,
   })
   registro.register(workerId, process.pid, stamp)

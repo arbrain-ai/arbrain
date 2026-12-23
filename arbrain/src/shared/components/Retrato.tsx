@@ -5,6 +5,7 @@
  * versión en el nombre: se sirven con caché inmutable (next.config.ts).
  */
 import type { CSSProperties } from 'react'
+import { esEdicionCliente } from '@/lib/edicion'
 
 export type AgenteRetrato = 'levy' | 'trinity' | 'sensei'
 
@@ -30,6 +31,11 @@ export function Retrato({ agente, size, className, style, alt = '', prioridad = 
   /** Arriba del pliegue (la cabecera, el sello del chat vacío): sin `loading="lazy"`. */
   prioridad?: boolean
 }) {
+  // La edición cliente no incluye avatares de Live. Usa el mismo logo local que la ventana.
+  if (esEdicionCliente()) return <span data-logo-instalacion role={alt ? 'img' : undefined}
+    aria-label={alt || undefined} aria-hidden={!alt || undefined} className={className}
+    style={{ display: 'inline-block', width: size, height: size,
+      background: 'var(--logo-instalacion, url("/icon-192.png")) center / contain no-repeat', ...style }} />
   const sizes = typeof size === 'number' ? `${size}px` : size
   return (
     <picture>

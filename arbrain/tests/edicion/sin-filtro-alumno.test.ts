@@ -12,7 +12,7 @@ test('el espacio abliterated existe en las dos ediciones; las cuentas del dueño
   const { espacioDisponible } = await import('../../src/shared/lib/espacios-chat')
   assert.equal(espacioDisponible('abliterated', true), true)
   assert.equal(espacioDisponible('abliterated', false), true)
-  for (const e of ['bro', 'codex', 'yt']) assert.equal(espacioDisponible(e, true), false)
+  for (const e of ['bro', 'yt']) assert.equal(espacioDisponible(e, true), false)
 })
 
 test('validación de la llave de abliteration.ai: descarta las de otros proveedores y los tokens de suscripción', async () => {
@@ -45,6 +45,8 @@ test('UI: Ajustes › Sin filtro con su paso a paso; sin franja roja arriba; el 
   assert.match(panel, /nunca en el chat/)
   const chat = fuente('src/features/chat/components/ChatPanel.tsx')
   assert.doesNotMatch(chat, /data-banner-abliterated/)
-  assert.match(chat, /composerUI\.sinFiltro/)
+  // 15 dic 2026: el chip vive en BarraCaja; ChatPanel le pasa la piel y BarraCaja la aplica.
+  assert.match(chat, /piel=\{account === 'abliterated' \? 'sinFiltro'/)
+  assert.match(fuente('src/features/chat/components/BarraCaja.tsx'), /css\[piel\]/)
   assert.match(fuente('src/features/chat/components/composer-ui.module.css'), /\.model\.sinFiltro \{[^}]*border-radius: 999px/)
 })

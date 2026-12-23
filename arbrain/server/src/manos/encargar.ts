@@ -19,7 +19,7 @@
  */
 import { AGENTE, DUENO, DUENO_M, ejemploPerfilChrome } from '../dueno.js'
 import { tr } from '../i18n/tr.js'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -146,13 +146,14 @@ const SOSTENER_MARCO_S = 6
  * Si la persona pulsa «Detener» o «Tomar el control» en la franja, el latido lo ve y corta el encargo (señal), así el
  * cerebro no abre otro intento. Se apaga al soltar (fin, fallo o detención).
  */
-export function sostenerMarco(a: Adaptador | undefined, nombre = process.env.MANOS_NOMBRE_AGENTE || AGENTE, orden: () => string | null = () => null): { senal: AbortSignal; detenida?: string; parar(): void } {
+export function sostenerMarco(a: Adaptador | undefined, nombre = process.env.MANOS_NOMBRE_AGENTE || AGENTE, orden: (() => string | null) & { ruta?: string } = () => null): { senal: AbortSignal; detenida?: string; parar(): void } {
   const control = new AbortController()
   let x: any = a
   for (let i = 0; x && i < 8 && typeof x.borde !== 'function'; i++) x = x.interno
   const estado: { senal: AbortSignal; detenida?: string; parar(): void } = { senal: control.signal, parar: () => {} }
   const detener = (motivo: string) => { if (!estado.detenida) { estado.detenida = motivo; control.abort(motivo) } }
   const conBorde = !!x && typeof x.borde === 'function'
+  let latiendo = false
   const latir = async (nuevo = false) => {
     // La misma franja, espejada en la conversación: la app deja la orden en disco y este latido la cumple.
     const o = orden()
@@ -164,7 +165,25 @@ export function sostenerMarco(a: Adaptador | undefined, nombre = process.env.MAN
   void latir(true)
   const t = setInterval(() => void latir(), LATIDO_MARCO_MS())
   t.unref?.()
-  estado.parar = () => clearInterval(t)
+  // «Detener» o «Tomar el control» desde la conversación (17 dic 2026): la app deja `<id>.detener` y antes esperaba al
+  // latido (mediana 1,7 s medida); ahora la carpeta se vigila y la orden se cumple al instante. El latido sigue de respaldo.
+  let vigia: FSWatcher | null = null
+  const ruta = orden.ruta
+  if (ruta) {
+    try {
+      const dir = DIR_ENCARGOS()
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const archivo = ruta.slice(dir.length + 1)
+      vigia = watch(dir, (_e, nombre) => {
+        if (latiendo || (nombre && String(nombre) !== archivo)) return
+        latiendo = true
+        void latir().finally(() => { latiendo = false })
+      })
+      vigia.unref?.()
+      vigia.on('error', () => { vigia?.close(); vigia = null })
+    } catch { vigia = null }
+  }
+  estado.parar = () => { clearInterval(t); vigia?.close(); vigia = null }
   return estado
 }
 
@@ -189,16 +208,20 @@ export async function soltarManos(a: Adaptador | undefined): Promise<void> {
  * Orden de la conversación (3 nov): la app de Arbrain escribe `<encargos>/<id>.detener` con «detener» o «control»
  * (los botones de la franja espejada en el chat). Se lee una vez y se borra.
  */
-export function ordenEnDisco(id: string): () => string | null {
+export function ordenEnDisco(id: string): (() => string | null) & { ruta: string } {
   const ruta = join(DIR_ENCARGOS(), `${id}.detener`)
-  return () => {
+  const leer = () => {
     if (!existsSync(ruta)) return null
     let o = ''
     try { o = readFileSync(ruta, 'utf8').trim() } catch { return null }
     try { unlinkSync(ruta) } catch { /* otro latido ya la tomó */ }
     return o === 'control' ? 'control' : 'detener'
   }
+  return Object.assign(leer, { ruta })
 }
+
+/** El primer avance de todo encargo: corto, para decirlo en voz, y con cómo pararlo. */
+export const ACUSE = 'recibido; empiezo ya (se puede detener: Detener o interrumpir)'
 
 /** El paso en palabras de las fases sin paso propio (los pasos de herramienta traen el suyo: `pasoHumano`). */
 const PASO_DE_FASE: Partial<Record<Progreso['fase'], string>> = { inicio: 'empezando', receta: 'corriendo una receta guardada', modelo: 'pensando el siguiente paso', escala: 'pasándoselo a Opus', cierre: 'verificando y cerrando' }
@@ -215,7 +238,6 @@ async function encargarSinSoltar(args: any, deps: DepsEncargar, idDado?: string)
   fijarContextoToque({ pedido: cita || pedido, decisiones: typeof args?.decision === 'string' ? [args.decision.trim()] : [] })
   const tope = Math.min(600, Math.max(10, Number(args?.tope_s) || TOPE_POR_DEFECTO_S))
   const lineas: string[] = []
-  const pedirFn = deps.pedir ?? (await import('./cerebro.js')).pedir
   // La franja para la conversación: qué decir y dónde dejar «detener» o «control» (ordenEnDisco).
   const franja = { texto: tr('{agente} está trabajando', { agente: process.env.MANOS_NOMBRE_AGENTE || AGENTE }), orden: `${id}.detener`, valores: ['detener', 'control'] }
   // Reloj (5 nov 2026, Daniel: «incluso si pudieras poner un temporizador»): desde cuándo corre y qué hace ahora, en
@@ -223,6 +245,14 @@ async function encargarSinSoltar(args: any, deps: DepsEncargar, idDado?: string)
   const inicio = new Date().toISOString()
   let paso = 'empezando'
   guardarEstado(id, { estado: 'en_curso', pedido: pedido.slice(0, 200), inicio, fase: 'inicio', mensaje: 'encargo recibido', paso, pasos: 0, ms: 0, quien: deps.quien, franja })
+  // Acuse temprano (17 dic 2026, voz): el primer avance sale YA, antes de cargar el cerebro, y dice cómo cortarlo.
+  // Una conversación de voz puede decirlo mientras el encargo arranca; interrumpir el turno o Detener lo paran.
+  try { deps.progreso?.({ fase: 'inicio', mensaje: ACUSE, paso: 'empezando', pasos: 0, ms: 0, encargo: id }) } catch { /* el cliente se fue */ }
+  if (deps.senal?.aborted) {
+    guardarEstado(id, { estado: 'fallo', pedido: pedido.slice(0, 200), inicio, mensaje: 'detenido antes de empezar', pasos: 0 })
+    return { text: JSON.stringify({ encargo: id, estado: 'fallo', ok: false, resultado: `${DUENO_M} lo detuvo antes de empezar: no se tocó nada.`, pasos: [], tiempo_s: 0 }), error: true }
+  }
+  const pedirFn = deps.pedir ?? (await import('./cerebro.js')).pedir
   const progreso = (p: Progreso) => {
     if (p.fase === 'paso') lineas.push(p.mensaje)
     paso = p.paso ?? PASO_DE_FASE[p.fase] ?? paso

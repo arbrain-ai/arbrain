@@ -106,6 +106,28 @@ describe('durable conversation journal', () => {
     expect(j.activeTurns('nadie')).toEqual([])
   })
 
+  it('/chat/active dice por qué espera un turno: esperando_tareas, en_fila_turno o nada', () => {
+    const { journal: j } = open()
+    const turno = (turnId: string, conversationId = 'chat') => ({ ...id, turnId, conversationId })
+    const razon = (conversationId = 'chat') => j.activeTurns('daniel').find(t => t.conversationId === conversationId)
+    const uno = turno('uno')
+    j.accept(uno, { message: 'uno' })
+    expect(razon()).not.toHaveProperty('waitReason') // nada delante: solo está por reclamarse
+    j.claim(uno, 'corredor'); j.transition(uno, 'running')
+    expect(razon()).not.toHaveProperty('waitReason')
+    j.append(uno, 'w:1', { type: 'status', status: 'esperando_tareas' })
+    expect(razon()).toMatchObject({ turnId: 'uno', status: 'running', waitReason: 'esperando_tareas' })
+    // Una pregunta abierta manda sobre la espera, y al avanzar el turno la razón desaparece.
+    j.transition(uno, 'waiting')
+    expect(razon()).toMatchObject({ status: 'waiting' }); expect(razon()).not.toHaveProperty('waitReason')
+    j.transition(uno, 'running')
+    j.append(uno, 'w:2', { type: 'status', status: 'requesting' })
+    expect(razon()).not.toHaveProperty('waitReason')
+    // Dos en fila sin ninguno corriendo: el que se reporta tiene otro delante.
+    j.accept(turno('dos', 'otra'), { message: 'dos' }); j.accept(turno('tres', 'otra'), { message: 'tres' })
+    expect(razon('otra')).toMatchObject({ turnId: 'tres', status: 'queued', waitReason: 'en_fila_turno' })
+  })
+
   it('lista las conversaciones solo-SDK con turnos de Arbrain, por dueño y cuenta, con su primer mensaje', () => {
     let now = 1_000
     const { journal: j } = open(':memory:', () => now)

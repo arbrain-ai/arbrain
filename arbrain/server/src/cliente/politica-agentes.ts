@@ -804,6 +804,9 @@ export function fuenteExterna(herramienta: string, input: unknown, ctx: Contexto
     const servidor = herramienta.split('__')[1] ?? ''
     // A1 (0.2.15): lo que ven las manos es «leyó pantalla» (`fuenteLigera`), no contenido de afuera que endurezca todo.
     if (servidor === 'cabina' || servidor === 'live' || servidor === 'manos') return null
+    // Google desde el chat (18 dic 2026): el estado de la conexión es de Arbrain, no de terceros. Correos, eventos y
+    // archivos sí son de afuera (abajo).
+    if (herramienta === 'mcp__google__status_google') return null
     return /mail|gmail|outlook|correo|inbox|imap/i.test(herramienta) ? tr('correo ({servidor})', { servidor }) : tr('un servicio conectado ({servidor})', { servidor })
   }
   if (LECTURA.has(herramienta)) {

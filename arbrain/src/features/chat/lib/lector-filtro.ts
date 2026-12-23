@@ -132,9 +132,18 @@ export function filtrarBloques(bloques: BloqueLector[]): number[] {
       enFuentes = false
     }
     if (b.enTabla || pareceTabla(b.texto) || !tieneAlgoQueDecir(b.texto)) continue
+    if (soloEnlaces(b)) continue
     out.push(i)
   }
   return out
+}
+
+/**
+ * Cita intercalada (15 dic 2026, Daniel: «no me gusta que también lea referencias como las que están en morado… cuando
+ * está de forma intermedia»): un párrafo o punto que no es más que uno o varios enlaces es una referencia, esté donde esté.
+ */
+function soloEnlaces(b: BloqueLector): boolean {
+  return !!b.conEnlace && b.sinEnlaces != null && !/[\p{L}\p{N}]/u.test(b.sinEnlaces)
 }
 
 const ENLACE_MD = /\[([^\]]+)\]\([^)]+\)/g

@@ -128,7 +128,7 @@ export interface AudioLector {
  * arranque (~50 ms) y la codificación quedan dentro de la síntesis en vez de sumarse al final. Si Opus falla, sale WAV.
  */
 export async function synthesizeLector(text: string, tempo: number, formato: FormatoLector = 'wav', o: { prioridad?: boolean; signal?: AbortSignal } = {}): Promise<AudioLector> {
-  const aplicado = Math.min(TEMPO_MAX, Math.max(1, Number.isFinite(tempo) ? tempo : 1))
+  const aplicado = Math.min(TEMPO_MAX, Math.max(0.75, Number.isFinite(tempo) ? tempo : 1))
   const acelera = Math.abs(aplicado - 1) > 0.01
   const crudas: Array<{ desde: number; largo: number; muestra: number }> = []
   const t0 = performance.now()
@@ -168,9 +168,14 @@ export async function synthesizeLector(text: string, tempo: number, formato: For
   }
 }
 
-/** Argumentos de ffmpeg del lector: PCM s16le mono por stdin → [atempo] → PCM s16le o Ogg Opus por stdout. Pura. */
+// Por encima de 2×, dos filtros conservan las muestras intermedias de la voz.
+function filtroTempo(tempo: number) {
+  return tempo > 2 ? `atempo=2,atempo=${tempo / 2}` : `atempo=${tempo}`
+}
+
+/** Argumentos de ffmpeg del lector: PCM de entrada y salida en PCM u Ogg Opus. */
 export function argsFfmpegLector(sampleRate: number, tempo: number, formato: FormatoLector): string[] {
-  const filtro = Math.abs(tempo - 1) > 0.01 ? ['-filter:a', `atempo=${tempo}`] : []
+  const filtro = Math.abs(tempo - 1) > 0.01 ? ['-filter:a', filtroTempo(tempo)] : []
   // Opus: 24 kHz (lo nativo más cercano a los 22.05 de la voz), 24 kbps (12 nov; antes 40) y complejidad 0 (codifica ~5x
   // más rápido que la 10 con la misma correlación contra el WAV; medido el 31 oct).
   const salida = formato === 'opus'
@@ -224,7 +229,7 @@ export function wavPcm16(pcm: Buffer, sampleRate: number): Buffer {
 
 /** `atempo` de ffmpeg sobre PCM crudo (s16le mono): mismo tono, `tempo` veces más rápido. */
 function atempo(pcm: Buffer, sampleRate: number, tempo: number): Promise<Buffer> {
-  const args = ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', 'pipe:0', '-filter:a', `atempo=${tempo}`, '-f', 's16le', '-ac', '1', 'pipe:1']
+  const args = ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', 'pipe:0', '-filter:a', filtroTempo(tempo), '-f', 's16le', '-ac', '1', 'pipe:1']
   return new Promise<Buffer>((ok, mal) => {
     const ff = spawn(existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg', args, { stdio: ['pipe', 'pipe', 'pipe'] })
     const out: Buffer[] = []

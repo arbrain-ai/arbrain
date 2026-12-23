@@ -66,6 +66,52 @@ export async function readTranscriptFile(file: string, options: { includeSystemM
   return messages
 }
 
+export interface TurnCheckpoint { found: boolean; readable: boolean; checkpointUuid?: string }
+
+/**
+ * Punto de corte anterior a un turno: la entrada de usuario o asistente que lo precede en su propia cadena (`parentUuid`).
+ * El uuid del mensaje es el `turnId` del chat. Un turno de Live no lleva ese uuid: se acepta solo si UNA entrada con ese
+ * texto cae dentro del tiempo del turno. Sin entrada previa → `checkpointUuid` ausente (era la primera).
+ */
+export async function locateTurnCheckpoint(file: string | null, turn: { uuid: string; texto: string; desde: number; hasta: number }): Promise<TurnCheckpoint> {
+  if (!file) return { found: false, readable: false }
+  type Entry = { type?: string; uuid: string; parentUuid?: string | null; isMeta?: boolean; timestamp?: string; message?: { content?: unknown } }
+  const entries = new Map<string, Entry>()
+  const reader = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity })
+  for await (const line of reader) {
+    let entry: Entry & { isSidechain?: boolean }
+    try { entry = JSON.parse(line) } catch { continue }
+    if (!entry || typeof entry.uuid !== 'string' || entry.isSidechain === true || entries.has(entry.uuid)) continue
+    entries.set(entry.uuid, entry)
+  }
+  if (!entries.size) return { found: false, readable: false }
+  let target = entries.get(turn.uuid)
+  if (target && target.type !== 'user') return { found: false, readable: false }
+  if (!target && turn.texto.trim()) {
+    const texto = turn.texto.trim()
+    const candidatos = [...entries.values()].filter(e => {
+      const at = Date.parse(e.timestamp ?? '')
+      if (e.type !== 'user' || e.isMeta || !(at >= turn.desde && at <= turn.hasta)) return false
+      const c = e.message?.content
+      const t = typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b?.type === 'text').map(b => b.text ?? '').join('\n') : ''
+      const i = t.indexOf(texto)
+      return i >= 0 && (i === 0 || t.slice(0, i).endsWith('\n\n')) && (i + texto.length === t.trimEnd().length || t.startsWith('\n\n', i + texto.length))
+    })
+    if (candidatos.length > 1) return { found: false, readable: false }
+    target = candidatos[0]
+  }
+  if (!target) return { found: false, readable: true }
+  const seen = new Set([target.uuid])
+  for (let parent = target.parentUuid; parent;) {
+    const e = entries.get(parent)
+    // Cadena rota: no se supone que era la primera entrada.
+    if (!e || seen.has(e.uuid)) return { found: false, readable: false }
+    if (e.type === 'user' || e.type === 'assistant') return { found: true, readable: true, checkpointUuid: e.uuid }
+    seen.add(e.uuid); parent = e.parentUuid
+  }
+  return { found: true, readable: true }
+}
+
 /** Drop-in for the SDK's getSessionMessages: `[]` when the session does not exist. */
 export async function readSessionMessages(sessionId: string, options: { dir?: string; includeSystemMessages?: boolean; configDir?: string } = {}): Promise<TranscriptMessage[]> {
   const file = transcriptPath(sessionId, options.dir, options.configDir)

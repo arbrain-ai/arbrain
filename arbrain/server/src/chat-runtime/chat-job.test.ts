@@ -221,3 +221,31 @@ describe('slash commands llegan al CLI empezando con «/» (19 oct 2026, «/comp
     expect(esSlashCommand('/plugin:skill a b')).toBe(true)
   })
 })
+
+describe('turno estilo T3 (15 dic 2026): cada bloque de texto es su paso y su párrafo', () => {
+  it('el snapshot guarda los textos intermedios en orden y el texto vivo no pega dos bloques', async () => {
+    const t = turn('default')
+    let vivo: { text: string } | undefined
+    f.events = [
+      { type: 'init', sessionId: 's' },
+      { type: 'text_delta', text: 'Ahora lo ' }, { type: 'text_delta', text: 'configuro.' },
+      { type: 'tool_start', toolName: 'Bash', toolId: 't1' }, { type: 'tool_done', toolId: 't1' },
+      { type: 'text_delta', text: 'Lo configuro: listo.' },
+      { type: 'tool_start', toolName: 'Read', toolId: 't2' },
+      { type: 'text_delta', text: 'Quedó.' },
+      // Una pregunta fuerza la copia del snapshot vivo: así se ve el texto acumulado antes del resultado.
+      { type: 'ask_user_question', requestId: 'q', questions: [] }, { type: 'question_resolved', requestId: 'q', outcome: 'answered' },
+      { type: 'result', text: 'Quedó.', terminalReason: 'completed' },
+    ]
+    const result = await executeChatJob(t.journal, t.record, (e, snap) => { if ((e as { type: string }).type === 'ask_user_question') vivo = snap as { text: string } }, new AbortController().signal)
+    // «Ahora lo configuro.Lo configuro: …» (bug del 15 dic): cada bloque nuevo abre párrafo.
+    expect(vivo?.text).toBe('Ahora lo configuro.\n\nLo configuro: listo.\n\nQuedó.')
+    const snap = result.snapshot as { text: string; cronologia: unknown[] }
+    expect(snap.text).toBe('Quedó.')
+    expect(snap.cronologia).toEqual([
+      { tipo: 'texto', texto: 'Ahora lo configuro.' }, { tipo: 'herramienta', toolId: 't1' },
+      { tipo: 'texto', texto: 'Lo configuro: listo.' }, { tipo: 'herramienta', toolId: 't2' },
+      { tipo: 'texto', texto: 'Quedó.' },
+    ])
+  })
+})

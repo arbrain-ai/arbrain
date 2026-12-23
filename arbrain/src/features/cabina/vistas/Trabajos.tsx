@@ -10,13 +10,12 @@ import { nombreTerminal } from '../panel/datos'
 import { agenteTerminado, partirInternas, partirTerminales, resumenInterna, resumenTerminal, finDeInterna } from '../terminados'
 import { ChevronRight } from 'lucide-react'
 import { IconoTipo, estadoInterna, tipoInterna, tipoTerminal } from '../panel/Tipo'
-import { esAgente, estadoEnPalabras, preguntaAlgo, ultimaRespuesta, urlSalida, urlTrabajos, lineaLimpia, ESTADO_INTERNA, fuenteEnPalabras, type TareaInterna, type Terminal, type Trabajos as Datos, type Salida } from '../trabajos-modelo'
+import { esAgente, esperaALevy, estadoEnPalabras, preguntaAlgo, ultimaRespuesta, urlSalida, urlTrabajos, lineaLimpia, ESTADO_INTERNA, fuenteEnPalabras, topeFinito, textoTokensHoy, tokensCortos as tokens, type TareaInterna, type Terminal, type Trabajos as Datos, type Salida } from '../trabajos-modelo'
 import { localeIntl, tr, trn } from '@/shared/i18n'
 
 export { urlTrabajos }
 const hace = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? tr('hace un momento') : m < 60 ? tr('hace {n} min', { n: m }) : tr('hace {n} h', { n: Math.round(m / 60) }) }
 const corto = (label: string) => label.replace(/^com\.(claudeclaw|levy|arbrain)\./, '')
-const tokens = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)} M` : n >= 1000 ? tr('{n} mil', { n: Math.round(n / 1000) }) : String(n)
 const hora = (iso: string) => new Date(iso).toLocaleTimeString(localeIntl(), { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit' })
 /** Markdown en línea del agente (negritas y código) sin HTML crudo: el texto llega tachado. */
 function enLinea(texto: string) {
@@ -26,8 +25,13 @@ function enLinea(texto: string) {
 }
 const modelo = (m: string | null) => m ? m.replace(/^claude-/, '').replace(/-\d{8}$/, '') : null
 
-function Medidor({ etiqueta, usado, max, texto }: { etiqueta: string; usado: number; max: number; texto: string }) {
-  const pct = Math.min(100, Math.round((usado / Math.max(1, max)) * 100))
+function Medidor({ etiqueta, usado, max, texto }: { etiqueta: string; usado: number; max: number | null; texto: string }) {
+  // Sin tope local no hay proporción: solo el consumo, sin barra ni porcentaje inventado.
+  if (!topeFinito(max)) return <div className={s.medidor} data-sin-tope role="group" aria-label={etiqueta}>
+    <span className={s.medidorEtiqueta}>{etiqueta}</span>
+    <b>{texto}</b>
+  </div>
+  const pct = Math.min(100, Math.round((usado / max) * 100))
   return <div className={s.medidor} data-lleno={pct >= 100 ? 'si' : pct >= 80 ? 'casi' : 'no'} role="meter" aria-label={etiqueta} aria-valuenow={usado} aria-valuemin={0} aria-valuemax={max}>
     <span className={s.medidorEtiqueta}>{etiqueta}</span>
     <b>{texto}</b>
@@ -57,7 +61,7 @@ function Agente({ t, enfocada, grande }: { t: Terminal; enfocada: boolean; grand
   const nombre = t.subagente?.nombre ?? t.titulo.replace(/^[◑◐●○✳]\s*/, '')
   return <article className={`${s.agente} ${enfocada ? s.enfocada : ''}`} data-estado={t.estado === 'esperando' && !pregunta ? 'termino' : t.estado} data-pregunta={pregunta ? 'si' : undefined}>
     <header>
-      <i className={s.puntoEstado} aria-hidden />
+      <i className={s.puntoEstado} data-agente={!!t.subagente || undefined} aria-hidden />
       <b>{nombre}</b>
       <span className={s.etiquetaEstado}>{estado}</span>
       {t.subagente ? <span className={s.deLevy}>{tr('de Levy · {cuando}', { cuando: hace(t.subagente.creado) })}</span>
@@ -67,7 +71,7 @@ function Agente({ t, enfocada, grande }: { t: Terminal; enfocada: boolean; grand
     {t.subagente ? <p className={s.encargo}>«{t.subagente.encargo.slice(0, 180)}{t.subagente.encargo.length > 180 ? '…' : ''}»</p>
       : pedido && grande ? <p className={s.encargo}>«{pedido.texto.slice(0, 180)}{pedido.texto.length > 180 ? '…' : ''}»</p> : null}
     {detalle && <p className={s.estadoClaro}>{detalle}</p>}
-    {ultima ? <div className={s.respuesta}><span>{t.estado === 'trabajando' ? tr('Lo último que dijo') : pregunta ? tr('Te pregunta') : tr('Su respuesta')}</span><p>{enLinea(ultima.texto.slice(0, max))}{ultima.texto.length > max ? '…' : ''}</p></div>
+    {ultima ? <div className={s.respuesta}><span>{t.estado === 'trabajando' ? tr('Lo último que dijo') : esperaALevy(t) ? tr('Su pregunta') : pregunta ? tr('Te pregunta') : tr('Su respuesta')}</span><p>{enLinea(ultima.texto.slice(0, max))}{ultima.texto.length > max ? '…' : ''}</p></div>
       : t.ultimaAccion ? <p className={s.ultimaAccion}><span>{tr('Última acción')}</span>{t.ultimaAccion}</p> : null}
     {herramientas.length > 0 && <p className={s.herramientas}>{tr('Usó: {herramientas}', { herramientas: herramientas.join(' · ') })}</p>}
     {c?.error && <p className={s.fuente}>{tr('La conversación no se pudo leer ({error}); abajo está su terminal.', { error: c.error })}</p>}
@@ -158,6 +162,8 @@ export function VistaTrabajos({ agenteId, grande }: { agenteId?: number; grande?
   const { vivos: agentes, terminados: agentesTerminados } = partirTerminales(todos)
   const shells = (data.terminales ?? []).filter(t => !esAgente(t))
   const visibles = grande ? agentes : agentes.slice(0, agenteId != null ? 3 : 4)
+  const trabajando = agentes.filter(x => x.estado === 'trabajando').length, conLevy = agentes.filter(x => x.estado !== 'trabajando' && esperaALevy(x)).length
+  const tePreguntan = agentes.length - trabajando - conLevy
   const corriendo = data.servicios.filter(x => x.estado === 'corriendo'), fallaron = data.servicios.filter(x => x.estado === 'falló')
   const conNombre = data.servidores.filter(x => x.nombre)
   const m = data.motor, tp = data.topes
@@ -173,11 +179,11 @@ export function VistaTrabajos({ agenteId, grande }: { agenteId?: number; grande?
       {tp && <div className={s.medidores}>
         <Medidor etiqueta={tr('Subagentes en paralelo')} usado={tp.paralelo.vivos} max={tp.paralelo.max} texto={tr('{n} de {max}', { n: tp.paralelo.vivos, max: tp.paralelo.max })} />
         {tp.paralelo.vivos >= tp.paralelo.max && <p className={s.topeLleno}>{tr('Tope lleno: Levy no lanza otro subagente hasta que cierres uno.')}</p>}
-        <Medidor etiqueta={tr('Tokens de subagentes hoy')} usado={tp.tokens.hoy} max={tp.tokens.max} texto={`${tr('{n} de {max}', { n: tokens(tp.tokens.hoy), max: tokens(tp.tokens.max) })}${tp.tokens.sinMedir ? ` · ${tr('{n} sin medir', { n: tp.tokens.sinMedir })}` : ''}`} />
+        <Medidor etiqueta={tr('Tokens de subagentes hoy')} usado={tp.tokens.hoy} max={tp.tokens.max} texto={textoTokensHoy(tp.tokens)} />
       </div>}
     </div>}
     <section aria-label={tr('Agentes')}>
-      <h4 className={s.subtitulo}>{tr('Agentes')} <small>{tr('{n} trabajando', { n: agentes.filter(x => x.estado === 'trabajando').length })}{agentes.length > agentes.filter(x => x.estado === 'trabajando').length ? ` · ${tr('{n} te preguntan', { n: agentes.length - agentes.filter(x => x.estado === 'trabajando').length })}` : ''}{shells.length ? ` · ${trn(shells.length, '{n} terminal de shell', '{n} terminales de shell')}` : ''}</small></h4>
+      <h4 className={s.subtitulo}>{tr('Agentes')} <small>{tr('{n} trabajando', { n: trabajando })}{tePreguntan ? ` · ${tr('{n} te preguntan', { n: tePreguntan })}` : ''}{conLevy ? ` · ${trn(conLevy, '{n} le pregunta a Levy', '{n} le preguntan a Levy')}` : ''}{shells.length ? ` · ${trn(shells.length, '{n} terminal de shell', '{n} terminales de shell')}` : ''}</small></h4>
       {visibles.length === 0 && <p className={s.fuente}>{tr('Ningún agente trabajando ahora.')}</p>}
       {visibles.map(t => <Agente key={t.id} t={t} enfocada={t.id === agenteId} grande={grande} />)}
       {agentes.length > visibles.length && <p className={s.fuente}>{tr('+{n} más · «Ampliar» para verlos todos.', { n: agentes.length - visibles.length })}</p>}

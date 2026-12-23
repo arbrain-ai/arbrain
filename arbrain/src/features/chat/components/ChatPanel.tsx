@@ -2,12 +2,16 @@
 
 import { tr, trn, trMarca, localeIntl } from '@/shared/i18n'
 import { useMejora } from '@/features/mejoras/lib/mejoras-store'
+import { AccesoConversaciones, CuentaChat, EspacioChat, miniatura, useExplorador } from './Explorar'
+import { GaleriaChat } from './GaleriaChat'
+import { VistaDelChat } from './VistaDelChat'
+import './espacio-chat.css'
 import { FileAttachmentCard } from './FileAttachmentCard'
 import { LevyFace } from './LevyFace'
 import { Retrato } from '@/shared/components/Retrato'
 import type { LiveChatController } from '@/features/live/controller'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, KeyboardEvent, useCallback, memo, startTransition, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { Plus, ArrowUp, AlertCircle, Copy, Check, Clock, ChevronDown, ImageIcon, X, ShieldAlert, Pencil, GitBranch, FileText, AlarmClock, BellRing, Sparkles, Mic, MessagesSquare } from 'lucide-react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, KeyboardEvent, useCallback, memo, startTransition, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { ChartSpline, Plus, ArrowUp, AlertCircle, Copy, Check, Clock, ChevronDown, ImageIcon, X, ShieldAlert, Pencil, GitBranch, Undo2, FileText, AlarmClock, BellRing, Sparkles, Mic, MessagesSquare } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { tocaLeerAhora } from '@/shared/lib/reposo'
@@ -21,13 +25,14 @@ import { copyableUserText, decodeTextAttachments, encodeTextAttachments, isLongT
 import { clipboardImages, localImagePath, readPastedImage } from '../lib/image-paste'
 import { esArchivoDeImagen, prepararImagen } from '../lib/image-prepare'
 import { ErrorImagen, LIMITE_SUBIDA_BYTES, formatoBytes, mensajeFallosSubida, subirImagen, PERFIL_DATOS_MOVILES, PERFIL_NORMAL, type FalloSubida } from '../lib/image-upload'
-import { esTelefonoAhora } from '@/shared/hooks/useMediaQuery'
+import { esTelefonoAhora, useIsMobile } from '@/shared/hooks/useMediaQuery'
 import { ACCEPT_DOCUMENTOS, esDocumentoAceptado, esUrlDeDocumento, mensajePorDefecto, nombreDesdeUrl, separarAdjuntos, urlPublicaDeStorage } from '../lib/adjuntos'
 import composerUI from './composer-ui.module.css'
 import botonEnviar from './boton-enviar.module.css'
 import {resizeComposer} from '../lib/composer-size'
 import {useComposerDraft} from '../hooks/useComposerDraft'
 import {composerDraftKey,composerDrafts} from '../lib/composer-drafts'
+import { salidaDelEnvio } from '../lib/envio-tras-moverse'
 import { useChat, ChatMessage, ToolCall, TurnExtras } from '../hooks/useChat'
 import { useChatHistory, ChatSession, PersistedMessage } from '../hooks/useChatHistory'
 import { cacheSnapshot, getCachedSnapshot, isOnline } from '@/lib/local-first'
@@ -37,11 +42,22 @@ import { useRecientesStore, recientes } from '../stores/recientes-store'
 import dynamic from 'next/dynamic'
 import { ImageLightbox, stripThinking } from './MarkdownMessage'
 import { devolverAlComposer } from '../lib/fila-edicion'
+import { proyectarVersiones, vinculoEdicion } from '../lib/versiones-mensaje'
+import { cierreDelTurno, claveDeEdicion, desenlaceEdicion, editaA, esEditable, objetivoDeEdicion, ocurrenciaDesdeElFinal, pareceComando, respuestaDe, SIN_EDICION, terminarAntesDeEditar, ultimoEditable } from '../lib/edicion-mensaje'
+import { confirmStopped } from '../lib/cancel-confirmation'
+import { bifurcar } from '../lib/acciones-conversacion'
+import { tieneMenu } from '../lib/atajos-conversacion'
+import { archivosTocados, edicionesDelTurno } from '../lib/diff-edicion'
+import { actividadPublica } from '../lib/turno-vivo'
+import { EditorMensaje, type FaseEdicion } from './EditorMensaje'
+import { AvisoVersionAnterior, NavegadorVersiones } from './VersionesMensaje'
+import edicionUI from './edicion-mensaje.module.css'
 import { ImagenRapida, useMetaImagen } from '@/shared/components/ImagenRapida'
 import { esStorageOptimizable } from '@/lib/imagenes/variantes'
 import { LazyMessage } from './LazyMessage'
 import { useFueraDeVista } from '../hooks/useFueraDeVista'
-import { deslizarScroll, fijarScroll } from '../lib/desplazar'
+import { cancelarDeslizamiento, deslizando, deslizarScroll, escalaRect, fijarScroll, observarDireccion } from '../lib/desplazar'
+import { HILO_ACOMODADO, alFinalDelHilo, puntoDeLectura, sigueAlFinal, volverAlPunto, type PuntoLectura } from '../lib/punto-lectura'
 import { HiloSeguro } from './HiloSeguro'
 import { curarHilo, despuesDePintar, medirHilo, reportarHilo } from '../lib/hilo-vigia'
 import { vigilarRueda } from '../lib/rueda-vigia'
@@ -67,7 +83,6 @@ import { comandoDeMensaje, filtrarComandos, pideArgumentos, textoRelleno } from 
 import { useCommandCatalog } from '../hooks/useCommandCatalog'
 import { useCommandStore } from '../stores/command-store'
 import { SelectorModelos } from './SelectorModelos'
-import { IconoProveedor } from './IconoProveedor'
 import { useProveedores } from '../stores/proveedores-store'
 import { espacioDeInicio, modeloDelEspacio, proveedorDelEspacio, recuerdaModelo, type ModeloProveedor, type Proveedor } from '../lib/proveedores'
 import { effortLabel } from '../lib/effort-labels'
@@ -79,22 +94,26 @@ import { PopoverAnclado } from '@/shared/components/PopoverAnclado'
 import { PuntoAutonomo } from '@/features/seguridad/components/PermisosEnModelo'
 import { esEspacioClaude } from '@/shared/lib/espacios-chat'
 import { type EffortStop } from './EffortSlider'
-import { CompactSeparator } from './CompactSeparator'
+import { compactoTerminado, esCompacto, lecturaCompacto } from '../lib/compacto'
+import { CompactSeparator, Hilo } from './CompactSeparator'
 import { DateSeparator } from './DateSeparator'
 import { BurbujaUsuario, CopyBtn, NotasInyectadas, PieUsuario } from './MensajeUsuario'
 import { LineaFija, LineaReenganche, Razonamiento } from './RastroTurno'
 import { turnoSinEnganchar } from '../lib/turno-sin-enganchar'
-import { suscribirTurnosActivos, turnosActivos, versionTurnosActivos } from '../lib/turnos-activos'
+import { esEspera, suscribirTurnosActivos, turnosActivos, versionTurnosActivos } from '../lib/turnos-activos'
 import { CambiosTurno } from './CambiosTurno'
 import { ChipMeta, VueltasMeta } from './MetaTurno'
 import { metaVigente, type EstadoMeta } from '../lib/meta'
-import { separarRazonamiento } from '../lib/rastro'
+import { plegarTurno } from '../lib/rastro'
 import { CabinaDelMensaje, CabinaProvider } from '@/features/cabina/Cabina'
 import { esHerramientaCabina } from '@/features/cabina/model'
 import { esPrimerMontajeDelChat, sesionDeEnlaceVigente } from '@/features/chat/lib/conversacion-al-abrir'
 import { AgentesTrabajando } from '@/features/cabina/panel/AgentesTrabajando'
 import { atenderEditor } from '@/features/editor/al-chat'
 import { useColaMensajes } from '../hooks/useColaMensajes'
+import { useTituloTrasComando } from '../hooks/useTituloTrasComando'
+import { titularTrasComando } from '../lib/acciones-conversacion'
+import { tituloEnVivo } from '../lib/titulo-comando'
 import { SalidaDeFila, turnoVivoEnServidor, type EstadoSalida } from '../lib/fila-salida'
 import { FilaServidor, cuerpoDelPendiente, type EstadoItemServidor } from '../lib/fila-servidor'
 import { hiloLimpio } from '../lib/hilo-limpio'
@@ -116,10 +135,11 @@ import { ColaDelHilo } from '@/features/permisos/components/ColaDeAprobaciones'
 import { HabitChecklist } from '@/features/sistema/components/HabitChecklist'
 import { localDate } from '@/features/sistema/types'
 import { ContextoChip, ContextoDetalle } from './ContextoChip'
+import { ChipModelo, VARIANTE_BARRA } from './BarraCaja'
 import { contextoDeConversacion, detalleTurno } from '../lib/contexto-conversacion'
 import { AudioProvider } from '../contexts/AudioContext'
 import { modelDisplayName } from '../stores/model-store'
-import { useAccountStore, toChatAccount, CHAT_TABS, bannerCuenta, type ChatTab } from '../stores/account-store'
+import { bannerCuenta, useAccountStore, toChatAccount, CHAT_TABS, type ChatTab } from '../stores/account-store'
 import { usePreferenciaMotor } from '@/features/modelo/preferencia-store'
 import { useCatalogoModelos } from '@/features/modelo/catalogo-store'
 import { inicioDeChatNuevo, espacioVigente } from '@/features/modelo/modelo-inicial'
@@ -152,6 +172,7 @@ const EDICION_CLIENTE = esEdicionCliente()
 // quedaban en franjas panorámicas de 96 px de alto. El recorte cuadrado es solo la vista; el clic abre la imagen
 // completa en el lightbox.
 function UserImageAttachment({ src }: { src: string }) {
+  const explorar = useExplorador()
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   // Support multiple URLs separated by newline (los documentos se pintan aparte, como tarjeta)
   const urls = separarAdjuntos(src).imagenes
@@ -163,7 +184,9 @@ function UserImageAttachment({ src }: { src: string }) {
         {urls.map((url, i) => (
           <button
             key={i}
-            onClick={() => setLightboxUrl(url)}
+            data-explorar
+            type="button"
+            {...miniatura(explorar, { url, nombre: tr('Imagen {n}', { n: i + 1 }) }, () => setLightboxUrl(url))}
             aria-label={tr('Abrir imagen {n}', { n: i + 1 })}
             className="group/img relative block size-24 md:size-32 shrink-0 overflow-hidden rounded-xl border border-border bg-card cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
           >
@@ -220,8 +243,9 @@ function DocumentoPendiente({ nombre, bytes, onRemove }: { nombre: string; bytes
   )
 }
 
-// «+» del composer: un menú con las dos formas de adjuntar.
-function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: { disabled: boolean; onFotos: () => void; onDocumentos: () => void; onAudio: () => void; onConsejo?: () => void }) {
+// «+» del composer: un menú con las formas de adjuntar. Desde el 15 dic 2026 es un círculo de tinta (BarraCaja), sin bisel.
+export function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: { disabled: boolean; onFotos: () => void; onDocumentos: () => void; onAudio: () => void; onConsejo?: () => void }) {
+  const explorar = useExplorador()
   const [abierto, setAbierto] = useState(false)
   const raiz = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
@@ -229,12 +253,35 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: {
   useEffect(() => {
     if (!abierto) return
     // El menú vive en un portal (PopoverAnclado): «dentro» es el botón o el menú.
-    const fuera = (e: PointerEvent) => { const t = e.target as Node; if (!raiz.current?.contains(t) && !menu.current?.contains(t)) setAbierto(false) }
-    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setAbierto(false) }
-    document.addEventListener('pointerdown', fuera); document.addEventListener('keydown', tecla)
-    return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', tecla) }
+    const fuera = (e: Event) => { const t = e.target as Node; if (!raiz.current?.contains(t) && !menu.current?.contains(t)) setAbierto(false) }
+    const opciones = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])
+    opciones()[0]?.focus({ preventScroll: true })
+    const tecla = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Tab' || e.key === 'Escape') {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation() }
+        setAbierto(false)
+        boton.current?.focus({ preventScroll: true })
+        return
+      }
+      const items = opciones()
+      if (!items.length || e.altKey || e.metaKey || e.ctrlKey) return
+      const i = items.indexOf(document.activeElement as HTMLButtonElement)
+      const destinos: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }
+      if (!Object.hasOwn(destinos, e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      items[(destinos[e.key] + items.length) % items.length]?.focus()
+    }
+    document.addEventListener('pointerdown', fuera)
+    document.addEventListener('focusin', fuera)
+    document.addEventListener('keydown', tecla, true)
+    return () => {
+      document.removeEventListener('pointerdown', fuera)
+      document.removeEventListener('focusin', fuera)
+      document.removeEventListener('keydown', tecla, true)
+    }
   }, [abierto])
-  const elegir = (accion: () => void) => { setAbierto(false); accion() }
+  const elegir = (accion: () => void) => { setAbierto(false); boton.current?.focus({ preventScroll: true }); accion() }
   const opcion = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13px] text-foreground/90 hover:bg-card-hover focus:outline-none focus-visible:bg-card-hover'
   return (
     <div ref={raiz} className="relative shrink-0">
@@ -242,17 +289,18 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: {
         ref={boton}
         type="button"
         onClick={() => setAbierto(v => !v)}
+        onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setAbierto(true) } }}
         disabled={disabled}
         title={tr('Adjuntar')}
         aria-label={tr('Adjuntar fotos, documentos o audio')}
         aria-haspopup="menu"
         aria-expanded={abierto}
-        className="icon-btn shrink-0 !size-11 md:!size-[var(--tam-control)] !rounded-full disabled:opacity-30"
+        className={composerUI.adjuntar}
       >
-        <Plus size={17} className={`transition-transform duration-150 ${abierto ? 'rotate-45' : ''}`} />
+        <Plus size={18} strokeWidth={1.75} className={`transition-transform duration-150 ${abierto ? 'rotate-45' : ''}`} />
       </button>
       {abierto && (
-        <PopoverAnclado ancla={boton} panelRef={menu} ancho={240} role="menu" aria-label={tr('Adjuntar')} className="rounded-xl border border-border bg-card p-1 shadow-xl overflow-y-auto overscroll-contain">
+        <PopoverAnclado ancla={boton} panelRef={menu} ancho={264} role="menu" data-menu-adjuntar aria-label={tr('Adjuntar')} className="rounded-xl border border-border bg-card p-1 shadow-xl overflow-y-auto overscroll-contain">
           <button type="button" role="menuitem" className={opcion} onClick={() => elegir(onFotos)}>
             <ImageIcon size={16} className="shrink-0 text-primary" />
             <span>{tr('Fotos e imágenes')}</span>
@@ -266,6 +314,11 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: {
             <Mic size={16} className="shrink-0 text-primary" />
             <span className="flex flex-col"><span>{tr('Nota de voz o audio')}</span><span className="text-[11px] text-muted">{tr('m4a, mp3, wav, ogg · se transcribe solo')}</span></span>
           </button>
+          {explorar && !explorar.seleccion && <button type="button" role="menuitem" className={opcion}
+            onClick={() => elegir(() => { boton.current?.focus(); explorar.abrir({ id: 'demo' }) })}>
+            <ChartSpline size={16} className="shrink-0 text-primary" />
+            <span>{tr('Simular la caravana')}</span>
+          </button>}
           {onConsejo && (
             <button type="button" role="menuitem" className={`${opcion} border-t border-border-subtle`} onClick={() => elegir(onConsejo)}>
               <Sparkles size={16} className="shrink-0 text-primary" />
@@ -291,6 +344,7 @@ function MenuAdjuntar({ disabled, onFotos, onDocumentos, onAudio, onConsejo }: {
 const HOLD_STOP_MS = 1100
 
 interface MessageBubbleProps {
+  leyendoDesde?: number
   msg: ChatMessage
   /** true solo para mensajes recién llegados — dispara la animación de entrada */
   isFresh?: boolean
@@ -300,13 +354,19 @@ interface MessageBubbleProps {
   onRetry?: (text: string) => void
   /** estado de la conexión del teléfono (no de la actividad del agente): solo importa mientras este mensaje sigue en vuelo */
   connection?: 'online' | 'offline' | 'reconnecting'
-  /** editar este mensaje de user — rebobina la conversación a ese punto */
+  /** Corregir este mensaje en su burbuja: abre el editor, no detiene ni borra nada. */
   onEdit?: (msg: ChatMessage) => void
+  /** El editor, cuando este mensaje se está corrigiendo: ocupa el lugar del texto en la misma burbuja. */
+  editor?: ReactNode
+  /** Este mensaje tiene versiones: cuál se ve (base cero), de cuántas, y cómo ir a otra. */
+  version?: { indice: number; total: number; raiz: string; onIr: (raiz: string, indice: number) => void }
+  /** Conversación aparte con todo hasta la respuesta de este turno, incluida. */
+  onCrearConversacion?: (turnId: string) => void
   /** La conversación abierta: la tarjeta de llave segura le dice al servidor dónde está el pedido. */
   conversacion?: string | null
 }
 
-export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false, onAnswerQuestion, retryText, onRetry, onEdit, connection = 'online', conversacion }: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble({ msg, leyendoDesde, isFresh = false, onAnswerQuestion, retryText, onRetry, onEdit, editor, version, onCrearConversacion, connection = 'online', conversacion }: MessageBubbleProps) {
   const isUser = msg.role === 'user'
   const isVoiceNote = isUser && !!msg.audioUrl
   const hasAssistantAudio = !isUser && !!msg.audioUrl
@@ -319,17 +379,39 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
   const cmdArgs = cmdMatch ? msg.content.trim().slice(cmdMatch.name.length).trim() : ''
   const isCommand = !!cmdMatch && !isLongText(msg.content) && !decodeTextAttachments(msg.content).files.length
 
-  // El razonamiento fundido en `content` (sesiones CLI recargadas) va al rastro; aquí solo la respuesta.
-  const respuesta = isUser ? '' : separarRazonamiento(msg).respuesta
+  // Solo se copia y se escucha la respuesta que se muestra debajo de la actividad.
+  const compacto = compactoTerminado(msg)
+  const plegado = useMemo(() => isUser ? null : plegarTurno(msg), [isUser, msg])
+  const respuesta = plegado?.respuesta ?? ''
+  // Si se seleccionó una respuesta antes de poder identificarla como avance,
+  // terminar la selección en su nodo. Nunca retener los avances posteriores.
+  const intermedios = plegado?.trabajo.filter(t => t.tipo === 'texto') ?? []
+  const retenidos = leyendoDesde == null ? [] : intermedios.slice(leyendoDesde, leyendoDesde + 1)
+  const rastro = retenidos.length && plegado ? {
+    ...plegado, trabajo: plegado.trabajo.filter(t => t.tipo !== 'texto' || !retenidos.includes(t)),
+  } : plegado
   // Lo que escribiste con Levy trabajando va donde él lo tomó: tramo de texto → tu mensaje → lo que siguió (1 nov 2026).
-  const partes = isUser ? null : partirEnNotas(respuesta, msg.inyectados, !!msg.streaming)
+  // El resultado de Codex puede adelantarse al cierre durable. Solo abreviar la plantilla sin notas.
+  const lectura = msg.inyectados?.length ? respuesta : lecturaCompacto(respuesta, msg.compact)
+  const visible = lectura !== respuesta && !compacto ? '' : lectura
+  // codex-sse adjunta el acumulado al error. Omitir solo la copia exacta ya representada en el turno.
+  const adjunto = msg.error && visible && msg.content ? `\n\nRespuesta parcial:\n${msg.content}` : ''
+  const diagnostico = adjunto && msg.diagnostic?.endsWith(adjunto) ? msg.diagnostic.slice(0, -adjunto.length) : msg.diagnostic
+  const partes = isUser ? null : partirEnNotas(visible, msg.inyectados, !!msg.streaming)
   const conTexto = !isUser && msg.metadata?.jobId !== 'evening-reflection'
     && !(msg.metadata?.reporteVivo && !msg.metadata.reporteConTexto && msg.toolCalls?.length)
-    && !!respuesta && !(msg.error && msg.diagnostic && respuesta.trim() === msg.diagnostic.trim())
+    && !!visible && !(msg.error && msg.diagnostic && respuesta.trim() === msg.diagnostic.trim())
   const time = msg.timestamp.toLocaleTimeString(localeIntl(), {
     hour: '2-digit',
     minute: '2-digit',
   })
+  // Un solo cartel por cierre: detenido por ti es una palabra (o el renglón plegado, que ya dice «Se detuvo tras…»);
+  // un error real lleva su causa y su reintento.
+  const cierre = cierreDelTurno(msg)
+  const detenidoSinRenglon = useMemo(() => cierre === 'detenido' && !!plegado && !actividadPublica(plegado.trabajo, false).filas.length, [cierre, plegado])
+  const [pedidoDeshacer, setPedidoDeshacer] = useState(0)
+  const puedeDeshacer = useMemo(() => !isUser && !msg.streaming && !!msg.metadata?.turnId && archivosTocados(edicionesDelTurno(msg)).length > 0, [isUser, msg])
+  const puedeCrear = !!onCrearConversacion && !!msg.metadata?.turnId
 
   // Strip "[Nota de voz]: " prefix for display
   const transcription = isVoiceNote
@@ -377,8 +459,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
         {msg.imageUrl && <UserDocumentAttachments src={msg.imageUrl} />}
         {/* v2: las acciones viven DEBAJO de la burbuja (como claude.ai); dentro dejaban
             una franja vacía bajo cada mensaje de una línea. */}
-        {conBurbuja && <BurbujaUsuario>
-          {isVoiceNote && msg.audioUrl ? (
+        {(conBurbuja || editor) && <BurbujaUsuario ancha={!!editor}>
+          {editor ? editor : isVoiceNote && msg.audioUrl ? (
             <>
               <WaveformPlayer audioUrl={msg.audioUrl} messageId={msg.id} isUser />
               {transcription && (
@@ -388,7 +470,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
           ) : isCommand && cmdMatch && cmdIcono ? (
             <div className="flex items-center gap-2">
               <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${cmdIcono.iconClass}`}>
-                <cmdIcono.icon size={13} strokeWidth={1.75} />
+                {cmdMatch.name === '/compact' ? <Hilo ancho={19} /> : <cmdIcono.icon size={13} strokeWidth={1.75} />}
               </div>
               <span className="font-mono font-semibold text-[13px] text-foreground">{cmdMatch.name}</span>
               {cmdArgs && <span className="text-[12px] text-muted min-w-0 break-words">{cmdArgs}</span>}
@@ -397,11 +479,11 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
             <UserMessageText text={msg.content}/>
           )}
         </BurbujaUsuario>}
-        <PieUsuario>
-          {onEdit && !isVoiceNote && !isCommand && (
+        <PieUsuario estado={version && <NavegadorVersiones indice={version.indice} total={version.total} onIr={i => version.onIr(version.raiz, i)} />}>
+          {onEdit && !editor && !isVoiceNote && !isCommand && (
             <button
               onClick={() => onEdit(msg)}
-              title={tr('Editar mensaje (rebobina la conversación aquí)')}
+              title={tr('Editar mensaje')}
               aria-label={tr('Editar mensaje')}
               className="p-1 rounded-md text-muted/70 hover:text-foreground hover:bg-white/10 transition-colors"
             >
@@ -443,9 +525,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
           </div>
         )}
 
-        {/* «Razonamiento» (25 oct 2026, pedido del dueño): toggle simple ARRIBA de la respuesta, plegado. Al abrirlo, el razonamiento
-            y las herramientas intercalados en orden real; mientras trabaja, su renglón es la línea viva + reloj. */}
-        <Razonamiento msg={msg} connection={connection} />
+        {compacto && <CompactSeparator {...compacto} />}
+        <Razonamiento key={msg.metadata?.turnId ?? msg.id} msg={msg} connection={connection} plegado={rastro ?? undefined} />
         {/* Lo que el dueño escribió con el turno vivo es conversación, no auditoría: queda a la vista. Aquí solo las
             guardadas sin lugar (antes del 1 nov) o, sin texto aún, todas; las demás van dentro de la respuesta. */}
         {partes && <NotasInyectadas notas={conTexto ? partes.arriba : [...partes.arriba, ...partes.tramos.flatMap(t => t.notas)]} />}
@@ -457,40 +538,46 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
         {msg.metadata?.jobId === 'evening-reflection' ? (
           <HabitChecklist date={localDate(msg.timestamp)} />
         ) : msg.metadata?.reporteVivo && !msg.metadata.reporteConTexto && msg.toolCalls?.length ? null /* reportes de antes del 10 oct: viven en su vista (arriba); su texto largo queda para el push y el historial */
-        : respuesta && !(msg.error && msg.diagnostic && respuesta.trim() === msg.diagnostic.trim()) ? (
+        : (respuesta || retenidos.length > 0) && !(msg.error && msg.diagnostic && respuesta.trim() === msg.diagnostic.trim()) ? (
           // Cursor ▍ pegado al final del texto mientras streamea (feel Claude) —
           // se inyecta en el markdown para quedar inline en el último nodo.
           // data-tts-content: el botón Escuchar lee ESTE DOM con la voz del dispositivo. Sin el razonamiento
-          // fundido de las sesiones CLI (<!--thinking-->): ese va al rastro plegado.
-          <div data-tts-content={msg.id}>
-            {(partes?.tramos ?? [{ texto: respuesta, notas: [] }]).map((tramo, i, todos) => {
-              const ultimo = i === todos.length - 1, vivo = ultimo && !!msg.streaming
-              return <Fragment key={i}>
-                {(tramo.texto || vivo) && <MarkdownMessage content={vivo ? tramo.texto + ' ▍' : tramo.texto} streaming={vivo} ancho />}
-                {tramo.notas.length > 0 && <NotasInyectadas notas={tramo.notas} />}
-              </Fragment>
-            })}
-          </div>
+          // fundido de las sesiones CLI (<!--thinking-->).
+          [...retenidos, null].map((anterior, indice) => (
+            <div key={indice} data-tts-content={anterior ? undefined : msg.id}
+              data-selectable data-lectura-desde={intermedios.length} data-tts-exclude={anterior ? '' : undefined}>
+              {(anterior ? [{ texto: anterior.texto, notas: [] }] : partes?.tramos ?? [{ texto: respuesta, notas: [] }]).map((tramo, i, todos) => {
+                const vivo = !anterior && i === todos.length - 1 && !!msg.streaming
+                return <Fragment key={i}>
+                  {(tramo.texto || vivo) && <MarkdownMessage content={vivo ? tramo.texto + ' ▍' : tramo.texto} streaming={vivo} ancho />}
+                  {tramo.notas.length > 0 && <NotasInyectadas notas={tramo.notas} />}
+                </Fragment>
+              })}
+            </div>
+          ))
         ) : null}
 
         {/* La meta (27 oct 2026): las revisiones del `/goal` van plegadas DEBAJO de la respuesta; nunca la entierran. */}
         <VueltasMeta meta={msg.meta} streaming={!!msg.streaming} />
 
         {/* Ver y deshacer (27 oct 2026): el turno que cambió archivos CIERRA con una fila «Levy cambió 2 memorias y 1 skill · Ver cambios». */}
-        {!msg.streaming && <CambiosTurno msg={msg} />}
+        {!msg.streaming && <CambiosTurno msg={msg} pedido={pedidoDeshacer} />}
 
-        {msg.error && EDICION_CLIENTE && turnoSinCredito(msg) ? (
+        {cierre === 'detenido' ? (
+          detenidoSinRenglon && <p role="status" data-turno-detenido className={edicionUI.detenido}>{tr('Detenido')}</p>
+        ) : msg.error && EDICION_CLIENTE && turnoSinCredito(msg) ? (
           // A/B ronda 2: sin crédito no es un error crudo, es el paso de recarga (el mismo del primer arranque).
           <RecargaEnChat onReintentar={retryText && onRetry ? () => onRetry(retryText) : undefined} />
         ) : msg.error && EDICION_CLIENTE && (esLlaveRechazada(msg) || esFaltaLlave(msg)) ? (
           // Humo 13 oct y prueba en Windows 22 oct: llave rechazada, o ni llave ni sesión → qué falta y el atajo a Ajustes › Llaves.
           <LlaveEnChat diagnostico={msg.diagnostic ?? ''} onReintentar={retryText && onRetry ? () => onRetry(retryText) : undefined} />
-        ) : msg.error ? (
+        ) : cierre === 'fallo' ? (
           <div role="status" className="chat-falla">
             <AlertCircle size={15} aria-hidden />
             <div>
-              <b>{msg.diagnostic ? tr('Este turno no terminó.') : tr('No se completó.')}</b>
-              {msg.diagnostic && <p>{tr(msg.diagnostic)}</p>}
+              <b>{diagnostico ? tr('Este turno no terminó.') : tr('No se completó.')}</b>
+              {/* Tras un reinicio, la causa ya va escrita al final del texto parcial: no se repite. */}
+              {diagnostico && !visible.includes(diagnostico) && <p>{tr(diagnostico)}</p>}
               {retryText && onRetry && <button onClick={() => onRetry(retryText)} className="pg-boton">{tr('Reintentar')}</button>}
             </div>
           </div>
@@ -499,7 +586,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
             {tr(msg.diagnostic)}
           </p>
         )}
-        {msg.branch && (
+        {msg.branch && !version && (
           <p className="mt-2 flex items-center gap-1.5 text-[12px] italic text-muted/70"><GitBranch size={12} className="shrink-0" aria-hidden />{tr('Continuación desde un mensaje editado. El historial anterior se conserva.')}</p>
         )}
 
@@ -553,22 +640,26 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
 
         {/* Footer: acciones + usage + hora — hover en desktop, visible en móvil.
             Solo cuando el turno terminó (Claude no muestra chrome durante stream). */}
-        {!msg.streaming && respuesta && (
+        {!msg.streaming && (visible || puedeCrear || puedeDeshacer) && (
           // Footer accionable NO va aria-hidden: los botones (Escuchar/Copiar/Lector)
           // deben ser alcanzables por VoiceOver — así Daniel puede abrir el lector
           // con el screen reader activo. El ruido no accionable (usage + hora) sí se
           // oculta al árbol de accesibilidad para no ensuciar la lectura.
-          <div className="flex items-center mt-1 gap-1.5 opacity-60 active:opacity-100 focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
+          <div data-acciones-turno className="flex items-center mt-1 gap-1.5 opacity-60 active:opacity-100 focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
             {/* stripThinking: en sesiones CLI recargadas el thinking va fundido
                 en content (<!--thinking-->). Copiar/escuchar/leer NO debe arrastrarlo. */}
             {/* «Escuchar» con la voz del dispositivo (Web Speech): sin llave, también en la edición cliente (21 oct 2026). */}
-            <AudioButton messageId={msg.id} />
+            {visible && <AudioButton messageId={msg.id} />}
             {/* «Escuchar resumen» retirado del pie (30 oct 2026, pedido del dueño: no aportaba nada nuevo); la lógica sigue en resumen-hablado.ts. */}
-            <CopyBtn text={stripThinking(msg.content)} />
+            {visible && <CopyBtn text={stripThinking(visible)} />}
+            {puedeCrear && <button type="button" data-crear-conversacion onClick={() => onCrearConversacion?.(msg.metadata!.turnId!)}
+              title={tr('Crear conversación desde aquí')} aria-label={tr('Crear conversación desde aquí')}><GitBranch size={14} /></button>}
+            {puedeDeshacer && <button type="button" data-deshacer-turno onClick={() => setPedidoDeshacer(n => n + 1)}
+              title={tr('Deshacer cambios desde aquí')} aria-label={tr('Deshacer cambios desde aquí')}><Undo2 size={14} /></button>}
             {/* Solo la hora (2 oct 2026): el contexto de la conversación vive en la barra de escribir y el
                 desglose de ESTE turno (entrada, salida, duración, costo) aparece al pasar el cursor. */}
             <div aria-hidden className="flex items-center gap-1.5 ml-1">
-              <p data-hora-turno title={detalleTurno(msg.usage) ?? undefined} className="text-[10px] text-muted/70 cursor-default whitespace-nowrap">{time}</p>
+              <p data-hora-turno title={detalleTurno(msg.usage) ?? undefined} className="text-[length:var(--tam-texto-meta)] text-muted cursor-default whitespace-nowrap">{time}</p>
             </div>
           </div>
         )}
@@ -577,7 +668,10 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
   )
 }, (prev, next) => {
   const p = prev.msg, n = next.msg
-  return p.content === n.content
+  return p.id === n.id && p.metadata?.turnId === n.metadata?.turnId
+    && prev.leyendoDesde === next.leyendoDesde
+    && p.fileAttachments === n.fileAttachments
+    && p.content === n.content
     && p.streaming === n.streaming
     && p.error === n.error
     && p.toolCalls === n.toolCalls
@@ -586,6 +680,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
     && p.toolOutputs === n.toolOutputs
     && p.thinking === n.thinking
     && p.cronologia === n.cronologia
+    && p.runtimeItems === n.runtimeItems
     && p.meta === n.meta
     && p.todos === n.todos
     && p.tasks === n.tasks
@@ -595,10 +690,19 @@ export const MessageBubble = memo(function MessageBubble({ msg, isFresh = false,
     && p.usage === n.usage
     && p.metadata?.startedAt === n.metadata?.startedAt
     && p.downgrade === n.downgrade
+    && p.terminalStatus === n.terminalStatus
+    && p.nativeSessionId === n.nativeSessionId
+    && p.diagnostic === n.diagnostic
+    && p.solicitaCompacto === n.solicitaCompacto
+    && p.compactandoDesde === n.compactandoDesde
     && p.compact === n.compact
     && p.fila === n.fila
     && prev.connection === next.connection
     && prev.retryText === next.retryText
+    && prev.editor === next.editor
+    && !!prev.onEdit === !!next.onEdit
+    && !!prev.onCrearConversacion === !!next.onCrearConversacion
+    && prev.version?.indice === next.version?.indice && prev.version?.total === next.version?.total && prev.version?.raiz === next.version?.raiz
 })
 
 // ─── Magic-word highlight overlay ─────────────────────────────────────────────
@@ -698,13 +802,27 @@ async function prepararDocumento(file: File): Promise<File> {
 
 // `imagenesSubidas`: adjuntos que ya están en el storage (un mensaje de la fila que regresó a editarse). Salen
 // tal cual, antes de las fotos nuevas, sin volver a subirse.
-const EMPTY_CHAT_DRAFT={input:'',textFiles:[] as TextAttachment[],imageFiles:[] as File[],imagenesSubidas:[] as string[],editingMsgId:null as string|null}
+const EMPTY_CHAT_DRAFT={input:'',textFiles:[] as TextAttachment[],imageFiles:[] as File[],imagenesSubidas:[] as string[]}
+
+// También antes del primer token hay un turno propio (pedido, herramientas o
+// pensamiento). La última página guardada aún puede ser la del turno anterior.
+function parcialLocal(messages: ChatMessage[]) {
+  const ultimo = messages.at(-1)
+  return ultimo?.role === 'assistant' && ultimo.id.startsWith('a-') ? ultimo : null
+}
+
+// «Ir al final» solo tiene sitio si queda contenido debajo. La cortesía visual
+// de 80 px no altera el ancla ni el umbral de seguimiento del lector (2 px).
+const mostrarFlecha = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop >= 80
+
 export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveController }: { headerAction?: ReactNode; onConsejo?: () => void; liveMode?: boolean; onLiveController?: (controller: LiveChatController) => void } = {}) {
-  const { chatSessionsPanelOpen, closeChatSessionsPanel } = useLayoutStore()
+  const { chatSessionsPanelOpen, closeChatSessionsPanel, barraFundida } = useLayoutStore()
   const { profile } = useAuth()
   // TEMPORAL (2026-07-08): espacio de cuenta (Tú ↔ bro-claude). Filtra el sidebar
   // y decide qué suscripción factura los turnos. Ver stores/account-store.
   const account = useAccountStore((s) => s.account)
+  const cuentaActiva = account === 'yt' || account === 'bro' ? `${account} · ${bannerCuenta(account)}` : account
+  const tituloLevy = account === 'default' ? tr('Hablar con Levy en persona') : `${tr('Hablar con Levy en persona')} · ${tr('Cuenta')} ${cuentaActiva}`
   const setAccount = useAccountStore((s) => s.setAccount)
   // Pestaña Crons (2026-07-13): vista de solo-lectura sobre las sesiones de
   // cron jobs / procesos de fondo. No es un espacio de cuenta: no cambia qué
@@ -718,7 +836,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (!cronsTabEnabled) setShowCronsTab(false)
   }, [cronsTabEnabled])
   const history = useChatHistory(account, showCronsTab ? 'crons' : 'chats')
-  const [activeSession, setActiveSession] = useState<ChatSession | null>(null)
+  const [activeSession, renderSession] = useState<ChatSession | null>(null)
   const [loadingSession, setLoadingSession] = useState(false)
 
   // Espejo en ref del activeSession para callbacks capturados por streams en vuelo.
@@ -727,10 +845,17 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // pre-cree la sesión → al terminar el stream, `activeSession` del closure seguía
   // null y creaba una SEGUNDA sesión (duplicada, sin mapping SDK). El ref siempre
   // lee el valor actual.
+  const selectSeqRef = useRef(0)                            // guard contra switches rápidos de sesión
   const activeSessionRef = useRef<ChatSession | null>(null)
-  useEffect(() => { activeSessionRef.current = activeSession }, [activeSession])
+  // Dos selecciones pueden llegar antes del próximo render. También /live
+  // y los callbacks de realtime deben ver el destino desde el mismo clic.
+  const setActiveSession = useCallback((session: ChatSession | null) => {
+    activeSessionRef.current = session
+    renderSession(session)
+  }, [])
 
   // Slash commands — static, no network call needed
+  const listaComandosId = useId()
   const [paletteQuery, setPaletteQuery] = useState<string | null>(null)
   const [paletteSelectedIndex, setPaletteSelectedIndex] = useState(0)
   const catalogoComandos = useCommandCatalog(account)
@@ -739,19 +864,17 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     () => (paletteQuery === null ? [] : filtrarComandos(catalogoComandos, paletteQuery)),
     [catalogoComandos, paletteQuery],
   )
-  const [showModelPicker, setShowModelPicker] = useState(false)
   // El selector de modelo se ancla a su chip (1 nov 2026): mide el aire alrededor y nunca sale de la ventana.
-  const modelChipRef = useRef<HTMLButtonElement>(null)
+  const modelChipRef = useRef<HTMLElement>(null)
   // Anclas de los demás popovers de la barra (1 nov 2026): cada uno se pega a lo que lo abre (PopoverAnclado).
   const contextoChipRef = useRef<HTMLButtonElement>(null)
   const composerCajaRef = useRef<HTMLDivElement>(null)
   // Selector al estilo T3 Code (11 dic 2026): el esfuerzo vive en la columna del selector de modelos. /effort y ⌘⇧E
   // lo abren con el foco en los niveles; ya no hay un popover de esfuerzo aparte.
-  const [enfoqueSelector, setEnfoqueSelector] = useState<'modelo' | 'esfuerzo'>('modelo')
+  const [enfoqueSelector, setEnfoqueSelector] = useState<'modelo' | 'esfuerzo' | null>(null)
   const setShowEffortSlider = useCallback((abrir: boolean) => {
     if (!abrir) return
     setEnfoqueSelector('esfuerzo')
-    setShowModelPicker(true)
   }, [])
   // Detalle del indicador de contexto de la barra de escribir (2 oct 2026).
   const [showContexto, setShowContexto] = useState(false)
@@ -776,13 +899,13 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
       let destinoId = turnSessionId
       if (!destinoId) {
+        const seq = selectSeqRef.current
         const session = await history.createSession(userMsg)
         destinoId = session.id
         // Solo adoptar la sesión recién creada como la activa si el usuario sigue
         // sin ninguna abierta: si ya se movió a otra, cambiarle la vista debajo
         // de los pies sería peor que el bug que esto arregla.
-        if (!activeSessionRef.current) {
-          activeSessionRef.current = session
+        if (seq === selectSeqRef.current && !activeSessionRef.current) {
           setActiveSession(session)
         }
       }
@@ -798,6 +921,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       if (extras.questionPrompts?.length) assistantMeta.questionPrompts = extras.questionPrompts
       if (extras.suggestions?.length) assistantMeta.suggestions = extras.suggestions
       if (extras.usage) assistantMeta.usage = extras.usage
+      if (extras.compact) assistantMeta.compact = extras.compact
+      if (extras.nativeSessionId) assistantMeta.nativeSessionId = extras.nativeSessionId
       if (extras.downgrade) assistantMeta.downgrade = extras.downgrade
       // Tools expandibles: nombre + input + output por tool (ya capados por
       // useChat/daemon) para que la sesión recargada pueda expandir igual.
@@ -805,11 +930,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       if (extras.toolInputs && Object.keys(extras.toolInputs).length > 0) assistantMeta.toolInputs = extras.toolInputs
       if (extras.toolOutputs && Object.keys(extras.toolOutputs).length > 0) assistantMeta.toolOutputs = extras.toolOutputs
       await history.saveMessages(destinoId, [
-        { role: 'user', content: userMsg, audioUrl: extras.audioUrl, imageUrl: extras.imageUrl, metadata: extras.turnId ? { turnId: extras.turnId } : undefined },
+        { role: 'user', content: userMsg, audioUrl: extras.audioUrl, imageUrl: extras.imageUrl, metadata: extras.turnId ? { turnId: extras.turnId, ...vinculoEdicion((extras as { editTurnId?: string }).editTurnId, extras.turnId) } : undefined },
         { role: 'assistant', content: assistantMsg, audioUrl: extras.assistantAudioUrl, metadata: Object.keys(assistantMeta).length > 0 ? assistantMeta : undefined },
       ])
     },
-    [history],
+    [history, setActiveSession],
   )
 
   // Refs y state declarados ANTES del useChat porque el callback onRestoreInput
@@ -818,15 +943,18 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const composerKey=composerDraftKey(profile?.id??'','chat:'+account,activeSession?.id)
   const composerKeyRef=useRef(composerKey); composerKeyRef.current=composerKey
   const composerDraft=useComposerDraft(composerKey,EMPTY_CHAT_DRAFT)
-  const {input,textFiles,imageFiles,imagenesSubidas,editingMsgId}=composerDraft.value
-  const {input:setInput,textFiles:setTextFiles,imageFiles:setImageFiles,imagenesSubidas:setImagenesSubidas,editingMsgId:setEditingMsgId}=composerDraft.setters
+  const {input,textFiles,imageFiles,imagenesSubidas}=composerDraft.value
+  const {input:setInput,textFiles:setTextFiles,imageFiles:setImageFiles,imagenesSubidas:setImagenesSubidas}=composerDraft.setters
   const restoreTextDraft = useCallback((raw: string) => {
     const presented = presentUserText(raw)
     const draft = textAttachmentError(presented.files) ? decodeTextAttachments(raw) : presented
     setInput(draft.text); setTextFiles(draft.files)
   }, [])
-  // Edición de un mensaje pasado: id del mensaje de user que se está editando.
-  // Al enviar, se rebobina la conversación a ese punto (fork del contexto SDK).
+  // Corregir un mensaje pasado: su borrador va aparte de la caja, también durable (ver lib/edicion-mensaje).
+  const claveEdicion = composerDraftKey(profile?.id ?? '', 'edicion:' + account, activeSession?.id)
+  const edicion = useComposerDraft(claveEdicion, SIN_EDICION)
+  const [faseEdicion, setFaseEdicion] = useState<FaseEdicion>('quieta')
+  const [errorEdicion, setErrorEdicion] = useState<string | null>(null)
   // Botón detener de dos modos: mantener presionado llena un anillo en HOLD_STOP_MS
   // (módulo, coincide con .msg-stop-ring en globals.css) y dispara el rollback
   // total; soltar antes = pausa suave.
@@ -834,8 +962,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const holdTimerRef = useRef<number | null>(null)
   const holdFiredRef = useRef(false)
 
-  // Auto-resize único del composer: crece con el contenido hasta el cap de
-  // 200px. overflow-y vive en hidden (globals.css) y SOLO se enciende al pegar
+  // Crece hasta ocho líneas o el presupuesto de alto de la vista. overflow-y vive en hidden (globals.css) y SOLO se enciende al pegar
   // el cap — un textarea "scrolleable" por 1px de redondeo (zoom, scrollbars
   // clásicas de macOS) pintaba las barras moradas permanentes en desktop.
   const autoResizeTextarea = useCallback(() => {
@@ -843,6 +970,33 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (!el) return
     resizeComposer(el)
   }, [])
+
+  // Soltar el foco de la caja tocando otra cosa (21 dic 2026). En la vista amplia la caja se compacta a un renglón al
+  // perder el foco. Si lo hace en el instante del toque, lo tocado se mueve bajo el dedo (35 px medidos con dos
+  // renglones a 390 px) y el toque se pierde: «Equilibrio» necesitaba dos toques, con ratón y con dedo. Cuando el foco
+  // se va por un gesto, la caja espera a que ese gesto termine (su clic) y se compacta después. Con el teclado, al instante.
+  const ultimoGesto = useRef(0)
+  useEffect(() => {
+    const anotar = () => { ultimoGesto.current = performance.now() }
+    const eventos = ['pointerdown', 'touchstart', 'mousedown'] as const
+    for (const ev of eventos) document.addEventListener(ev, anotar, { capture: true, passive: true })
+    return () => { for (const ev of eventos) document.removeEventListener(ev, anotar, { capture: true }) }
+  }, [])
+  const alSoltarLaCaja = useCallback(() => {
+    if (performance.now() - ultimoGesto.current > 1000) return autoResizeTextarea()
+    let hecho = false
+    const compactar = () => {
+      if (hecho) return
+      hecho = true
+      document.removeEventListener('click', trasElClic, true)
+      window.clearTimeout(plazo)
+      requestAnimationFrame(autoResizeTextarea)
+    }
+    const trasElClic = () => compactar()
+    // Sin clic (un arrastre, un toque largo) la caja no se queda esperando.
+    const plazo = window.setTimeout(compactar, 450)
+    document.addEventListener('click', trasElClic, true)
+  }, [autoResizeTextarea])
 
   // Re-wrap al redimensionar la ventana: con texto largo el cap/overflow deben
   // recalcularse o el contenido quedaría recortado sin scrollbar.
@@ -888,6 +1042,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // (antes de onRestoreInputCb y handleSelectSession, que los capturan).
   const turnSpacerRef = useRef<HTMLDivElement>(null)
   const anchorPendingRef = useRef(false)                    // "acabo de enviar → anclar pre-paint"
+  const reservaVersionRef = useRef(false)                   // hueco que sostiene la posición al cambiar de versión
   const anchorActiveRef = useRef(false)                     // spacer vivo para el último turno
 
   // Callback invocado por useChat cuando ESC durante streaming hace rollback del turno.
@@ -909,7 +1064,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // Tour de bienvenida (1 nov 2026): mientras el recorrido está abierto, los pedidos de bienvenida esperan a que termine.
   const [tourEnCurso, setTourEnCurso] = useState(false)
-  const { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, removeMessages, suggestions, answerQuestion } = useChat({
+  const { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, enviarEnSegundoPlano, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, suggestions, answerQuestion } = useChat({
     sessionId: activeSession?.id,
     liveWorkspace: liveMode,
     onSave: handleSave,
@@ -951,32 +1106,6 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const [detenerListo, setDetenerListo] = useState(true)
   const marcarEnvioRef = useRef<() => void>(() => {})
 
-  // ── Edición de mensajes ──
-  // Toca ✎ en un mensaje tuyo → su texto va al input y entras en modo edición.
-  // Callback estable (lee la sesión de un ref) para no invalidar el memo de las
-  // burbujas. La submisión la gatea handleSend (bloqueada mientras `loading`).
-  const handleStartEdit = useCallback((msg: ChatMessage) => {
-    if (activeSessionRef.current?.isSDKOnly) return
-    setEditingMsgId(msg.id)
-    restoreTextDraft(msg.content)
-    requestAnimationFrame(() => {
-      const el = textareaRef.current
-      if (!el) return
-      el.focus()
-      autoResizeTextarea()
-      el.setSelectionRange(el.value.length, el.value.length)
-    })
-  }, [autoResizeTextarea])
-
-  const handleCancelEdit = useCallback(() => {
-    setEditingMsgId(null)
-    setInput(''); setTextFiles([])
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.overflowY = ''   // vuelve al hidden del CSS
-    }
-  }, [])
-
   // ── Botón detener de dos modos ──
   // Mantener presionado ≥ HOLD_STOP_MS = rollback total (paridad ESC, para móvil
   // sin teclado). Soltar antes = pausa suave (congela el parcial, conserva el turno).
@@ -1005,7 +1134,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // Cancelar edición al cambiar de sesión; limpiar el timer de hold al desmontar.
   const draftScope = useRef({ session: activeSession?.id, account })
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (draftScope.current.session === activeSession?.id && draftScope.current.account === account) return
     draftScope.current = { session: activeSession?.id, account }
   }, [activeSession?.id, account])
@@ -1013,14 +1142,14 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // Espejo de `loading` para leerlo sin stale closures dentro de callbacks async
   const chatLoadingRef = useRef(false)
-  useEffect(() => { chatLoadingRef.current = loading }, [loading])
+  useLayoutEffect(() => { chatLoadingRef.current = loading }, [loading])
 
   // Espejos de messages/suggestions para el snapshot de unmount (chat-view-cache)
   // y para guards en callbacks async — sin re-crear closures por cada delta.
-  const messagesRef = useRef<ChatMessage[]>([])
-  useEffect(() => { messagesRef.current = messages }, [messages])
-  const suggestionsRef = useRef<string[]>([])
-  useEffect(() => { suggestionsRef.current = suggestions }, [suggestions])
+  const vistaRef = useRef({ sessionId: activeSession?.id, messages, suggestions })
+  useLayoutEffect(() => {
+    vistaRef.current = { sessionId: activeSession?.id, messages, suggestions }
+  }, [activeSession?.id, messages, suggestions])
   // Caja de siguiente paso (23 nov 2026): la que Levy escribió con `siguiente` en el último turno, si la hay.
   const cajaSiguiente = useMemo(() => cajaSiguienteDe(messages[messages.length - 1]), [messages])
 
@@ -1054,18 +1183,34 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       if (hilo.clientHeight !== altoPrevio) { altoPrevio = hilo.clientHeight; chatSpeech?.reajustar() }
     })
     ro.observe(hilo)
-    return () => ro.disconnect()
+    // El ancho puede cambiar sin resize de ventana (paneles), igual que el alto de adjuntos.
+    let cuadro = 0
+    const ajustar = new ResizeObserver(() => {
+      cancelAnimationFrame(cuadro)
+      cuadro = requestAnimationFrame(autoResizeTextarea)
+    })
+    ajustar.observe(area)
+    if (composerCajaRef.current) ajustar.observe(composerCajaRef.current)
+    return () => { ro.disconnect(); ajustar.disconnect(); cancelAnimationFrame(cuadro) }
   }, [])
   const isAtBottomRef = useRef(true)
   const hasAutoLoaded = useRef(false)
   const [showScrollBtn, setShowScrollBtn] = useState(false)
   // Paginación de historial
   const [hasMoreHistory, setHasMoreHistory] = useState(false)
+  // ── Versiones: el hilo crudo vive en el hook; aquí solo se elige qué versión de cada mensaje se lee ──
+  const [seleccionVersion, setSeleccionVersion] = useState<Record<string, string>>({})
+  useEffect(() => { reservaVersionRef.current = false; setSeleccionVersion({}); setFaseEdicion('quieta'); setErrorEdicion(null) }, [activeSession?.id])
+  // Primero la versión (lo inyectado a mitad de un turno viaja con él), luego una sola cronología para la lectura. Un
+  // INSERT tardío del turno previo no puede quedar por encima de /compact.
+  const { visibles: crudosVisibles, versiones, historica, faltantes } = useMemo(() => proyectarVersiones(messages, seleccionVersion, { historialCompleto: !hasMoreHistory }), [messages, seleccionVersion, hasMoreHistory])
+  const visibles = useMemo(() => ordenarPorTurno(plegarInyectadas(crudosVisibles)), [crudosVisibles])
+  const versionesRef = useRef({ visibles, versiones, historica })
+  versionesRef.current = { visibles, versiones, historica }
   const [loadingOlder, setLoadingOlder] = useState(false)
   const hasMoreRef = useRef(false)
   const loadingOlderRef = useRef(false)
   const oldestLoadedRef = useRef<string | null>(null)      // created_at crudo del mensaje más viejo cargado
-  const selectSeqRef = useRef(0)                            // guard contra switches rápidos de sesión
   const pinToBottomRef = useRef(false)                      // "acabo de cargar sesión → pin al fondo pre-paint"
   const prependAnchorRef = useRef<{ prevHeight: number; prevTop: number } | null>(null)
   const restoreScrollRef = useRef<number | null>(null)      // scrollTop exacto a restaurar (caché en memoria)
@@ -1088,11 +1233,131 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // tracking de atBottom se congela. Se suelta al primer gesto del usuario
   // (wheel/touch) o al expirar.
   const anchorLockRef = useRef<{ id: string; until: number } | null>(null)
-  // El streaming NUNCA mueve la pantalla (1 oct 2026, Daniel: «si estoy leyendo me mueve… o si quiero tomar una
-  // captura»). Deroga el modo seguimiento del 20 jul: la respuesta crece debajo del fold y el botón ↓ te lleva.
-  // Única excepción: los primeros instantes tras abrir una conversación con un turno vivo, mientras el markdown
-  // monta async y el «fondo» todavía se mueve solo. Un gesto del usuario (wheel/touch) suelta esa ventana.
+  // Al enviar, la respuesta crece bajo el mensaje sin arrastrarlo. Solo ↓ o un
+  // gesto hasta el final piden seguimiento. La proximidad solo controla la flecha.
   const pinSettleUntilRef = useRef(0)
+  const modoHilo = useRef<'normal' | 'lectura' | 'seguir'>('normal')
+  const bajandoHasta = useRef(0)
+  const limiteHilo = useRef<number | null>(null)
+  const [tramoLeido, setTramoLeido] = useState<{ id: string; desde: number } | null>(null)
+  useEffect(() => {
+    const conservarSeleccion = () => {
+      const seleccion = document.getSelection()
+      const bloque = !seleccion?.isCollapsed && seleccion?.anchorNode?.parentElement?.closest<HTMLElement>('[data-lectura-desde]')
+      if (!bloque || !messagesContainerRef.current?.contains(bloque)) return setTramoLeido(null)
+      const id = bloque.closest<HTMLElement>('[data-msg-streaming]')?.dataset.msgId
+      if (id) setTramoLeido(prev => prev?.id === id ? prev : { id, desde: Number(bloque.dataset.lecturaDesde) })
+    }
+    document.addEventListener('selectionchange', conservarSeleccion)
+    return () => document.removeEventListener('selectionchange', conservarSeleccion)
+  }, [])
+  // La barra nativa cambia scrollTop antes de notificar scroll. Un commit o
+  // resize en ese intervalo no debe tapar la subida. Comparar posiciones, no
+  // distancias al fondo: el texto que crece también aleja el fondo.
+  const cederALaBarra = useCallback(() => {
+    modoHilo.current = 'lectura'
+    pinToBottomRef.current = false
+    pinSettleUntilRef.current = 0
+    bajandoHasta.current = 0
+    isAtBottomRef.current = false
+    setShowScrollBtn(true)
+  }, [])
+  const avanzarHilo = useCallback((el: HTMLElement, destino = el.scrollHeight) => {
+    // Si el máximo bajó y el navegador acotó el scroll, seguimos al final.
+    if (el.scrollTop < lastScrollTopRef.current && !alFinalDelHilo(el)) {
+      cederALaBarra()
+      return false
+    }
+    fijarScroll(el, destino)
+    // Otro gesto puede llegar antes del evento de nuestra propia escritura.
+    lastScrollTopRef.current = el.scrollTop
+    return true
+  }, [cederALaBarra])
+  // Al cambiar de ventana, mantener el párrafo que se estaba leyendo. El
+  // mismo punto sirve durante el montaje diferido al volver de otra pestaña.
+  const lecturaRef = useRef<{ punto: PuntoLectura; hasta: number } | null>(null)
+  const soltarLectura = useCallback(() => { lecturaRef.current = null }, [])
+  const afirmarLectura = useCallback((el: HTMLElement, restaurando = false) => {
+    const guardado = lecturaRef.current
+    if (!guardado) return false
+    const voz = chatSpeech?.getState()
+    if (guardado.hasta < Date.now() || guardado.punto.sesion !== activeSessionRef.current?.id ||
+        (voz?.active && !voz.paused && voz.siguiendo)) {
+      soltarLectura()
+      return false
+    }
+    // Puede haber llegado otro cuadro de inercia antes de su evento scroll.
+    if (modoHilo.current === 'lectura' && el.scrollTop !== lastScrollTopRef.current) return false
+    if (!volverAlPunto(el, guardado.punto, restaurando)) return false
+    lastScrollTopRef.current = el.scrollTop
+    isAtBottomRef.current = false
+    setShowScrollBtn(mostrarFlecha(el))
+    return true
+  }, [soltarLectura])
+
+  useEffect(() => {
+    const el = messagesContainerRef.current
+    if (!el) return
+    const quitar = observarDireccion(el, (abajo, hastaElFinal) => {
+      pinSettleUntilRef.current = 0
+      anchorLockRef.current = null
+      pinToBottomRef.current = false
+      bajandoHasta.current = abajo ? Date.now() + 1500 : 0
+      // Fin es una orden explícita, incluso cuando el motor agrupa los
+      // últimos eventos de scroll con un cambio de altura.
+      if (hastaElFinal || (abajo && alFinalDelHilo(el))) {
+        modoHilo.current = 'seguir'
+        setTramoLeido(null)
+        lecturaRef.current = null
+        isAtBottomRef.current = true
+      } else {
+        // Antes del primer scroll ya pueden entrar un delta, un resize o el
+        // último rAF de la sesión. Ninguno debe volver a pegar el hilo abajo.
+        modoHilo.current = 'lectura'
+        isAtBottomRef.current = false
+      }
+    })
+    return () => { quitar(); cancelarDeslizamiento(el) }
+  }, [activeSession?.id])
+
+  // Cambiar de versión no mueve el mensaje bajo el dedo: se guarda su altura y el mismo punto de lectura la conserva.
+  const irAVersion = useCallback((raiz: string, indice: number) => {
+    const { versiones, visibles } = versionesRef.current
+    const actual = visibles.find(m => m.role === 'user' && versiones.get(m.metadata?.turnId ?? '')?.raiz === raiz)
+    const ids = versiones.get(actual?.metadata?.turnId ?? '')?.ids
+    const destino = ids?.[indice]
+    const el = messagesContainerRef.current
+    if (!actual || !ids || !destino) return
+    const fila = el?.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(actual.id)}"]`)
+    const mensaje = vistaRef.current.messages.find(m => m.role === 'user' && m.metadata?.turnId === destino)?.id
+    const sesion = activeSessionRef.current?.id
+    if (el && fila && mensaje && sesion) {
+      cancelarDeslizamiento(el)
+      const y = (fila.getBoundingClientRect().top - el.getBoundingClientRect().top) / escalaRect(el)
+      lecturaRef.current = { punto: { sesion, mensaje, y }, hasta: Date.now() + 1500 }
+      modoHilo.current = 'normal'; isAtBottomRef.current = false; anchorActiveRef.current = false; pinSettleUntilRef.current = 0
+      reservaVersionRef.current = true
+    }
+    setSeleccionVersion(prev => {
+      const { [raiz]: _, ...resto } = prev
+      return indice === ids.length - 1 ? resto : { ...resto, [raiz]: destino }
+    })
+  }, [])
+
+  const cuidarLectura = useCallback((saliendo: boolean) => {
+    const el = messagesContainerRef.current
+    if (!el || !el.clientHeight || anchorPendingRef.current || scrollToMsgRef.current ||
+        (anchorLockRef.current && Date.now() < anchorLockRef.current.until)) return
+    const voz = chatSpeech?.getState()
+    if (voz?.active && !voz.paused && voz.siguiendo) return
+    const punto = puntoDeLectura(el)
+    if (!punto) lecturaRef.current = null
+    else {
+      lecturaRef.current = { punto, hasta: saliendo ? Infinity : Date.now() + 4000 }
+      isAtBottomRef.current = false
+      pinToBottomRef.current = false
+    }
+  }, [])
   const [highlightMsgId, setHighlightMsgId] = useState<string | null>(null)
 
   const setHasMore = useCallback((v: boolean) => {
@@ -1149,9 +1414,14 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const spacer = turnSpacerRef.current
     if (!container || !spacer) return
     if (!anchorActiveRef.current) {
-      if (spacer.style.height && spacer.style.height !== '0px') spacer.style.height = '0px'
+      // Otra versión más corta: se conserva solo el hueco que sostiene tu posición, y nunca crece.
+      const alto = spacer.offsetHeight
+      const falta = reservaVersionRef.current ? Math.max(0, container.scrollTop + container.clientHeight - (container.scrollHeight - alto)) : 0
+      if (!falta) reservaVersionRef.current = false
+      if (alto > falta) spacer.style.height = `${falta}px`
       return
     }
+    reservaVersionRef.current = false
     const content = messagesContentRef.current
     const userNodes = content?.querySelectorAll<HTMLElement>('[data-msg-role="user"]')
     const lastUser = userNodes?.length ? userNodes[userNodes.length - 1] : null
@@ -1174,10 +1444,19 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // El crecimiento del contenido NO dispara eventos de scroll: recalcular aquí
     // "sigo al fondo?" para que el botón ↓ aparezca cuando la respuesta rebasa
     // el viewport (misma fórmula que handleMessagesScroll).
-    const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80
-    isAtBottomRef.current = atBottom
-    setShowScrollBtn(!atBottom)
+    isAtBottomRef.current = modoHilo.current !== 'lectura' && alFinalDelHilo(container)
+    setShowScrollBtn(mostrarFlecha(container))
   }, [])
+
+  // Al cambiar de versión, pre-paint: con aire de sobra debajo el mensaje vuelve exacto a su altura (en un hilo corto el
+  // navegador acotaba el scroll y saltaba); luego se recorta el aire a lo justo.
+  useLayoutEffect(() => {
+    const el = messagesContainerRef.current, spacer = turnSpacerRef.current
+    if (!el || !spacer || !reservaVersionRef.current) return
+    spacer.style.height = `${el.clientHeight}px`
+    afirmarLectura(el)
+    updateTurnSpacer()
+  }, [seleccionVersion, afirmarLectura, updateTurnSpacer])
 
   // Auto-scroll only when user is at the bottom (smart scroll).
   // Instantáneo, NO smooth: los scrolls smooth se interrumpen en iOS cuando el
@@ -1195,14 +1474,14 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
           // Re-verificar al EJECUTAR, no solo al agendar: el rAF del mount
           // (atBottom=true default) aterriza DESPUÉS del restore del caché y
           // pineaba el fondo pisando la posición restaurada.
-          if (!isAtBottomRef.current || restoreScrollRef.current != null) return
-          fijarScroll(el, el.scrollHeight)
+          if (modoHilo.current === 'lectura' || !isAtBottomRef.current || restoreScrollRef.current != null || deslizando(el)) return
+          avanzarHilo(el)
         })
       } else {
         bottomRef.current?.scrollIntoView()
       }
     }
-  }, [messages, loading])
+  }, [messages, loading, avanzarHilo])
 
   // Al abrir/cambiar de conversación, aparecer HASTA ABAJO (lo más reciente).
   // El pin real ocurre pre-paint en el useLayoutEffect de abajo, cuando los
@@ -1241,7 +1520,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // contenedor vacío (scrollTop clampeado a ~0) antes del commit real.
     if (messages.length === 0) return
     if (restoreScrollRef.current != null) {
-      fijarScroll(el, restoreScrollRef.current)
+      if (!afirmarLectura(el, true)) fijarScroll(el, restoreScrollRef.current)
       restoreScrollRef.current = null
       return
     }
@@ -1260,13 +1539,6 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         // Candado: mantener el ancla mientras el contenido async (markdown,
         // gráficas) empuja el layout. Un gesto real del usuario lo suelta.
         anchorLockRef.current = { id: msgId, until: Date.now() + 4000 }
-        const releaseAnchor = () => {
-          anchorLockRef.current = null
-          el.removeEventListener('wheel', releaseAnchor)
-          el.removeEventListener('touchstart', releaseAnchor)
-        }
-        el.addEventListener('wheel', releaseAnchor, { passive: true })
-        el.addEventListener('touchstart', releaseAnchor, { passive: true })
         setHighlightMsgId(msgId)
         setTimeout(() => setHighlightMsgId((curr) => (curr === msgId ? null : curr)), 1800)
         return
@@ -1275,25 +1547,36 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (prependAnchorRef.current) {
       const { prevHeight, prevTop } = prependAnchorRef.current
       prependAnchorRef.current = null
-      fijarScroll(el, prevTop + (el.scrollHeight - prevHeight))
+      if (!afirmarLectura(el)) fijarScroll(el, prevTop + (el.scrollHeight - prevHeight))
       return
+    }
+    // La barra puede llegar al límite anterior antes de que se entregue scroll.
+    // Si coincide con un paso o un delta, el fondo nuevo ya está más abajo.
+    // Exigir avance real evita confundir el cierre de un registro con un gesto.
+    if (modoHilo.current === 'lectura' && limiteHilo.current != null &&
+        el.scrollTop > lastScrollTopRef.current && Math.abs(el.scrollTop - limiteHilo.current) <= 2 &&
+        !deslizando(el) && !anchorLockRef.current && !anchorPendingRef.current) {
+      modoHilo.current = 'seguir'
+      lecturaRef.current = null
+      setTramoLeido(null)
+    }
+    if (afirmarLectura(el)) return
+    // Al seguir explícitamente, el nuevo texto ya se puede medir en el commit.
+    // No esperar al ResizeObserver ni interrumpir la animación de la flecha.
+    if (modoHilo.current === 'seguir' && !anchorPendingRef.current && !anchorLockRef.current && !deslizando(el)) {
+      const voz = chatSpeech?.getState()
+      if (!voz?.active || voz.paused || !voz.siguiendo) avanzarHilo(el)
     }
     if (pinToBottomRef.current) {
       pinToBottomRef.current = false
       fijarScroll(el, el.scrollHeight)
+      lastScrollTopRef.current = el.scrollTop
       isAtBottomRef.current = true
       // Conversación recién abierta: si trae un turno vivo, dejar que el fondo se
       // asiente mientras el markdown monta; tu primer gesto suelta la ventana.
       pinSettleUntilRef.current = Date.now() + 1500
-      const soltar = () => {
-        pinSettleUntilRef.current = 0
-        el.removeEventListener('wheel', soltar)
-        el.removeEventListener('touchstart', soltar)
-      }
-      el.addEventListener('wheel', soltar, { passive: true })
-      el.addEventListener('touchstart', soltar, { passive: true })
     }
-  }, [messages])
+  }, [messages, afirmarLectura, avanzarHilo])
 
   // Ancla del turno recién enviado (pre-paint): tu mensaje aterriza ARRIBA del
   // viewport con el spacer reservando la pantalla para la respuesta — el
@@ -1307,6 +1590,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const userNodes = content.querySelectorAll<HTMLElement>('[data-msg-role="user"]')
     const lastUser = userNodes.length ? userNodes[userNodes.length - 1] : null
     if (!lastUser) return
+    lecturaRef.current = null
+    modoHilo.current = 'normal'
+    setTramoLeido(null)
+    bajandoHasta.current = 0
+    cancelarDeslizamiento(container)
     anchorPendingRef.current = false
     anchorActiveRef.current = true
     pinSettleUntilRef.current = 0 // enviaste: tu mensaje manda, nada de asentar el fondo
@@ -1328,6 +1616,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // El spacer se recalcula en cada cambio de tamaño del contenido (la
       // respuesta creciendo lo consume 1:1 → scrollHeight estable).
       updateTurnSpacer()
+      limiteHilo.current = el.scrollHeight - el.clientHeight
       // Candado de ancla a mensaje (&msg= de un push): mientras el contenido
       // async crece, RE-anclar al inicio del target en vez de perseguir el fondo.
       if (anchorLockRef.current) {
@@ -1341,21 +1630,22 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         }
         anchorLockRef.current = null
       }
-      // Streaming: NO perseguir el fondo (1 oct 2026). El crecimiento no dispara
-      // eventos de scroll, así que aquí se recalcula «¿sigo abajo?»: sin esto el
-      // botón ↓ no aparecía y, al terminar el turno, el efecto de mensajes te
-      // aventaba al fondo con un isAtBottom viejo.
-      if (chatLoadingRef.current && Date.now() >= pinSettleUntilRef.current) {
-        const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-        isAtBottomRef.current = atBottom
-        setShowScrollBtn(!atBottom)
+      if (afirmarLectura(el)) return
+      if (deslizando(el)) return
+      if (modoHilo.current === 'seguir') {
+        avanzarHilo(el)
         return
       }
-      if (isAtBottomRef.current) fijarScroll(el, el.scrollHeight)
+      if (modoHilo.current === 'lectura' || (chatLoadingRef.current && Date.now() >= pinSettleUntilRef.current)) {
+        isAtBottomRef.current = modoHilo.current === 'normal' && alFinalDelHilo(el)
+        setShowScrollBtn(mostrarFlecha(el))
+        return
+      }
+      if (isAtBottomRef.current) avanzarHilo(el)
     })
     observer.observe(content)
     return () => observer.disconnect()
-  }, [activeSession?.id, loadingSession, messages.length > 0, updateTurnSpacer])
+  }, [activeSession?.id, loadingSession, messages.length > 0, updateTurnSpacer, afirmarLectura, avanzarHilo])
 
   // Track whether user is near the bottom — show/hide scroll button.
   // Cerca del top + hay historial → auto-cargar la página anterior.
@@ -1369,28 +1659,66 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       lastScrollTopRef.current = el.scrollTop
       return
     }
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    isAtBottomRef.current = atBottom
+    const fondo = alFinalDelHilo(el)
+    const cambio = el.scrollTop - lastScrollTopRef.current
+    const voz = chatSpeech?.getState()
+    const limite = el.scrollHeight - el.clientHeight
+    // El arrastre nativo no entrega wheel ni touchmove. Aceptar su avance
+    // solo si cambió la posición, no si se acercó el fondo al cambiar de alto.
+    const enBarra = limite === limiteHilo.current && !deslizando(el)
+    limiteHilo.current = limite
+    if (voz?.active && voz.siguiendo && !voz.paused) {
+      modoHilo.current = 'normal'
+      bajandoHasta.current = 0
+      lecturaRef.current = null
+    } else if (cambio < 0 && !fondo && modoHilo.current !== 'lectura' &&
+        (enBarra || modoHilo.current === 'seguir' || isAtBottomRef.current)) {
+      cancelarDeslizamiento(el)
+      cederALaBarra()
+    }
+    if (fondo && cambio > 0 && (Date.now() < bajandoHasta.current || (enBarra && modoHilo.current === 'lectura'))) {
+      modoHilo.current = 'seguir'
+      setTramoLeido(null)
+      bajandoHasta.current = 0
+      lecturaRef.current = null
+    } else if (cambio && modoHilo.current === 'lectura') {
+      // Cada cuadro del gesto (incluida la inercia) reemplaza el punto anterior.
+      // Un ajuste de volverAlPunto ya actualizó lastScrollTopRef.
+      const punto = puntoDeLectura(el)
+      lecturaRef.current = punto ? { punto, hasta: Infinity } : null
+    }
+    // El evento del propio anclaje al final puede llegar con el contenido ya crecido: ver `sigueAlFinal`. Solo en
+    // reposo: con una respuesta en curso el hilo no persigue el final (la lectura se queda donde está) y ahí esta
+    // excepción rompía la cesión a la barra nativa (test-streaming-estable: 4 px de deriva y seguimiento perdido).
+    isAtBottomRef.current = sigueAlFinal(fondo, cambio, isAtBottomRef.current && !chatLoadingRef.current) && modoHilo.current !== 'lectura'
+    if (isAtBottomRef.current && !document.hidden && lecturaRef.current?.hasta !== Infinity) lecturaRef.current = null
     // Copia viva para el snapshot de unmount (chat-view-cache): en el cleanup
     // de unmount React ya soltó los DOM refs — el contenedor es null ahí.
     lastScrollTopRef.current = el.scrollTop
-    setShowScrollBtn(!atBottom)
+    setShowScrollBtn(mostrarFlecha(el))
     if (el.scrollTop < 300 && hasMoreRef.current && !loadingOlderRef.current) {
       loadOlderRef.current?.()
     }
-  }, [])
+  }, [cederALaBarra])
 
   // Jump to bottom (used by button + after sending a message)
   const scrollToBottom = useCallback(() => {
+    lecturaRef.current = null
     const el = messagesContainerRef.current
     if (el) {
-      deslizarScroll(el, el.scrollHeight)
+      modoHilo.current = 'seguir'
+      setTramoLeido(null)
+      anchorLockRef.current = null
+      lastScrollTopRef.current = el.scrollTop
+      deslizarScroll(el, el.scrollHeight, undefined, () => {
+        if (modoHilo.current === 'seguir') avanzarHilo(el)
+      }, avanzarHilo)
     } else {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
     isAtBottomRef.current = true
     setShowScrollBtn(false)
-  }, [])
+  }, [avanzarHilo])
 
   // When the container resizes (keyboard open/close), scroll to bottom if we were there.
   // This fixes the scroll-position drift that leaves messages cut off after keyboard dismiss.
@@ -1415,15 +1743,17 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // El viewport cambió (teclado abre/cierra): el spacer se redimensiona a la
       // nueva pantalla disponible antes de decidir el pin.
       updateTurnSpacer()
+      limiteHilo.current = el.scrollHeight - el.clientHeight
       const alto = el.clientHeight
       if (Math.abs(alto - altoPrevio) > 80) { window.clearTimeout(revision); revision = window.setTimeout(revisarTrasCambioDeAlto, 500) }
       altoPrevio = alto
       if (anchorLockRef.current && Date.now() < anchorLockRef.current.until) return
-      if (isAtBottomRef.current) fijarScroll(el, el.scrollHeight)
+      if (afirmarLectura(el) || deslizando(el)) return
+      if (isAtBottomRef.current || modoHilo.current === 'seguir') avanzarHilo(el)
     })
     observer.observe(el)
     return () => { observer.disconnect(); window.clearTimeout(revision) }
-  }, [updateTurnSpacer])
+  }, [updateTurnSpacer, afirmarLectura, avanzarHilo])
 
   // Auto-resize textarea — done inline in handleInputChange (no useEffect needed)
 
@@ -1438,9 +1768,10 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   /** Congela el view de la conversación abierta para poder volver a ella gratis. */
   const snapshotView = useCallback(() => {
     const session = activeSessionRef.current
-    if (!session) return
-    const msgs = messagesRef.current
+    const { sessionId, messages: msgs, suggestions } = vistaRef.current
+    if (!session || session.id !== sessionId) return
     if (msgs.length === 0) return
+    const el = messagesContainerRef.current
     saveChatView({
       session,
       // Sanitizar streams en vuelo: el detach marca streaming=false async y puede
@@ -1450,17 +1781,43 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       hasMore: hasMoreRef.current,
       oldestLoaded: oldestLoadedRef.current,
       scrollTop: !isAtBottomRef.current ? lastScrollTopRef.current : null,
-      suggestions: suggestionsRef.current,
+      punto: el && !isAtBottomRef.current ? puntoDeLectura(el) : undefined,
+      suggestions,
     })
   }, [])
 
-  /** Pinta una conversación ya vista desde memoria. true = ya está en pantalla. */
-  const paintFromMemory = useCallback((sessionId: string): boolean => {
-    const memo = getChatView(sessionId)
-    if (!memo) return false
-    restoredSessionIdRef.current = memo.scrollTop != null ? sessionId : null
-    setHasMore(memo.hasMore)
-    oldestLoadedRef.current = memo.oldestLoaded
+  // Cambiar selección e historial juntos antes de esperar IndexedDB. Así
+  // una B sin caché no hereda el parcial de A. La secuencia distingue incluso
+  // dos visitas a la misma A.
+  const cambiarVista = useCallback((session: ChatSession | null, guardar = true) => {
+    if (guardar) snapshotView()
+    const seq = ++selectSeqRef.current
+    detachStream()
+    chatLoadingRef.current = false
+    setActiveSession(session)
+    anchorLockRef.current = null
+    anchorActiveRef.current = false
+    anchorPendingRef.current = false
+    restoreScrollRef.current = null
+    prependAnchorRef.current = null
+    const memo = session && getChatView(session.id)
+    pinToBottomRef.current = false
+    modoHilo.current = 'normal'
+    setTramoLeido(null)
+    bajandoHasta.current = 0
+    limiteHilo.current = null
+    lastScrollTopRef.current = 0
+    pinSettleUntilRef.current = 0
+    lecturaRef.current = memo?.punto ? { punto: memo.punto, hasta: Date.now() + 4000 } : null
+    setHasMore(memo?.hasMore ?? false)
+    oldestLoadedRef.current = memo?.oldestLoaded ?? null
+    restoredSessionIdRef.current = memo?.scrollTop != null ? memo.session.id : null
+    vistaRef.current = { sessionId: session?.id, messages: memo?.messages ?? [], suggestions: memo?.suggestions ?? [] }
+    setLoadingSession(!!session && !memo)
+    if (!memo) {
+      clearMessages()
+      return { seq, painted: false }
+    }
     restoreMessages(memo.messages, memo.suggestions)
     if (memo.scrollTop != null) {
       restoreScrollRef.current = memo.scrollTop
@@ -1470,8 +1827,22 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       pinToBottomRef.current = true
       isAtBottomRef.current = true
     }
-    return true
-  }, [restoreMessages, setHasMore])
+    return { seq, painted: true }
+  }, [snapshotView, detachStream, setActiveSession, setHasMore, clearMessages, restoreMessages])
+
+  const pintarDesdeDisco = useCallback(async (id: string, seq: number) => {
+    try {
+      const cached = await getCachedSnapshot<{ messages: PersistedMessage[]; hasMore: boolean }>(`chat:messages:${id}`)
+      if (seq !== selectSeqRef.current || ocupado() || !cached?.messages?.length) return false
+      if (cached.messages.some(m => m.session_id !== id)) return false
+      loadMessages(cached.messages)
+      setHasMore(cached.hasMore)
+      oldestLoadedRef.current = cached.messages[0]?.created_at ?? null
+      pinToBottomRef.current = true
+      setLoadingSession(false)
+      return true
+    } catch { return false }
+  }, [loadMessages, ocupado, setHasMore])
 
   /**
    * Cierra el lazo al volver a una conversación que estaba respondiendo.
@@ -1486,35 +1857,28 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
    */
   const reconciliarParcial = useCallback(
     async (sessionId: string, seq: number) => {
-      const ultimo = messagesRef.current[messagesRef.current.length - 1]
-      const quedoParcial = ultimo?.role === 'assistant' && ultimo.id.startsWith('a-')
-      if (!quedoParcial || chatLoadingRef.current) return
+      if (seq !== selectSeqRef.current) return
+      const parcial = parcialLocal(vistaRef.current.messages)
+      if (!parcial || ocupado()) return
       try {
         const { messages: fresh, hasMore, error } = await history.loadMessages(sessionId, {
           limit: MESSAGES_PAGE_SIZE,
         })
-        if (error || seq !== selectSeqRef.current || chatLoadingRef.current || !fresh.length) return
+        if (error || seq !== selectSeqRef.current || ocupado() || !fresh.length) return
+        const turno = parcial.metadata?.turnId
+        if (turno && !sessionId.startsWith('sdk:') && !fresh.some(m => m.role === 'assistant' && m.metadata?.turnId === turno)) return
         loadMessages(fresh)
         setHasMore(hasMore)
         oldestLoadedRef.current = fresh[0]?.created_at ?? null
         cacheSnapshot('chat', `chat:messages:${sessionId}`, { messages: fresh, hasMore }).catch(() => {})
       } catch { /* sin red: el regreso al foreground reintenta */ }
     },
-    [history, loadMessages, setHasMore],
+    [history, loadMessages, setHasMore, ocupado],
   )
 
   const handleSelectSession = useCallback(
     async (session: ChatSession) => {
-      // El view de la conversación que dejo se guarda ANTES de tocar nada, para
-      // poder volver a ella sin recargarla.
-      snapshotView()
-      // If streaming in another session, detach it (let it continue in background)
-      detachStream()
-      // Candado de ancla de la sesión anterior: no debe sobrevivir al cambio.
-      // (scrollToMsgRef NO se toca: el caller pudo setearlo justo antes.)
-      anchorLockRef.current = null
-      const seq = ++selectSeqRef.current
-      setActiveSession(session)
+      const { seq, painted: enMemoria } = cambiarVista(session)
       // Semáforo del sidebar: abrirla la marca como vista (→ gris). Fire and
       // forget — no bloquea la carga de mensajes. Abrirla de nuevo desde la lista anula un «Marcar como
       // no leído» hecho a mano sobre ella (menú «⋯», 1 oct).
@@ -1531,34 +1895,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // de la app, muere al cerrarla); localStorage es la que trae de vuelta al
       // reabrir en frío.
       try { sessionStorage.setItem('mc_activeChatSessionId', session.id) } catch { /* storage lleno/privado */ }
-      anchorActiveRef.current = false
-      anchorPendingRef.current = false
-      setHasMore(false)
-      oldestLoadedRef.current = null
-
-      // 0) Si ya la abrí en esta instancia, se pinta SÍNCRONO desde memoria: cero
-      //    red, cero IndexedDB, con su estado rico (toolCalls/thinking/usage) y el
-      //    scroll donde lo dejé. Es el caso del trabajo en paralelo.
-      let painted = paintFromMemory(session.id)
-
-      // 1) Si no estaba en memoria, pintar desde el snapshot local en disco: el
-      //    chat entra al toque con la última página conocida, sin skeleton.
-      if (!painted) {
-        try {
-          const cached = await getCachedSnapshot<{ messages: PersistedMessage[]; hasMore: boolean }>(
-            `chat:messages:${session.id}`,
-          )
-          if (seq === selectSeqRef.current && cached?.messages?.length) {
-            loadMessages(cached.messages)
-            setHasMore(cached.hasMore)
-            oldestLoadedRef.current = cached.messages[0]?.created_at ?? null
-            pinToBottomRef.current = true
-            painted = true
-          }
-        } catch { /* sin snapshot — flujo normal */ }
-      }
+      const painted = enMemoria || await pintarDesdeDisco(session.id, seq)
       if (seq !== selectSeqRef.current) return
-      if (!painted) setLoadingSession(true)
 
       // 2) Revalidar contra el server: solo la ÚLTIMA página (no todo el historial)
       try {
@@ -1579,12 +1917,9 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         // server, así que pisar con la página de BD lo borraría de pantalla y
         // parecería que la respuesta se perdió. El resume de abajo lo reconstruye
         // completo; hasta entonces, se respeta lo que ya está en pantalla.
-        const ultimo = messagesRef.current[messagesRef.current.length - 1]
-        const hayParcialVivo =
-          ultimo?.role === 'assistant' && ultimo.id.startsWith('a-') && !!ultimo.content.trim()
         // Si el user ya está enviando un mensaje en esta sesión, no pisar el
         // estado en vuelo con la página del server (llega por realtime igual).
-        if (!chatLoadingRef.current && !hayParcialVivo) {
+        if (!ocupado() && !parcialLocal(vistaRef.current.messages)) {
           loadMessages(fresh)
           setHasMore(hasMore)
           oldestLoadedRef.current = fresh[0]?.created_at ?? null
@@ -1605,7 +1940,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         // su primer turno EN VUELO también tiene 0 filas y no es fantasma.
         if (!session.isSDKOnly && fresh.length === 0 && !hasMore && !painted
           && Date.now() - new Date(session.created_at).getTime() > 15 * 60_000) {
-          showChatError(tr('Esta conversación está vacía: su primer turno nunca llegó a completarse (probablemente el daemon estaba caído al enviarlo). Puedes borrarla desde el menú ⋯ del sidebar.'))
+          showChatError(tr('El primer mensaje quedó sin respuesta. Puedes volver a escribir aquí.'))
         }
         cacheSnapshot('chat', `chat:messages:${session.id}`, { messages: fresh, hasMore }).catch(() => {})
       } finally {
@@ -1622,7 +1957,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         })
       }
     },
-    [history, loadMessages, detachStream, setHasMore, resumeStream, showChatError, snapshotView, paintFromMemory, reconciliarParcial],
+    [history, loadMessages, cambiarVista, pintarDesdeDisco, setHasMore, resumeStream, showChatError, reconciliarParcial, ocupado],
   )
 
   // Abrir una sesión conociendo SOLO su id (deep-link de un push / cold open):
@@ -1655,62 +1990,37 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         return
       }
 
-      snapshotView() // la conversación que dejo queda en memoria para volver gratis
-      detachStream()
-      anchorLockRef.current = null
-      const seq = ++selectSeqRef.current
-      anchorActiveRef.current = false
-      anchorPendingRef.current = false
-      setHasMore(false)
-      oldestLoadedRef.current = null
+      // Una fijada antigua puede no estar en la primera página de la lista.
+      const { fijadas, traidas } = useRecientesStore.getState()
+      const conocida = fijadas.find(s => s.id === targetId) ?? traidas.find(s => s.id === targetId)
+      const nowIso = new Date().toISOString()
+      const { seq, painted: enMemoria } = cambiarVista(conocida ?? {
+        id: targetId, title: '…', is_favorite: false, profile_id: null,
+        created_at: nowIso, updated_at: nowIso,
+      })
       localStorage.setItem('mc_lastChatSessionId', targetId)
       try { sessionStorage.setItem('mc_activeChatSessionId', targetId) } catch { /* storage lleno/privado */ }
 
-      // Sesión provisional (título desde el snapshot local de la lista si
-      // existe) para que la UI no se quede en "conversación nueva" mientras
-      // llega la red — el objeto real del server la reemplaza abajo.
-      const nowIso = new Date().toISOString()
-      let provisional: ChatSession = {
-        id: targetId, title: '…', is_favorite: false, profile_id: null,
-        created_at: nowIso, updated_at: nowIso,
-      }
-      try {
-        const cachedList = await getCachedSnapshot<ChatSession[]>(
-          account === 'default' ? 'chat:sessions' : `chat:sessions:${account}`,
-        )
-        const hit = cachedList?.find((s) => s.id === targetId)
-        if (hit) provisional = hit
-      } catch { /* sin snapshot de lista */ }
-      if (seq !== selectSeqRef.current) return
-      setActiveSession(provisional)
-
-      // 0) Ya abierta en esta instancia → pintado síncrono desde memoria.
-      let painted = paintFromMemory(targetId)
-
-      // 1) Pintar AL INSTANTE desde el snapshot local de mensajes (si existe)
-      if (!painted) {
+      if (!conocida) {
         try {
-          const cached = await getCachedSnapshot<{ messages: PersistedMessage[]; hasMore: boolean }>(
-            `chat:messages:${targetId}`,
+          const cachedList = await getCachedSnapshot<ChatSession[]>(
+            account === 'default' ? 'chat:sessions' : `chat:sessions:${account}`,
           )
-          if (seq === selectSeqRef.current && cached?.messages?.length) {
-            loadMessages(cached.messages)
-            setHasMore(cached.hasMore)
-            oldestLoadedRef.current = cached.messages[0]?.created_at ?? null
-            pinToBottomRef.current = true
-            painted = true
-          }
-        } catch { /* sin snapshot — flujo normal */ }
+          if (seq !== selectSeqRef.current) return
+          const hit = cachedList?.find(s => s.id === targetId)
+          if (hit && activeSessionRef.current?.title === '…') setActiveSession(hit)
+        } catch { /* sin snapshot de lista */ }
       }
       if (seq !== selectSeqRef.current) return
-      if (!painted) setLoadingSession(true)
+      const painted = enMemoria || await pintarDesdeDisco(targetId, seq)
+      if (seq !== selectSeqRef.current) return
 
       // 2) UN round-trip: sesión + última página juntas (el SW pudo dejarla ya
       //    en el device al recibir el push — ver sw.js).
       try {
         const combo = await history.fetchSessionWithMessages(targetId, { limit: MESSAGES_PAGE_SIZE })
         if (seq !== selectSeqRef.current) return
-        if (!combo) {
+        if (!combo || combo.session.id !== targetId) {
           if (!painted) showChatError(tr('No pude cargar esa conversación. Reintenta en un momento.'))
           return
         }
@@ -1719,10 +2029,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         useAccountStore.getState().setAccount(toChatAccount(combo.session.account))
         // Mismo respeto al parcial en vuelo restaurado desde memoria que en
         // handleSelectSession: la BD todavía no lo tiene, pisarlo lo borraría.
-        const ultimo = messagesRef.current[messagesRef.current.length - 1]
-        const hayParcialVivo =
-          ultimo?.role === 'assistant' && ultimo.id.startsWith('a-') && !!ultimo.content.trim()
-        if (!chatLoadingRef.current && !hayParcialVivo) {
+        if (!ocupado() && !parcialLocal(vistaRef.current.messages)) {
           loadMessages(combo.messages)
           setHasMore(combo.hasMore)
           oldestLoadedRef.current = combo.messages[0]?.created_at ?? null
@@ -1731,7 +2038,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         // Mismo aviso de sesión fantasma que handleSelectSession (deep-link path).
         if (combo.messages.length === 0 && !combo.hasMore && !painted
           && Date.now() - new Date(combo.session.created_at).getTime() > 15 * 60_000) {
-          showChatError(tr('Esta conversación está vacía: su primer turno nunca llegó a completarse (probablemente el daemon estaba caído al enviarlo). Puedes borrarla desde el menú ⋯ del sidebar.'))
+          showChatError(tr('El primer mensaje quedó sin respuesta. Puedes volver a escribir aquí.'))
         }
         cacheSnapshot('chat', `chat:messages:${targetId}`, { messages: combo.messages, hasMore: combo.hasMore }).catch(() => {})
       } finally {
@@ -1744,8 +2051,12 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         })
       }
     },
-    [account, history, loadMessages, detachStream, setHasMore, resumeStream, handleSelectSession, showChatError, snapshotView, paintFromMemory, reconciliarParcial],
+    [account, history, loadMessages, cambiarVista, pintarDesdeDisco, setHasMore, resumeStream, handleSelectSession, showChatError, reconciliarParcial, ocupado, setActiveSession],
   )
+
+  // Nació con /model o /effort: toma el nombre del primer mensaje real (22 dic 2026).
+  const tituloVigente = (activeSession && history.sessions.find((s) => s.id === activeSession.id)?.title) ?? activeSession?.title
+  useTituloTrasComando({ sesion: activeSession, titulo: tituloVigente, mensajes: messages, completo: !loadingSession && !hasMoreHistory })
 
   // Hidratar la sesión provisional cuando la lista real llega (título/flags):
   // openSessionById pudo abrir con un placeholder antes de que existiera la lista.
@@ -1754,7 +2065,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (!current || (current.title !== '…' && current.title !== 'Conversación')) return
     const real = history.sessions.find((s) => s.id === current.id)
     if (real && real.title !== current.title) setActiveSession(real)
-  }, [history.sessions])
+  }, [history.sessions, setActiveSession])
 
   // Una conversación creada aquí deja de estar «por crear» cuando la nube ya la tiene. Antes conservaba la marca
   // mientras siguiera abierta y cada mensaje salía por la ruta del borrador, que suelta la pantalla al instante:
@@ -1765,16 +2076,15 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const real = history.sessions.find((s) => s.id === current.id && !s.pendingCreation)
     if (!real) return
     const confirmada = { ...current, ...real, pendingCreation: false }
-    activeSessionRef.current = confirmada
     setActiveSession(confirmada)
-  }, [history.sessions])
+  }, [history.sessions, setActiveSession])
 
   // Paginación hacia atrás: baja la página anterior y PREPENDEA conservando la
   // posición visual (anchor pre-paint arriba). Disparada por botón o al acercarse
   // al top del scroll.
   const loadOlderMessages = useCallback(async () => {
     const session = activeSession
-    if (!session || session.isSDKOnly) return
+    if (!session || session.isSDKOnly || activeSessionRef.current?.id !== session.id) return
     if (loadingOlderRef.current || !hasMoreRef.current || !oldestLoadedRef.current) return
     loadingOlderRef.current = true
     setLoadingOlder(true)
@@ -1802,6 +2112,10 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // Ref estable para que el scroll handler (deps []) pueda dispararla
   const loadOlderRef = useRef(loadOlderMessages)
   useEffect(() => { loadOlderRef.current = loadOlderMessages }, [loadOlderMessages])
+  // Una corrección cuyo original quedó en páginas anteriores: se traen solas para armar sus versiones. Cada página
+  // cambia `messages.length`; si una falla, no se insiste en bucle (queda «Ver mensajes anteriores»).
+  const faltanOriginales = faltantes.length > 0 && hasMoreHistory && !loadingSession
+  useEffect(() => { if (faltanOriginales) void loadOlderRef.current() }, [faltanOriginales, messages.length])
 
   // ── Recuperación al volver a la app (teléfono bloqueado / app en background) ──
   // Cuando el cliente se desconecta a mitad de un turno, ClaudeClaw termina en
@@ -1815,6 +2129,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const lastForegroundSyncRef = useRef(0)
   const refreshActiveSession = useCallback(async () => {
     const session = activeSessionRef.current
+    const seq = selectSeqRef.current
     if (!session) return
     if (chatLoadingRef.current) return // stream vivo en ESTE cliente: no pisar el turno en vuelo
     const now = Date.now()
@@ -1832,20 +2147,20 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
     // Reconciliación contra BD: solo sesiones Supabase (las SDK-only viven en el
     // transcript del daemon; su verdad se recarga al seleccionarlas).
-    if (session.isSDKOnly) return
+    if (seq !== selectSeqRef.current || session.isSDKOnly) return
     if (chatLoadingRef.current) return // el resume pudo enganchar un turno vivo
     try {
       const { messages: fresh, hasMore, error } = await history.loadMessages(session.id, { limit: MESSAGES_PAGE_SIZE })
       // El mundo pudo cambiar durante el fetch: sesión distinta o envío en curso
-      if (activeSessionRef.current?.id !== session.id || chatLoadingRef.current) return
+      if (seq !== selectSeqRef.current || activeSessionRef.current?.id !== session.id || ocupado()) return
       if (error || fresh.length === 0) return
       // Turno detacheado a medio stream (cambiaste de tab mientras Levy respondía):
       // el parcial local aún no existe en el server — reemplazar lo borraría de
       // pantalla. Merge aditivo; el resultado final llega por realtime/refetch.
-      const lastLocal = messagesRef.current[messagesRef.current.length - 1]
-      const hasDetachedPartial =
-        lastLocal?.role === 'assistant' && lastLocal.id.startsWith('a-') && !!lastLocal.content.trim()
-      if (isAtBottomRef.current && !hasDetachedPartial) {
+      // La respuesta de red no es instantánea. Tomar la posición vigente,
+      // incluida cualquier lectura manual iniciada durante la espera.
+      if (!lecturaRef.current || lecturaRef.current.hasta < Date.now()) cuidarLectura(false)
+      if (isAtBottomRef.current && !parcialLocal(vistaRef.current.messages)) {
         // En el fondo (caso normal al volver): estado 100% fiel al server —
         // incluye el turno que se completó mientras estabas fuera.
         loadMessages(fresh)
@@ -1868,24 +2183,61 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         }
       }
     } catch { /* red aún dormida al despertar — el próximo trigger reintenta */ }
-  }, [history, loadMessages, appendMessage, setHasMore, resumeStream])
+  }, [history, loadMessages, appendMessage, setHasMore, resumeStream, ocupado, cuidarLectura])
 
   useEffect(() => {
+    const alSalir = () => cuidarLectura(true)
+    const alEscalar = () => {
+      const el = messagesContainerRef.current
+      if (!el || modoHilo.current !== 'lectura' || !lecturaRef.current) return
+      // Chromium redondea scrollTop al cambiar de escala. Conservar el
+      // párrafo antes de que ese redondeo parezca una nueva lectura.
+      if (Math.abs(el.scrollTop - lastScrollTopRef.current) <= 0.5) {
+        lastScrollTopRef.current = el.scrollTop
+        afirmarLectura(el)
+      }
+    }
+    // La barra de audio movió el borde del hilo y el renglón ya volvió a su lugar en pantalla (ConservaRenglon): lo
+    // guardado se mide desde ese borde, así que se vuelve a tomar. Si no, el siguiente cambio lo correría esa altura.
+    const alAcomodar = () => {
+      const el = messagesContainerRef.current
+      if (!el) return
+      lastScrollTopRef.current = el.scrollTop
+      if (!lecturaRef.current) return
+      const punto = puntoDeLectura(el)
+      lecturaRef.current = punto ? { punto, hasta: lecturaRef.current.hasta } : null
+    }
     const onForeground = () => {
-      if (document.visibilityState === 'hidden') return
+      if (document.hidden) { alSalir(); return }
+      const el = messagesContainerRef.current
+      if (el && lecturaRef.current && lecturaRef.current.hasta >= Date.now()) {
+        if (modoHilo.current !== 'lectura') lecturaRef.current.hasta = Date.now() + 4000
+        afirmarLectura(el)
+      }
       refreshActiveSession()
     }
+    const hilo = messagesContainerRef.current
+    const gestos = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    const soltarRestauracion = () => { if (modoHilo.current !== 'lectura') soltarLectura() }
+    for (const evento of gestos) hilo?.addEventListener(evento, soltarRestauracion, { passive: true })
+    hilo?.addEventListener(HILO_ACOMODADO, alAcomodar)
+    window.addEventListener('blur', alSalir)
+    window.addEventListener('arbrain:ui-zoom', alEscalar)
     document.addEventListener('visibilitychange', onForeground)
     window.addEventListener('focus', onForeground)
     window.addEventListener('pageshow', onForeground) // bfcache restore (iOS PWA)
     window.addEventListener('online', onForeground)
     return () => {
+      for (const evento of gestos) hilo?.removeEventListener(evento, soltarRestauracion)
+      hilo?.removeEventListener(HILO_ACOMODADO, alAcomodar)
+      window.removeEventListener('blur', alSalir)
+      window.removeEventListener('arbrain:ui-zoom', alEscalar)
       document.removeEventListener('visibilitychange', onForeground)
       window.removeEventListener('focus', onForeground)
       window.removeEventListener('pageshow', onForeground)
       window.removeEventListener('online', onForeground)
     }
-  }, [refreshActiveSession])
+  }, [refreshActiveSession, cuidarLectura, afirmarLectura, soltarLectura])
 
   // ── Chat vivo (3 oct 2026): turnos que nacen sin que Daniel escriba ──
   // Un aviso de subagente, un Bash en segundo plano que termina o un despertador abren un turno en el
@@ -1898,6 +2250,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     let revisadoEn = 0
     const revisar = async () => {
       const session = activeSessionRef.current
+      const seq = selectSeqRef.current
       // Oculta no consulta; sin foco, cada ~5 s (shared/lib/reposo): sigue llegando, sin una consulta por segundo.
       // Teléfono (11 oct 2026, datos móviles): cada 3 s en vez de 1.2 s. Un turno que nace solo se pinta igual en
       // segundos y son ~60 % menos consultas. Escritorio y laptop siguen a 1.2 s.
@@ -1908,7 +2261,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         const res = await fetch('/api/chat/active', { cache: 'no-store' })
         const json = res.ok ? await res.json() as { available?: boolean; turns?: Array<{ conversationId?: string; account?: string; status?: string }> } : null
         const turno = json?.available ? json.turns?.find(t => t.conversationId === session.id) : undefined
-        if (!vivo || !turno || chatLoadingRef.current || activeSessionRef.current?.id !== session.id) return
+        if (!vivo || !turno || seq !== selectSeqRef.current || chatLoadingRef.current || activeSessionRef.current?.id !== session.id) return
         await resumeStream(session.id, turno.account ?? session.account ?? 'default')
       } catch { /* sin red: el siguiente pulso reintenta */ }
       finally { ocupado = false }
@@ -1922,7 +2275,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // scroll exacto — para que volver a /chat sea percepción de latencia CERO.
   // (snapshotView usa lastScrollTopRef y no el DOM ref justamente para esto: en
   // el cleanup del unmount el contenedor ya es null.)
-  useEffect(() => {
+  useLayoutEffect(() => {
     return () => { snapshotView() }
   }, [snapshotView])
 
@@ -1970,7 +2323,6 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     if (cached) {
       hasAutoLoaded.current = true
       restoredSessionIdRef.current = cached.scrollTop != null ? cached.session.id : null
-      activeSessionRef.current = cached.session
       setActiveSession(cached.session)
       // TEMPORAL: sincronizar el espacio de cuenta con la conversación restaurada.
       if (!cached.session.isSDKOnly) {
@@ -1980,6 +2332,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       oldestLoadedRef.current = cached.oldestLoaded
       restoreMessages(cached.messages, cached.suggestions)
       if (cached.scrollTop != null) {
+        lecturaRef.current = cached.punto ? { punto: cached.punto, hasta: Date.now() + 4000 } : null
         restoreScrollRef.current = cached.scrollTop
         isAtBottomRef.current = false
         setShowScrollBtn(true)
@@ -2000,14 +2353,14 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // hasAutoLoaded y el deep-link moría en una conversación nueva vacía.
     hasAutoLoaded.current = true
     void openSessionById(targetId)
-  }, [openSessionById, restoreMessages, refreshActiveSession, setHasMore])
+  }, [openSessionById, restoreMessages, refreshActiveSession, setHasMore, setActiveSession])
 
   const modeloPendienteRef = useRef<{ espacio: string; modelo: string } | null>(null)
   const recordarUsoRef = useRef<(cuenta: string) => void>(() => {})
   const handleNewChat = useCallback(async (opts?: { conservarCuenta?: boolean }) => {
     // La conversación que dejo se guarda: abrir una nueva no debe costarme volver
     // a la anterior (antes esto vaciaba el caché entero).
-    snapshotView()
+    cambiarVista(null)
     // Configuración → Modelo (2 oct 2026): la conversación nueva nace en el motor elegido. Sin
     // preferencia («Como está») no se toca el espacio activo. Cambiar de pestaña conserva su cuenta.
     // 3 oct 2026: nace con el ÚLTIMO modelo que Daniel usó; uno deshabilitado jamás (cae al primer encendido).
@@ -2023,15 +2376,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         setAccount(toChatAccount(inicio.cuenta))
       }
     }
-    // If streaming, detach it (let it continue in background)
-    detachStream()
-    setActiveSession(null)
-    clearMessages()
     try { sessionStorage.removeItem('mc_activeChatSessionId') } catch { /* ignore */ }
     scrollToMsgRef.current = null
-    anchorLockRef.current = null
-    anchorActiveRef.current = false
-    anchorPendingRef.current = false
     // Foco directo al composer — listo para escribir (paridad Claude/ChatGPT)
     requestAnimationFrame(() => textareaRef.current?.focus())
     try {
@@ -2041,7 +2387,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         body: JSON.stringify({ action: 'newchat' }),
       })
     } catch { /* ignore */ }
-  }, [clearMessages, detachStream, setAccount])
+  }, [cambiarVista, setAccount])
 
   // TEMPORAL (2026-07-08): cambiar de espacio de cuenta (Tú ↔ bro-claude). No se
   // puede cruzar el resume del SDK entre cuentas (transcripts viven por config
@@ -2157,49 +2503,148 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     setImageFiles([])
   }, [])
 
-  // Editing keeps the original history available; native execution forks first.
-  const handleSubmitEdit = async (rawText: string) => {
-    const finalText = rawText.trim()
-    const editId = editingMsgId
-    const session = activeSession
-    if (!editId || !finalText || !session || session.isSDKOnly) { handleCancelEdit(); return }
+  // ── Corregir un mensaje en su burbuja ──
+  const envioEdicionRef = useRef<string | null>(null)   // corrección mandada desde esta pantalla
+  const guardandoRef = useRef(false)
+  const porConfirmarRef = useRef<{ sesion: string; turnId: string } | null>(null) // detención pedida sin confirmar
+  const sendMessageRef = useRef(sendMessage)
+  sendMessageRef.current = sendMessage
+  const contenidoEdicion = encodeTextAttachments(edicion.value.texto, edicion.value.archivos).trim()
+  const desenlace = edicion.value.enviada && edicion.value.clave ? desenlaceEdicion(messages, edicion.value.clave, contenidoEdicion) : null
+  useEffect(() => {
+    // Ya se ve en el hilo: si después desaparece sin haberse aceptado (un rechazo no se guarda en la base), el editor vuelve.
+    if (desenlace && desenlace !== 'ausente') envioEdicionRef.current = null
+    // El servidor la tomó: hasta aquí se conserva el texto.
+    if (desenlace !== 'aceptada') return
+    composerDrafts.update(claveEdicion, SIN_EDICION, () => SIN_EDICION)
+  }, [desenlace, claveEdicion])
+  // Mandada y sin rastro tras reabrir la app: el editor vuelve con el texto, para que la persona decida.
+  const seExtravio = desenlace === 'ausente' && messages.length > 0 && envioEdicionRef.current !== edicion.value.clave && !loading && !despachando && !loadingSession
+    && !(activeSession && turnosActivos()?.get(activeSession.id))
+  const editandoClave = edicion.ready && edicion.value.clave && (!edicion.value.enviada || seExtravio) ? edicion.value.clave : null
+  const editandoRef = useRef(editandoClave)
+  editandoRef.current = editandoClave
 
-    const editIdx = messages.findIndex((m) => m.id === editId)
-    if (editIdx === -1) { handleCancelEdit(); return }
+  const cancelarEdicion = useCallback(() => {
+    if (guardandoRef.current) return
+    setErrorEdicion(null)
+    composerDrafts.update(claveEdicion, SIN_EDICION, () => SIN_EDICION)
+    textareaRef.current?.focus({ preventScroll: true })
+  }, [claveEdicion])
 
-    const originalText = messages[editIdx].content
-    if (!originalText.trim()) { handleCancelEdit(); return }
-    // Ocurrencia desde el final: cuántos mensajes de user NO-cron con ESTE MISMO
-    // texto hay desde el editado (inclusive) al final. Desempata duplicados en el
-    // daemon (que localiza el mensaje por contenido en el transcript del SDK).
-    const editOccurrenceFromEnd = messages
-      .slice(editIdx)
-      .filter((m) => m.role === 'user'
-        && (m.metadata as { source?: string } | undefined)?.source !== 'cron'
-        && m.content === originalText)
-      .length
-
-    setEditingMsgId(null)
-    setInput(''); setTextFiles([])
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      textareaRef.current.style.overflowY = ''   // vuelve al hidden del CSS
+  const abrirEdicion = useCallback((msg: ChatMessage) => {
+    if (!activeSessionRef.current || activeSessionRef.current.isSDKOnly || versionesRef.current.historica || guardandoRef.current || !esEditable(msg)) return
+    const clave = claveDeEdicion(msg)
+    if (editandoRef.current === clave) return
+    if (editandoRef.current) {
+      const abierta = composerDrafts.entry(claveEdicion, SIN_EDICION).value
+      const antes = vistaRef.current.messages.find(m => m.role === 'user' && claveDeEdicion(m) === editandoRef.current)
+      if (antes && encodeTextAttachments(abierta.texto, abierta.archivos).trim() !== antes.content.trim()) {
+        showChatError(tr('Tienes otra corrección abierta. Guárdala o cancélala antes de abrir esta.'))
+        return
+      }
     }
+    setErrorEdicion(null)
+    const { text, files } = decodeTextAttachments(msg.content)
+    composerDrafts.update(claveEdicion, SIN_EDICION, () => ({ clave, texto: text, archivos: files, enviada: false }))
+  }, [claveEdicion, showChatError])
 
-    isAtBottomRef.current = true
-    setShowScrollBtn(false)
-    anchorPendingRef.current = true
-    const effort = inferEffort(decodeTextAttachments(finalText).text)
-    sendMessage(finalText, {
-      chatSessionId: session.id,
-      sdkSessionId: session.sdkSessionId,
-      editOriginalText: originalText,
-      editTurnId: messages[editIdx].metadata?.turnId,
-      editOccurrenceFromEnd,
-      ...(effort && { effort }),
-      account: session.account ?? account,
-    })
+  /** Manda una corrección. Si Levy trabaja, primero confirma que terminó. Devuelve la causa si no salió; null si salió. */
+  const mandarCorreccion = async (clave: string, contenido: string, imagenes?: string, alSalir?: () => void): Promise<string | null> => {
+    const session = activeSession
+    if (guardandoRef.current) return tr('Ya se está guardando un cambio.')
+    if (!session || session.isSDKOnly) return tr('Esta conversación es de solo lectura.')
+    if (versionesRef.current.historica) return tr('Vuelve a la versión actual para guardar un cambio.')
+    // Un mensaje corregido es siempre un mensaje: «/clear» aquí sería una orden de control, no una corrección.
+    if (pareceComando(contenido)) return tr('Un mensaje corregido no puede empezar con un comando («/…»). Escríbelo en la caja de abajo o quita la diagonal.')
+    const { files } = decodeTextAttachments(contenido)
+    const malAdjunto = textAttachmentError(files)
+    if (malAdjunto) return malAdjunto
+    if (!objetivoDeEdicion(vistaRef.current.messages, clave)) return tr('El mensaje original no está cargado. Sube en la conversación hasta verlo y vuelve a intentar.')
+    if (reenganchando) return tr('Levy sigue trabajando y esta pantalla aún se está conectando con su turno. Tu cambio sigue aquí; reintenta en un momento.')
+    guardandoRef.current = true
+    try {
+      const pendiente = porConfirmarRef.current?.sesion === session.id ? porConfirmarRef.current.turnId : null
+      if (ocupado() || enviandoRef.current || pendiente) {
+        if (enviandoRef.current) return tr('Otro mensaje se está enviando. Tu cambio sigue aquí; reintenta en un momento.')
+        const turnId = ocupado() ? vistaRef.current.messages.findLast(m => m.metadata?.turnId && (m.streaming || m.role === 'user'))?.metadata?.turnId : pendiente
+        if (!turnId) return tr('No pude identificar el turno en curso. Detén a Levy y vuelve a guardar.')
+        setFaseEdicion('deteniendo')
+        porConfirmarRef.current = { sesion: session.id, turnId }
+        // La fila queda en pausa: si saliera sola al terminar el turno, correría junto con la corrección.
+        if (ocupado()) salidaRef.current?.detenidoAMano()
+        const fin = await terminarAntesDeEditar({
+          detener: () => pauseStreaming(),
+          estadoLocal: () => respuestaDe(vistaRef.current.messages, turnId)?.terminalStatus,
+          confirmar: () => confirmStopped({ chatSessionId: session.id, turnId, account: session.account ?? account }),
+          ocupado,
+        })
+        if (fin !== 'listo') return tr('No pude confirmar que Levy se detuvo, así que no guardé para no tener dos respuestas a la vez. Tu cambio sigue aquí.')
+        porConfirmarRef.current = null
+      }
+      if (activeSessionRef.current?.id !== session.id) return tr('Cambiaste de conversación antes de guardar. Tu cambio sigue aquí.')
+      if (ocupado() || enviandoRef.current) return tr('Otro mensaje salió antes. Tu cambio sigue aquí; reintenta cuando Levy termine.')
+      const crudos = vistaRef.current.messages
+      const objetivo = objetivoDeEdicion(crudos, clave)
+      if (!objetivo) return tr('El mensaje original no está cargado. Sube en la conversación hasta verlo y vuelve a intentar.')
+      alSalir?.()
+      setSeleccionVersion({})
+      isAtBottomRef.current = true
+      setShowScrollBtn(false)
+      anchorPendingRef.current = true
+      const effort = inferEffort(decodeTextAttachments(contenido).text)
+      void sendMessageRef.current(contenido, {
+        imageUrl: imagenes,
+        chatSessionId: session.id,
+        createConversation: session.pendingCreation,
+        sdkSessionId: session.sdkSessionId,
+        editOriginalText: objetivo.content,
+        editTurnId: objetivo.metadata?.turnId,
+        editOccurrenceFromEnd: ocurrenciaDesdeElFinal(crudos, versionesRef.current.visibles, objetivo),
+        ...(effort && { effort }),
+        account: session.account ?? account,
+      })
+      return null
+    } finally {
+      guardandoRef.current = false
+      setFaseEdicion('quieta')
+    }
   }
+  const guardarEdicion = async () => {
+    const borrador = composerDrafts.entry(claveEdicion, SIN_EDICION).value
+    if (!borrador.clave || guardandoRef.current) return
+    const clave = borrador.clave
+    const original = messages.find(m => m.role === 'user' && claveDeEdicion(m) === clave)
+    if (!original) { setErrorEdicion(tr('El mensaje original no está cargado. Sube en la conversación hasta verlo y vuelve a intentar.')); return }
+    setErrorEdicion(null)
+    const causa = await mandarCorreccion(clave, encodeTextAttachments(borrador.texto, borrador.archivos).trim(), original.imageUrl, () => {
+      envioEdicionRef.current = clave
+      composerDrafts.update(claveEdicion, SIN_EDICION, cur => ({ ...cur, enviada: true }))
+    })
+    // El aviso vive en la burbuja; si ya estás en otra conversación, el borrador espera en la suya.
+    if (causa && composerKeyRef.current === composerKey) setErrorEdicion(causa)
+  }
+  const guardarEdicionRef = useRef(guardarEdicion)
+  guardarEdicionRef.current = guardarEdicion
+  /** «Reintentar» sobre una corrección que falló: sale otra vez como corrección del mismo original, nunca como mensaje nuevo. */
+  const reintentarCorreccionRef = useRef<(m: ChatMessage) => void>(() => {})
+  reintentarCorreccionRef.current = (m: ChatMessage) => {
+    void mandarCorreccion(claveDeEdicion(m), m.content, m.imageUrl).then(causa => { if (causa) showChatError(causa, 10000) })
+  }
+
+  // ── Crear conversación desde aquí: copia hasta la respuesta de ese turno y la abre, como «Bifurcar» del menú ──
+  const [creandoConversacion, setCreandoConversacion] = useState(false)
+  const handleSelectSessionRef = useRef(handleSelectSession)
+  handleSelectSessionRef.current = handleSelectSession
+  const crearConversacion = useCallback(async (hastaTurnId: string) => {
+    const s = activeSessionRef.current
+    if (!s || !tieneMenu(s)) return
+    setCreandoConversacion(true)
+    try {
+      const r = await bifurcar(s, hastaTurnId)
+      if (r) await handleSelectSessionRef.current(r.sesion)
+    } finally { setCreandoConversacion(false) }
+  }, [])
 
   // Fotos cuentan como contenido: con algo en la caja el botón ENVÍA, nunca detiene.
   const hayParaEnviar = input.trim().length > 0 || textFiles.length > 0 || pendingImages.length > 0 || imagenesSubidas.length > 0
@@ -2230,37 +2675,67 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     }
     return { urls, fallos }
   }
+
+  // La creación entrega el id al envío aunque ya nos hayamos movido. Sólo
+  // la vista que la inició puede adoptarlo como selección y recordarlo.
+  const crearParaEnvio = async (title: string) => {
+    const seq = selectSeqRef.current
+    try {
+      const session = await history.createSession(title)
+      if (seq === selectSeqRef.current && !activeSessionRef.current) {
+        setActiveSession(session)
+        try {
+          localStorage.setItem('mc_lastChatSessionId', session.id)
+          sessionStorage.setItem('mc_activeChatSessionId', session.id)
+        } catch { /* storage lleno/privado */ }
+      }
+      return session
+    } catch (err) {
+      console.error('[ChatPanel] Failed to pre-create session:', err)
+      return null
+    }
+  }
+
   const handleSend = async (text?: string, opts?: { desdeCola?: boolean; imagenes?: string[]; context?: string }) => {
     const desdeCola = !!opts?.desdeCola
     if (!desdeCola && !composerDraft.ready) return
+    // Leyendo una versión anterior nada sale: el motor está en la actual y contestaría a otra cosa. El texto se conserva.
+    // La fila y las órdenes de control de la app («/goal clear») sí son de la conversación actual.
+    if (historica) {
+      if (desdeCola) setSeleccionVersion({})
+      else if (text === undefined || !pareceComando(text)) {
+        if (text?.trim()) redactarRef.current(text)
+        showChatError(tr('Estás leyendo una versión anterior. Vuelve a la actual o crea una conversación desde aquí para escribir.'), 8000)
+        return
+      }
+    }
+    // La conversación del TOQUE, antes de cualquier espera: si te cambias mientras se prepara o se sube algo, el
+    // mensaje sigue siendo de esta (15 dic 2026, lib/envio-tras-moverse).
+    const alTocar = draftScope.current
     // Imágenes que aún se leen/reducen: el envío espera a que entren al borrador (nunca sale sin ellas).
     if (!desdeCola && preparandoRef.current > 0) await preparacionRef.current
     // Una nota de voz que aún se transcribe tampoco se queda atrás: su texto sale con este mensaje.
     if (!desdeCola && audiosPendientesRef.current.size > 0) await Promise.allSettled([...audiosPendientesRef.current])
     // El borrador VIVO, no el del render: un segundo Enter o un doble clic antes de
     // repintar ya ve la caja vacía y no manda el mismo mensaje otra vez.
-    const outgoingKey = composerKey, outgoingScope = draftScope.current
+    const outgoingKey = composerKey, outgoingScope = alTocar
     const outgoingDraft = text === undefined ? composerDrafts.entry(outgoingKey, EMPTY_CHAT_DRAFT).value : null
     const msg = text ?? encodeTextAttachments(outgoingDraft!.input, outgoingDraft!.textFiles)
     const fotos = outgoingDraft?.imageFiles ?? []
     // Adjuntos ya subidos que volvieron de la fila para editarse: van primero, en su orden.
     const subidas = outgoingDraft?.imagenesSubidas ?? []
-    const editando = !!outgoingDraft?.editingMsgId
     const trabajando = loading || ocupado() || enviandoRef.current
     // El mismo texto de un turno que sigue sin resolverse no abre otro: duplicaría el trabajo (2 oct 2026).
-    if (!desdeCola && !editando && fotos.length === 0 && subidas.length === 0 && repiteTurnoEnCurso(messages, msg)) {
+    if (!desdeCola && fotos.length === 0 && subidas.length === 0 && repiteTurnoEnCurso(messages, msg)) {
       showChatError(tr('Ese mismo mensaje ya va en camino y Levy lo está trabajando. Su respuesta aparece aquí al terminar.'), 8000)
       return
     }
     const destino = destinoDelEnvio({
-      trabajando, desdeCola, editando,
+      trabajando, desdeCola,
       hayContenido: !!msg.trim() || fotos.length > 0 || subidas.length > 0 || !!opts?.imagenes?.length,
       filaEsperando: !desdeCola && cola.esperando(),
     })
-    if (destino === 'nada') {
-      if (editando && trabajando) showChatError(tr('Para editar un mensaje anterior espera a que Levy termine; lo que escribas nuevo sí entra a la fila.'))
-      return
-    }
+    if (destino === 'nada') return
     const vaciarCaja = () => {
       if (!outgoingDraft) return
       composerDrafts.clearIfUnchanged(outgoingKey, EMPTY_CHAT_DRAFT, outgoingDraft)
@@ -2270,6 +2745,34 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // Las fotos se suben ANTES de decidir el envío, con la caja ya vacía: se ve
     // enviado al instante y un segundo toque no puede repetirlo.
     let imageUrls: string[] = [...(opts?.imagenes ?? []), ...subidas]
+    // Te cambiaste de conversación antes de que saliera (15 dic 2026). Antes se cancelaba y el texto volvía a su caja
+    // («envío el mensaje, me paso a otra conversación, vuelvo y no se envió»). Ahora sale en SU conversación por la cola
+    // durable, sin pintar nada en la que tienes abierta; solo los comandos esperan en su caja.
+    const seMovio = () => !desdeCola && !!outgoingDraft && draftScope.current !== outgoingScope
+    const salida = () => salidaDelEnvio({ seMovio: seMovio(), editando: false, desdeCola, esComando: msg.trim().startsWith('/') })
+    const enSuConversacion = async (urls: string[]) => {
+      vaciarCaja()
+      const imageUrl = urls.length > 0 ? urls.join('\n') : undefined
+      const { imagenes, documentos } = separarAdjuntos(imageUrl)
+      const texto = msg.trim() || mensajePorDefecto(imagenes.length, documentos.length)
+      const effort = inferEffort(decodeTextAttachments(texto).text)
+      const sesion = activeSession ?? await history.createSession(textMessageTitle(texto)).catch(() => null)
+      const r = sesion
+        ? await enviarEnSegundoPlano(texto, { chatSessionId: sesion.id, account: activeSession?.account ?? outgoingScope.account, imageUrl, ...(effort && { effort }), createConversation: !activeSession || !!activeSession.pendingCreation })
+        : { ok: false as const, motivo: tr('no se pudo crear la conversación') }
+      if (!r.ok) {
+        devolverBorrador(outgoingKey, outgoingDraft!)
+        showChatError(tr('Tu mensaje no salió en la conversación desde donde lo enviaste ({motivo}); volvió a su caja.', { motivo: tr(r.motivo) }), 12000)
+      } else if (activeSession && tituloVigente && !hasMoreHistory) {
+        // Ya no está a la vista: el nombre del primer mensaje real se pone desde aquí.
+        const nombre = tituloEnVivo(tituloVigente, [...messages, { role: 'user', content: texto, timestamp: new Date() }], Date.now())
+        if (nombre) void titularTrasComando(activeSession.id, tituloVigente, nombre)
+      }
+    }
+    if (fotos.length === 0 && seMovio()) {
+      if (salida() === 'enviar-en-su-conversacion') await enSuConversacion(imageUrls)
+      return // Un comando: el borrador sigue intacto en su caja.
+    }
     if (fotos.length > 0) {
       vaciarCaja(); marcarEnvio()
       enviandoRef.current = true
@@ -2281,17 +2784,19 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         return // Nunca se manda un set incompleto.
       }
       imageUrls = [...imageUrls, ...subida.urls]
-      if (draftScope.current !== outgoingScope) { devolverBorrador(outgoingKey, outgoingDraft!); return } // Se queda en su conversación.
+      const trasSubir = salida()
+      if (trasSubir === 'enviar-en-su-conversacion') { await enSuConversacion(imageUrls); return }
+      if (trasSubir === 'devolver') { devolverBorrador(outgoingKey, outgoingDraft!); return } // La caja ya estaba vacía.
     }
     // Con Levy trabajando, o con la fila esperando su salida, todo entra a la fila
     // (en orden). Nunca interrumpe: detener es solo el botón con la caja vacía.
     // Se reevalúa aquí: durante la subida pudo arrancar un turno (la fila, otra pestaña).
-    if (destino === 'fila' || (!desdeCola && !editando && (loading || ocupado()))) {
+    if (destino === 'fila' || (!desdeCola && (loading || ocupado()))) {
       // Con fotos (1 nov 2026, opción B): viaja al servidor en el acto con su id y sale solo al cerrar el turno, aunque
       // estés en otra conversación o con la app cerrada. En la caja queda su espejo editable. La fila del dispositivo
       // sigue para lo demás: sin red, comandos, mientras un envío aún despacha o detrás de una fila que ya espera.
       const conversacion = activeSession?.id
-      if (!desdeCola && !editando && imageUrls.length > 0 && conversacion && !activeSession?.pendingCreation && isOnline() && !msg.trim().startsWith('/')
+      if (!desdeCola && imageUrls.length > 0 && conversacion && !activeSession?.pendingCreation && isOnline() && !msg.trim().startsWith('/')
         && loading && !despachando && !cola.esperando() && filaServidorRef.current) {
         const id = crypto.randomUUID()
         cola.encolarServidor(id, msg, imageUrls)
@@ -2302,7 +2807,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // Enter con Levy trabajando = el mensaje entra al turno EN CURSO (7 oct 2026, como Claude Code). La fila
       // del dispositivo queda para lo que no aplica: sin red, Codex, fotos, comandos o una fila que ya espera.
       if (puedeInyectar({ enLinea: isOnline(), motorCodex: !turnoInyectable(), conAdjuntos: imageUrls.length > 0, esComando: msg.trim().startsWith('/'),
-        editando, turnoVivo: loading && !despachando, conversacion: activeSession?.id }) && !cola.esperando()) {
+        editando: false, turnoVivo: loading && !despachando, conversacion: activeSession?.id }) && !cola.esperando()) {
         vaciarCaja(); marcarEnvio()
         if (await inyectar(msg)) return
         // No entró (el turno terminó en ese instante, sin red, rechazo): a la fila, como antes. No se pierde.
@@ -2312,12 +2817,6 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // Fila esperando y Levy libre: sale ya, con lo nuevo al final. El ref, no `loading`: tras subir fotos el
       // `loading` de este cierre es el del toque y el turno pudo terminar durante la subida (1 nov 2026).
       if (!ocupado()) soltarFilaRef.current()
-      return
-    }
-    // Modo edición: rebobina la conversación a este mensaje y reenvía (fork del
-    // contexto SDK). La fila nunca entra por aquí.
-    if (editando && !desdeCola) {
-      await handleSubmitEdit(msg)
       return
     }
     // /clear is handled locally — no need to round-trip to agent
@@ -2330,7 +2829,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     }
     // /model without args opens the picker
     if (msg.trim() === '/model') {
-      setShowModelPicker(true)
+      setEnfoqueSelector('modelo')
       setInput('')
       setPaletteQuery(null)
       setPaletteSelectedIndex(0)
@@ -2344,9 +2843,18 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       setPaletteSelectedIndex(0)
       return
     }
-    isAtBottomRef.current = true
-    setShowScrollBtn(false)
-    anchorPendingRef.current = true
+    // Compactar es mantenimiento del hilo. Si estás leyendo, la línea fija
+    // lleva el estado a la caja sin anclar el nuevo turno arriba de la pantalla.
+    if (esCompacto(msg)) {
+      pinSettleUntilRef.current = 0
+      anchorPendingRef.current = false
+      anchorActiveRef.current = false
+      cuidarLectura(false)
+    } else {
+      isAtBottomRef.current = true
+      setShowScrollBtn(false)
+      anchorPendingRef.current = true
+    }
 
     const imageUrl = imageUrls.length > 0 ? imageUrls.join('\n') : undefined
     const adjuntos = separarAdjuntos(imageUrl)
@@ -2359,7 +2867,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // lo que estés escribiendo en el composer.
     if (!desdeCola) {
       vaciarCaja(); marcarEnvio()
-      setShowModelPicker(false)
+      setEnfoqueSelector(null)
       setShowEffortSlider(false)
     }
 
@@ -2370,20 +2878,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // la UI ~200-500ms sin feedback (la latencia que se sentía al enviar).
     const sessionPromise = activeSession?.id
       ? undefined
-      : history.createSession(textMessageTitle(finalMsg))
-          .then((newSession) => {
-            // Ref PRIMERO: el onSave del stream en vuelo lee el ref al terminar —
-            // sin esto crearía una sesión duplicada (ver comentario de activeSessionRef).
-            activeSessionRef.current = newSession
-            setActiveSession(newSession)
-            localStorage.setItem('mc_lastChatSessionId', newSession.id)
-            try { sessionStorage.setItem('mc_activeChatSessionId', newSession.id) } catch { /* ignore */ }
-            return newSession
-          })
-          .catch((err) => {
-            console.error('[ChatPanel] Failed to pre-create session:', err)
-            return null
-          })
+      : crearParaEnvio(textMessageTitle(finalMsg))
 
     const effort = inferEffort(decodeTextAttachments(finalMsg).text)
     sendMessage(finalMsg, {
@@ -2403,6 +2898,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return
     if (paletteQuery !== null) {
       const filtered = comandosFiltrados
       if (e.key === 'Escape') {
@@ -2417,7 +2913,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setPaletteSelectedIndex((i) => Math.min(filtered.length - 1, i + 1))
+        setPaletteSelectedIndex((i) => Math.max(0, Math.min(filtered.length - 1, i + 1)))
         return
       }
       // Tab (o Enter) selecciona el comando resaltado — paridad con editores/CLIs.
@@ -2451,7 +2947,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       return
     }
     // ⌘↵ / Ctrl+↵ con el composer vacío acepta la opción recomendada de la caja de siguiente paso.
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !input.trim() && !loading) {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !input.trim() && !loading && !historica) {
       const recomendada = recomendadaDe(cajaSiguiente)
       if (recomendada) {
         e.preventDefault()
@@ -2493,7 +2989,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   const handleCommandSelect = (cmdName: string) => {
     if (cmdName === '/model') {
-      setShowModelPicker(true)
+      setEnfoqueSelector('modelo')
       setPaletteQuery(null)
       setPaletteSelectedIndex(0)
       setInput('')
@@ -2534,22 +3030,12 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const ensureCommandSession = (title: string) =>
     activeSessionRef.current?.id  // ref, no state: en combos secuenciales el state aún es stale
       ? undefined
-      : history.createSession(title)
-          .then((newSession) => {
-            activeSessionRef.current = newSession
-            setActiveSession(newSession)
-            localStorage.setItem('mc_lastChatSessionId', newSession.id)
-            try { sessionStorage.setItem('mc_activeChatSessionId', newSession.id) } catch { /* ignore */ }
-            return newSession
-          })
-          .catch((err) => {
-            console.error('[ChatPanel] Failed to pre-create session:', err)
-            return null
-          })
+      : crearParaEnvio(title)
 
   // Contexto de ESTA conversación: el último turno terminado que lo trae (cambia con la conversación y
   // al terminar cada turno). Sin dato del motor, el indicador no aparece.
-  const contextoConversacion = useMemo(() => contextoDeConversacion(messages), [messages])
+  // Leyendo una versión anterior, el indicador sigue diciendo lo que lleva el motor en la actual.
+  const contextoConversacion = useMemo(() => loadingSession ? null : contextoDeConversacion(historica ? ordenarPorTurno(plegarInyectadas(messages)) : visibles), [historica, messages, visibles, loadingSession])
 
   const handleEffortStopSelect = async (stop: EffortStop) => {
     if (stop === currentEffort) { setShowEffortSlider(false); return }
@@ -2623,6 +3109,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   }
 
   const handleVoiceNote = useCallback((transcription: string, audioUrl: string) => {
+    // En una versión anterior no se envía: lo dictado queda en la caja.
+    if (versionesRef.current.historica) { redactarRef.current(transcription); return }
     // Si al terminar de dictar Levy ya trabaja (salió la fila, otra pestaña), la nota
     // entra a la fila como texto: sendMessage la descartaría en silencio.
     if (ocupado() || enviandoRef.current || cola.esperando()) {
@@ -2641,18 +3129,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // antes una nota de voz en conversación nueva caía a la sesión global 'mc-web'.
     const sessionPromise = activeSession?.id
       ? undefined
-      : history.createSession(transcription.slice(0, 80) || tr('Nota de voz'))
-          .then((newSession) => {
-            activeSessionRef.current = newSession
-            setActiveSession(newSession)
-            localStorage.setItem('mc_lastChatSessionId', newSession.id)
-            try { sessionStorage.setItem('mc_activeChatSessionId', newSession.id) } catch { /* ignore */ }
-            return newSession
-          })
-          .catch((err) => {
-            console.error('[ChatPanel] Failed to pre-create session (voice):', err)
-            return null
-          })
+      : crearParaEnvio(transcription.slice(0, 80) || tr('Nota de voz'))
     sendMessage(`[Nota de voz]: ${transcription}`, {
       audioUrl,
       chatSessionId: activeSession?.id,
@@ -2665,7 +3142,12 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // Edición cliente (21 oct 2026): el dictado solo transcribe (no sube audio); sin texto no se manda nada.
   const llaveVoz = useLlaveVoz(EDICION_CLIENTE)
   // Ajustes › Mejoras › «Micrófono y + mientras trabaja»: apagada, el mic y el «+» esperan a que termine (como antes).
-  const micConTurno = useMejora('mic-con-turno')
+  const telefono = useIsMobile()
+  const [explorando, setExplorando] = useState(false)
+  useLayoutEffect(autoResizeTextarea, [explorando, autoResizeTextarea])
+  const [dictando, setDictando] = useState(false)
+  // Al volver de una vista con texto escrito, la grabación conserva el mismo nodo hasta terminar.
+  const micConTurno = useMejora('mic-con-turno') || explorando || dictando
   const notaVozCliente = useCallback((texto: string, audioUrl: string) => { if (texto.trim()) handleVoiceNote(texto, audioUrl) }, [handleVoiceNote])
   const irAjustesVoz = useCallback(() => {
     try { sessionStorage.setItem(MARCA_DESDE_MIC, '1') } catch { /* sin storage */ }
@@ -2674,66 +3156,25 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // ESC behavior:
   //   - Durante streaming NO hace nada (1 oct 2026): detener es solo el botón, con la caja vacía.
-  //   - Doble ESC sin streaming (<400ms entre presses): rewind del ultimo turn completado
-  //     (borra user msg + assistant msg del state local y de Supabase, restaura texto al input)
-  //
-  // Implementacion: handleRewindRef (siempre actualizado) evita re-mount del listener en cada
-  // setMessages durante SSE — sin esto, `messages` en deps montaria/desmontaria el handler 60+/seg.
+  //   - Corrigiendo un mensaje: Esc cancela la corrección.
+  //   - Doble ESC sin streaming (<400ms entre presses): abre la corrección del último mensaje a la vista. Hasta el
+  //     22 dic 2026 borraba el último turno del historial y de la base; ya no borra nada. Leyendo otra versión, nada.
   const lastEscPressRef = useRef<number>(0)
   const ESC_DOUBLE_TAP_MS = 400
 
-  const handleRewindRef = useRef<() => void>(() => {})
-  handleRewindRef.current = useCallback(async () => {
-    if (loading) return
-    if (!activeSession) return
-    if (activeSession.isSDKOnly) return  // SDK-only sessions son read-only desde MC
-    if (messages.length < 2) return
-
-    const lastMsg = messages[messages.length - 1]
-    const prevMsg = messages[messages.length - 2]
-
-    // Solo rewindear turnos completos: assistant terminado (no streaming, no error) seguido de user
-    if (lastMsg.role !== 'assistant' || lastMsg.streaming || lastMsg.error) return
-    if (prevMsg.role !== 'user') return
-    // Cron messages no son turnos del user — no aplica rewind
-    if ((prevMsg.metadata as { source?: string } | undefined)?.source === 'cron') return
-
-    const userText = prevMsg.content
-
-    // Optimistic UI: remover ambos del state, restaurar input (usa el mismo callback que rollback)
-    removeMessages([prevMsg.id, lastMsg.id])
-    onRestoreInputCb(userText)
-
-    // DELETE en Supabase (best-effort, NO revertir state si falla — UX del teclado debe ser instant)
-    // Edición cliente: sin base en el navegador; el turno se borra por su ruta (misma regla: best-effort).
-    if (EDICION_CLIENTE) {
-      const turnId = (lastMsg.metadata as { turnId?: string } | undefined)?.turnId ?? (prevMsg.metadata as { turnId?: string } | undefined)?.turnId
-      if (turnId) void fetch(`/api/chat/sessions/${encodeURIComponent(activeSession.id)}/messages?turnId=${encodeURIComponent(turnId)}`, { method: 'DELETE' }).catch(() => {})
-      return
-    }
-    try {
-      const supabase = createClient()
-      const { error } = await supabase
-        .from('chat_messages')
-        .delete()
-        .in('id', [prevMsg.id, lastMsg.id])
-      if (error) console.error('[ChatPanel] handleRewindLastTurn delete error:', error)
-    } catch (err) {
-      console.error('[ChatPanel] handleRewindLastTurn exception:', err)
-    }
-  }, [loading, activeSession, messages, removeMessages, onRestoreInputCb])
+  const editarUltimoRef = useRef<() => void>(() => {})
+  editarUltimoRef.current = () => {
+    const ultimo = historica ? null : ultimoEditable(visibles)
+    if (ultimo) abrirEdicion(ultimo)
+  }
 
   // Track palette open state via ref para evitar re-mount del listener cuando paletteQuery cambia
   // (cada keystroke en el palette muta state). El listener no necesita re-registrarse para leer el ref.
   const paletteOpenRef = useRef(false)
   useEffect(() => { paletteOpenRef.current = paletteQuery !== null }, [paletteQuery])
-  // Ref para leer el estado de edición dentro del handler global sin re-montarlo.
-  const editingMsgIdRef = useRef<string | null>(null)
-  useEffect(() => { editingMsgIdRef.current = editingMsgId }, [editingMsgId])
-
   useEffect(() => {
     const handler = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
 
       // Si el palette de slash commands esta abierto, su propio handleKeyDown se encarga de cerrarlo.
       // No queremos que el global handler marque timestamp ni haga rewind — falsos positivos garantizados.
@@ -2747,21 +3188,20 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         return
       }
 
-      // Editando un mensaje (sin streaming): Esc cancela la edición, NO rebobina.
-      if (editingMsgIdRef.current) {
+      if (editandoRef.current) {
         e.preventDefault()
         lastEscPressRef.current = 0
-        handleCancelEdit()
+        cancelarEdicion()
         return
       }
 
-      // Sin streaming: detectar doble-tap para rewind del ultimo turn
+      // Sin streaming: detectar doble-tap para corregir el último mensaje
       const now = Date.now()
       const elapsed = now - lastEscPressRef.current
       if (elapsed < ESC_DOUBLE_TAP_MS) {
         e.preventDefault()
         lastEscPressRef.current = 0
-        handleRewindRef.current?.()
+        editarUltimoRef.current()
       } else {
         // Primer ESC: marcar timestamp, esperar segundo
         lastEscPressRef.current = now
@@ -2769,7 +3209,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [loading, stopStreaming, handleCancelEdit])  // sin handleRewindRef ni paletteQuery en deps (ref pattern)
+  }, [loading, cancelarEdicion])  // sin editarUltimoRef ni paletteQuery en deps (ref pattern)
 
   // La preferencia de modelo de las conversaciones nuevas (Configuración → Modelo) se lee una vez.
   useEffect(() => { void usePreferenciaMotor.getState().cargar(); void useCatalogoModelos.getState().cargar(); void useProveedores.getState().cargar() }, [])
@@ -2794,11 +3234,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     } else if (!inicio.cuenta && !espacioVigente(catalogoModelos, account)) setAccount('default')
   }, [catalogoModelos, preferenciaUso, estadoPreferencia, proveedores, estadoProveedores, activeSession, messages.length, account, setAccount])
 
-  // El chip al estilo T3 Code: proveedor (marca), modelo y esfuerzo, todo con datos vivos de /proveedores.
+  // El nombre y el esfuerzo salen del catálogo vivo. El proveedor queda en el título y la etiqueta accesible.
   const proveedorActivo = useMemo(() => proveedorDelEspacio(proveedores ?? [], account), [proveedores, account])
   const textoChip = useMemo(() => {
     const vivo = modeloDelEspacio(proveedorActivo, account, currentModel)
-    const modelo = account === 'abliterated' ? 'DeepSeek abliterated · sin filtro' : vivo?.nombre ?? modelDisplayName(currentModel) ?? tr('Modelo')
+    const modelo = account === 'abliterated' ? 'DeepSeek V4.1 Flash 1214 Uncensored · sin filtro' : vivo?.nombre ?? modelDisplayName(currentModel) ?? tr('Modelo')
     const esfuerzo = account === 'abliterated' ? null : currentEffort ? `${effortLabel(currentEffort)}${ultracode ? ' · Ultracode' : ''}${fast ? ' · ⚡' : ''}` : ultracode ? 'Ultracode' : null
     const proveedor = proveedorActivo ? nombreProveedor(proveedorActivo) : CHAT_TABS.find(t => t.id === account)?.label ?? account
     return { modelo, esfuerzo, completo: [proveedor, modelo, esfuerzo].filter(Boolean).join(' · ') }
@@ -2810,9 +3250,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       if (!(MAC_TECLADO ? e.metaKey : e.ctrlKey) || !e.shiftKey || e.altKey || e.repeat) return
       if (e.code !== 'KeyM' && e.code !== 'KeyE') return
       e.preventDefault()
-      if (e.code === 'KeyE') { setEnfoqueSelector('esfuerzo'); setShowModelPicker(true); return }
-      setEnfoqueSelector('modelo')
-      setShowModelPicker(v => !v)
+      if (e.code === 'KeyE') { setEnfoqueSelector('esfuerzo'); return }
+      setEnfoqueSelector(v => v === 'modelo' ? null : 'modelo')
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
@@ -2845,7 +3284,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // Header móvil: tap en "Levy / <modelo>" → abre el selector de modelos
   useEffect(() => {
-    const handler = () => setShowModelPicker(true)
+    const handler = () => setEnfoqueSelector('modelo')
     window.addEventListener('openclaw:open-model-picker', handler)
     return () => window.removeEventListener('openclaw:open-model-picker', handler)
   }, [])
@@ -2872,7 +3311,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   // «Recientes» de la barra lateral (1 oct): publica la lista que ya cargó este panel
   // y abre la que Daniel elige ahí (mismo camino que el toque de un push).
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Crons = transcripts del daemon, no conversaciones de Arbrain: no se publican (1 oct).
     if (showCronsTab) return
     useRecientesStore.getState().publicar(recientes(sesionesDeLista), activeSession?.id ?? null)
@@ -2926,17 +3365,15 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const handler = (e: Event) => {
       const c = (e as CustomEvent<CambioSesion>).detail
       if (!c || c.tipo !== 'quitada' || c.id !== activeSessionRef.current?.id) return
-      detachStream()
+      cambiarVista(null, false)
       dropChatView(c.id)
-      setActiveSession(null)
-      clearMessages()
       scrollToMsgRef.current = null
       try { sessionStorage.removeItem('mc_activeChatSessionId') } catch { /* ignore */ }
       try { if (localStorage.getItem('mc_lastChatSessionId') === c.id) localStorage.removeItem('mc_lastChatSessionId') } catch { /* ignore */ }
     }
     window.addEventListener(EVENTO_CAMBIO_SESION, handler)
     return () => window.removeEventListener(EVENTO_CAMBIO_SESION, handler)
-  }, [detachStream, clearMessages])
+  }, [cambiarVista])
 
   // Realtime subscription: listen for new chat_messages on the active session
   useEffect(() => {
@@ -2953,6 +3390,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
           filter: `session_id=eq.${activeSession.id}`,
         },
         (payload) => {
+          if (activeSessionRef.current?.id !== activeSession.id || payload.new.session_id !== activeSession.id) return
           const row = payload.new as {
             id: string
             role: 'user' | 'assistant'
@@ -3036,7 +3474,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   const turnoEnCurso = loading || despachando
   useSyncExternalStore(suscribirTurnosActivos, versionTurnosActivos, versionTurnosActivos)
   const ultimoMensaje = messages[messages.length - 1]
-  const reenganchando = turnoSinEnganchar({ estado: activeSession ? turnosActivos()?.get(activeSession.id) : undefined, siguiendo: turnoEnCurso, ultimo: ultimoMensaje })
+  const estadoJournal = activeSession ? turnosActivos()?.get(activeSession.id) : undefined
+  const reenganchando = turnoSinEnganchar({ estado: estadoJournal, siguiendo: turnoEnCurso, ultimo: ultimoMensaje })
   const hayDelDispositivo = cola.items.some(x => !x.servidor)
   // Solo se toma la fila cuando el envío es posible: si el chat volvió a ocuparse o el
   // borrador aún no carga, handleSend saldría sin enviar y la fila ya estaría vacía.
@@ -3135,8 +3574,6 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
   // en el mismo tick: nunca queda medio mensaje arriba ni sale dos veces (12 oct 2026).
   const editarDeFila = useCallback((id?: string) => {
     if (!composerDraft.ready) return // Con el borrador aún cargando, escribir lo pisaría: la fila no se toca.
-    // Editar un mensaje anterior reenvía solo texto: sus fotos se perderían. Se queda en la fila hasta terminar.
-    if (composerDraft.value.editingMsgId) { showChatError(tr('Termina o cancela la edición del mensaje anterior antes de traer uno de la fila.')); return }
     const traer = (cual?: string) => {
       const item = colaRef.current.sacar(cual); if (!item) return
       composerDrafts.update(composerKeyRef.current, EMPTY_CHAT_DRAFT, cur => devolverAlComposer(cur, item))
@@ -3146,7 +3583,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     const objetivo = id ? cola.items.find(x => x.id === id) : cola.items.at(-1)
     if (objetivo?.servidor) { void retirarDelServidor(objetivo.id).then(ok => { if (ok) traer(objetivo.id) }); return }
     traer(id)
-  }, [cola.items, composerDraft.ready, composerDraft.value.editingMsgId, showChatError, retirarDelServidor])
+  }, [cola.items, composerDraft.ready, retirarDelServidor])
   // La Cabina: un botón dentro de una vista («Atiéndelo con Levy») envía su
   // pedido como mensaje del dueño, sin copiar y pegar.
   useEffect(() => {
@@ -3218,7 +3655,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     // que su respuesta, y el turno que transmite siempre al final. Un mensaje re-insertado por realtime, o un
     // par que el webhook guardó al terminar, ya no se cuela después del turno siguiente (lib/orden-turnos).
     // Filas de Daniel que entraron a mitad de un turno se pintan dentro de su actividad (lib/inyecciones).
-    const ordered = hiloLimpio(ordenarPorTurno(plegarInyectadas(messages)))
+    const ordered = hiloLimpio(visibles)
+    const conMenu = !!activeSession && tieneMenu(activeSession)
 
     for (let i = 0; i < ordered.length; i++) {
       const msg = ordered[i]
@@ -3236,10 +3674,20 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       // para mensajes recién llegados (timestamp fresco) — cargar una sesión
       // vieja NO dispara 60 animaciones.
       const sameRole = prevRole === msg.role
-      const isFresh = now - msg.timestamp.getTime() < 3000
-      const retryText = msg.role === 'assistant' && msg.error && ordered[i - 1]?.role === 'user'
-        && (ordered[i - 1].metadata as { source?: string } | undefined)?.source !== 'cron'
-        ? ordered[i - 1].content
+      const isFresh = now - msg.timestamp.getTime() < 3000 && !msg.compact && !msg.solicitaCompacto
+        && !(msg.role === 'user' && esCompacto(msg.content))
+      const previo = ordered[i - 1]
+      const retryText = !historica && msg.role === 'assistant' && (msg.error || cierreDelTurno(msg) === 'fallo') && previo?.role === 'user'
+        && (previo.metadata as { source?: string } | undefined)?.source !== 'cron'
+        ? previo.content
+        : undefined
+      const reintentar = previo && editaA(previo) ? () => reintentarCorreccionRef.current(previo) : onRetryCb
+      const deVersion = versiones.get(msg.metadata?.turnId ?? '')
+      const version = deVersion && deVersion.ids.length > 1 ? { indice: deVersion.indice, total: deVersion.ids.length, raiz: deVersion.raiz, onIr: irAVersion } : undefined
+      const editor = msg.role === 'user' && editandoClave === claveDeEdicion(msg) && !historica
+        ? <EditorMensaje borrador={claveEdicion} original={msg.content} trabajando={loading || despachando} fase={faseEdicion}
+            error={errorEdicion ?? (seExtravio ? tr('No encontré este cambio en la conversación. Revísalo antes de guardarlo otra vez.') : null)}
+            onGuardar={() => void guardarEdicionRef.current()} onCancelar={cancelarEdicion} />
         : undefined
       // Render diferido (LazyMessage): solo la COLA de la conversación paga el
       // parseo markdown/highlight al abrir — el resto se materializa al
@@ -3249,36 +3697,36 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       const bubble = (
         <MessageBubble
           msg={msg}
+          leyendoDesde={tramoLeido?.id === msg.id ? tramoLeido.desde : undefined}
           isFresh={isFresh}
           onAnswerQuestion={answerQuestion}
           retryText={retryText}
-          onRetry={retryText ? onRetryCb : undefined}
-          onEdit={msg.role === 'user' && (msg.metadata as { source?: string } | undefined)?.source !== 'cron' ? handleStartEdit : undefined}
+          onRetry={retryText ? reintentar : undefined}
+          onEdit={!historica && !activeSession?.isSDKOnly && esEditable(msg) ? abrirEdicion : undefined}
+          editor={editor}
+          version={version}
+          onCrearConversacion={conMenu && msg.role === 'assistant' && !msg.streaming ? crearConversacion : undefined}
           connection={msg.streaming ? connection : undefined}
           conversacion={activeSession?.id ?? null}
         />
       )
       items.push(
         <div
-          key={msg.id}
+          // Entre versiones el mensaje es el mismo nodo: el foco del teclado sigue en ‹ ›.
+          key={msg.role === 'user' && version ? `v:${version.raiz}` : msg.id}
           data-msg-id={msg.id}
           data-msg-role={msg.role}
           data-msg-streaming={msg.streaming || undefined}
-          className={`${items.length === 0 ? '' : sameRole ? 'mt-1.5' : 'mt-5'} rounded-2xl transition-colors duration-700 ${highlightMsgId === msg.id ? 'bg-brand/[0.08] ring-1 ring-inset ring-brand/30' : ''}`}
+          className={`${items.length === 0 ? '' : sameRole ? 'mt-1.5' : 'mt-3'} rounded-2xl transition-colors duration-700 ${highlightMsgId === msg.id ? 'bg-brand/[0.08] ring-1 ring-inset ring-brand/30' : ''}`}
         >
-          {msg.compact && (
-            <CompactSeparator
-              tokensBefore={msg.compact.tokensBefore}
-              tokensAfter={msg.compact.tokensAfter}
-            />
-          )}
-          <LazyMessage text={msg.content} eager={eager}>{bubble}</LazyMessage>
+          <LazyMessage text={msg} eager={eager}>{bubble}</LazyMessage>
         </div>
       )
       prevRole = msg.role
     }
     return items
-  }, [messages, answerQuestion, onRetryCb, highlightMsgId, handleStartEdit, connection, activeSession?.id])
+  }, [visibles, versiones, historica, tramoLeido, answerQuestion, onRetryCb, highlightMsgId, abrirEdicion, cancelarEdicion, crearConversacion, irAVersion, connection, activeSession,
+    editandoClave, claveEdicion, faseEdicion, errorEdicion, seExtravio, loading, despachando])
   // Los mensajes que ya se pintaron dejan de costar layout mientras están lejos de la pantalla (useFueraDeVista).
   useFueraDeVista(messagesContentRef, messagesList)
   // Vigía del hilo (12 oct 2026, ver lib/hilo-vigia.ts): al abrir o restaurar una conversación, si a los 1.5 s hay
@@ -3340,6 +3788,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     </button>
   ) : (
     <VoiceInput
+      key="dictado"
+      onEstado={estado => setDictando(estado === 'recording' || estado === 'processing')}
       onVoiceNote={recibirNotaVoz}
       disabled={loadingSession}
       soloTexto={EDICION_CLIENTE || !enviaVoz}
@@ -3350,6 +3800,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
     />
   )
 
+  // De la versión que se lee, su última respuesta terminada: hasta ahí llega la conversación nueva.
+  const hastaHistorica = historica ? visibles.findLast(m => m.role === 'assistant' && !m.streaming && m.metadata?.turnId)?.metadata?.turnId : undefined
   const liveActions = useRef({ send: handleSend, interrupt: pauseStreaming, newChat: handleNewChat, answerQuestion })
   liveActions.current = { send: handleSend, interrupt: pauseStreaming, newChat: handleNewChat, answerQuestion }
   useEffect(() => {
@@ -3359,6 +3811,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
   return (
     <AudioProvider>
+    <EspacioChat alExplorar={setExplorando} sesion={composerKey} hilo={messagesContainerRef}>
     <div className="flex h-full min-h-0 overflow-hidden relative bg-background/40">
       {/* Mobile overlay backdrop */}
       {chatSessionsPanelOpen && (
@@ -3397,62 +3850,53 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
       {/* Chat area */}
       <div ref={chatAreaRef} className="chat-area flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
         {/* Cabecera del chat (1 oct, pedido del dueño): dos botones, nueva conversación y el
-            panel a la derecha. Levy al centro abre la lista de conversaciones; el modelo se
+            panel a la derecha. Levy al centro abre Live y la actividad abre el Taller. El modelo se
             cambia en el composer. Solo escritorio: en el teléfono la pinta el Header global. `solo-escritorio` (8 nov 2026):
             un iPhone en horizontal mide ≥ 768 px de ancho y `md:flex` la prendía junto al Header global (cabecera doble);
             esa clase la apaga con el mismo criterio de «teléfono» que usa el shell (CONSULTA_TELEFONO). */}
-        <div data-cabecera-chat className="solo-escritorio titanium-header shrink-0 relative hidden md:flex items-center justify-end px-4 py-3 border-b border-border-subtle z-10">
-          <div className="absolute left-1/2 -translate-x-1/2 flex w-max items-center gap-2.5 pointer-events-auto select-none">
+        <div data-cabecera-chat data-tauri-drag-region={barraFundida ? '' : undefined} className="solo-escritorio titanium-header shrink-0 relative hidden md:flex items-center justify-end border-b border-border-subtle z-10">
+          <div data-identidad-chat className="absolute left-1/2 -translate-x-1/2 flex w-max items-center gap-2.5 pointer-events-auto select-none">
             {/* 4 oct 2026, pedido del dueño: todo el bloque de Levy (foto + nombre) es un solo botón,
                 hablar con Levy en persona (avatar 3D con voz, pestaña Live). La lista de conversaciones
                 es la barra izquierda; cuenta y modelo viven en la píldora del composer. */}
-            <button
+            {EDICION_CLIENTE ? (
+              <span data-identidad-cliente className="inline-flex min-w-0 items-center gap-2.5 py-1">
+                <Retrato agente="levy" size={32} className="shrink-0 rounded-full" />
+                <span className="truncate text-sm font-semibold text-foreground">Levy<CuentaChat /></span>
+              </span>
+            ) : <button
               onClick={() => window.dispatchEvent(new Event('openclaw:go-live'))}
               onPointerEnter={() => window.dispatchEvent(new Event('openclaw:prepare-live'))}
               onFocus={() => window.dispatchEvent(new Event('openclaw:prepare-live'))}
               onTouchStart={() => window.dispatchEvent(new Event('openclaw:prepare-live'))}
               className="flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-card-hover active:scale-[0.98] transition-all"
-              title={tr('Hablar con Levy en persona')}
-              aria-label={tr('Hablar con Levy en persona')}
+              title={tituloLevy}
+              aria-label={tituloLevy}
             >
-              <span className="relative shrink-0">
-                <Retrato agente="levy" size={32} prioridad className="w-8 h-8 rounded-full object-cover border border-primary/40 shadow-depth-rest-soft" />
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-success border border-background" />
-              </span>
-              <span className="text-[length:var(--tam-prosa-sans)] font-semibold text-foreground">Levy</span>
-            </button>
+              <Retrato agente="levy" size={34} prioridad className="shrink-0 rounded-full object-cover border border-primary/40 shadow-depth-rest-soft" />
+              <span className="text-left text-base font-semibold text-foreground">Levy</span>
+            </button>}
+          </div>
+          <div data-actividad-chat>
             <AgentesTrabajando compacta={encabezadoAngosto} />
           </div>
 
+          <AccesoConversaciones />
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => handleNewChat()}
+              data-crear-en-cabecera onClick={() => handleNewChat()}
               title={tr('Nueva conversación')}
               aria-label={tr('Nueva conversación')}
               className="icon-btn"
             >
               <Plus size={17} />
             </button>
-            {headerAction}
           </div>
         </div>
+        {/* Fuera del vidrio de la cabecera, que crea su propio marco para los
+            elementos fijos. La misma tecla conserva posición y foco al abrir. */}
+        {headerAction && !liveMode && <div data-accion-panel className="solo-escritorio hidden md:flex">{headerAction}</div>}
 
-        {/* TEMPORAL (2026-07-08): banner de cuenta activa. Siempre visible (desktop
-            y móvil) mientras chateas en la segunda cuenta, para que nunca haya
-            duda de qué suscripción factura el turno. Se oculta en el espacio 'Tú'. */}
-        {connection === 'online' && account === 'bro' && (
-          <div className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-1.5 bg-brand/10 border-b border-brand/20 text-[11px] text-brand-ink">
-            <span className="w-1.5 h-1.5 rounded-full bg-success" />
-            <span>Corriendo en <strong className="font-semibold">bro-claude</strong> · {bannerCuenta('bro')}</span>
-          </div>
-        )}
-        {/* Espacio codex (4 sep 2026): Levy sobre OpenAI vía Codex CLI, ChatGPT Pro del dueño. */}
-        {connection === 'online' && account === 'codex' && (
-          <div className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-1.5 bg-emerald-500/10 border-b border-emerald-500/20 text-[11px] text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>Corriendo en <strong className="font-semibold">codex</strong> · OpenAI con tu ChatGPT Pro</span>
-          </div>
-        )}
         {/* Estado de la CONEXIÓN del teléfono (M2): separado de la actividad del
             agente. El host sigue trabajando sin este stream; al volver la red el
             reenganche recupera lo que falte. */}
@@ -3466,27 +3910,21 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         )}
         {/* Salud del servidor (24 nov 2026): solo si una causa necesita el toque del dueño, con un botón. */}
         {connection === 'online' && <SaludServidorAviso refrescar={loading} />}
-        {/* Espacio yt (6 sep 2026): mismo motor Codex, la segunda cuenta de OpenAI. */}
-        {connection === 'online' && account === 'yt' && (
-          <div className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-1.5 bg-cyan-500/10 border-b border-cyan-500/20 text-[11px] text-cyan-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-            <span>Corriendo en <strong className="font-semibold">yt</strong> · {bannerCuenta('yt')}</span>
-          </div>
-        )}
-
         {/* Global audio bar — appears when audio is playing */}
         <GlobalAudioBar />
 
-        {/* Barra flotante de lectura por voz del dispositivo (⏮ ⏯ ⏭ · velocidad · ✕) */}
-        <ChatSpeechBar />
-        <LectorPosicion sessionId={activeSession?.pendingCreation ? null : activeSession?.id} messageIds={messages.map(m => m.id)} />
+        <LectorPosicion sessionId={activeSession?.pendingCreation ? null : activeSession?.id} messageIds={visibles.map(m => m.id)} />
         <TtsProbeOverlay />
 
+        <GaleriaChat />
         {/* Messages */}
-        <div className="relative flex-1 min-h-0">
+        <div data-escenario className="relative flex-1 min-h-0">
+          <VistaDelChat />
           <div
             ref={messagesContainerRef}
             data-arbrain-scroll="chat"
+            data-chat-session={activeSession?.id}
+            tabIndex={0}
             onScroll={handleMessagesScroll}
             data-scroll-region
             className="absolute inset-0 overflow-y-auto overflow-x-hidden px-4 pt-4 pb-4"
@@ -3496,7 +3934,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
               // reales están dominadas por respuestas de Levy (menos reflow).
               <div className="chat-prose flex flex-col gap-3">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className={`h-10 rounded-2xl bg-card animate-pulse ${i === 2 ? 'w-1/2' : 'w-3/4'}`} />
+                  <div key={i} className={`h-10 rounded-2xl bg-card motion-safe:animate-pulse ${i === 2 ? 'w-1/2' : 'w-3/4'}`} />
                 ))}
               </div>
             ) : messages.length === 0 && !loading ? (
@@ -3504,9 +3942,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
               // según la hora, el rostro de Levy como sello y el campo justo debajo
               // (en escritorio el composer sube a acompañarlo; en el teléfono se queda
               // abajo, al alcance del pulgar). Atajos sin emoji, en una sola línea tranquila.
-              <div className="chat-vacio flex flex-col items-center justify-end h-full text-center px-6 pb-6 md:pb-8">
+              <div className="chat-vacio flex flex-col items-center justify-end min-h-full text-center px-6 pb-6 md:pb-8">
                 <div className="chat-vacio-titular">
-                  {!liveMode && <LevyFace className="chat-vacio-sello shrink-0 border border-brand/25" />}
+                  {!liveMode && (EDICION_CLIENTE
+                    ? <Retrato agente="levy" size={44} className="chat-vacio-sello shrink-0" />
+                    : <LevyFace className="chat-vacio-sello shrink-0 border border-brand/25" />)}
                   <p className="chat-vacio-saludo" suppressHydrationWarning>
                     {saludoPorHora()}{profile?.full_name && !(EDICION_CLIENTE && profile.full_name === NOMBRE_SIN_DAR) ? `, ${profile.full_name.split(' ')[0]}` : ''}
                   </p>
@@ -3541,7 +3981,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                     </button>
                   </div>
                 )}
-                <HiloSeguro sessionId={activeSession?.id ?? null}><CabinaProvider messages={messages}>{messagesList}</CabinaProvider></HiloSeguro>
+                <HiloSeguro sessionId={activeSession?.id ?? null}><CabinaProvider messages={visibles}>{messagesList}</CabinaProvider></HiloSeguro>
 
                 {/* Edición cliente (v1.1): bajo el primer mensaje de Levy, sus tres pedidos son botones de un clic que
                     envían ese mensaje tal cual. Desaparecen en cuanto la persona escribe o toca uno. */}
@@ -3566,11 +4006,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 {EDICION_CLIENTE && !loading && <BarraTour sesionId={activeSession?.id ?? null} onMensaje={alCapituloTour} onEnCurso={setTourEnCurso} />}
 
                 {/* Caja de siguiente paso que escribió Levy (23 nov 2026): cuando existe, reemplaza las chips del SDK. */}
-                {!loading && cajaSiguiente && <CajaSiguiente caja={cajaSiguiente} onElegir={(m) => handleSend(m)} />}
+                {!loading && !historica && cajaSiguiente && <CajaSiguiente caja={cajaSiguiente} onElegir={(m) => handleSend(m)} />}
 
                 {/* Follow-up suggestions (promptSuggestions del SDK) — chips
                     tocables bajo el último mensaje, solo cuando el turno terminó. */}
-                {!loading && !cajaSiguiente && suggestions.length > 0 && (
+                {!loading && !historica && !cajaSiguiente && suggestions.length > 0 && (
                   <div aria-hidden className="flex flex-wrap gap-1.5 pt-2">
                     {suggestions.map((s) => (
                       <button
@@ -3587,14 +4027,13 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                     ))}
                   </div>
                 )}
-
-                {/* Spacer del turno anclado — reserva viewport para la respuesta.
-                    Altura manejada imperativamente (updateTurnSpacer) para no
-                    re-renderizar la lista en cada delta del stream. */}
-                <div ref={turnSpacerRef} aria-hidden className="shrink-0" />
               </div>
             )}
 
+            {/* La reserva del turno es hermana de la columna que medimos. Si
+                vive dentro, compensar su altura dispara otra medición del
+                mismo ResizeObserver antes de pintar. */}
+            {!loadingSession && messages.length > 0 && <div ref={turnSpacerRef} aria-hidden className="shrink-0" />}
             <div ref={bottomRef} />
 
             {/* «Ir al final», DENTRO del hilo (21 oct 2026, pedido: «no puedo hacer scroll con esta UI»). Antes era un
@@ -3618,6 +4057,10 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
           </div>
 
         </div>
+
+        {/* El portal se coloca cuando el hilo ya tiene ref, incluso al restaurar una lectura. En el teléfono el lector es
+            la barra fija del shell (LectorFijo, bajo la línea de navegación): aquí no se pinta otra. */}
+        {!telefono && <ChatSpeechBar marco={{ hilo: messagesContainerRef, tecla: botonEnviar.enviar }} />}
 
         {/* Hidden file input for image upload */}
         <input
@@ -3655,17 +4098,19 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
             <div className="relative chat-prose">
               {paletteQuery !== null && (
                 <CommandPalette
+                  listaId={listaComandosId}
+                  filtrando={paletteQuery.length > 1}
                   comandos={comandosFiltrados}
-                  selectedIndex={paletteSelectedIndex}
+                  selectedIndex={comandosFiltrados[paletteSelectedIndex] ? paletteSelectedIndex : 0}
                   onSelect={handleCommandSelect}
                   onClose={() => { setPaletteQuery(null); setPaletteSelectedIndex(0) }}
                   ancla={composerCajaRef}
                 />
               )}
-              {showModelPicker && (
+              {enfoqueSelector && (
                 <SelectorModelos
                   ancla={modelChipRef}
-                  onClose={() => { setShowModelPicker(false); setEnfoqueSelector('modelo') }}
+                  onClose={() => setEnfoqueSelector(null)}
                   espacio={account}
                   modeloActual={currentModel}
                   esfuerzoActual={currentEffort}
@@ -3680,26 +4125,12 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 />
               )}
               {showContexto && contextoConversacion && (
-                <ContextoDetalle contexto={contextoConversacion} account={account} onClose={() => setShowContexto(false)} ancla={contextoChipRef} />
+                <ContextoDetalle contexto={contextoConversacion} onClose={() => setShowContexto(false)} ancla={contextoChipRef} />
               )}
 
 
-              {/* Barra de edición: se está reescribiendo un mensaje pasado */}
-              {editingMsgId && (
-                <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-brand/[0.08] border border-brand/25 text-[12px]">
-                  <span className="flex items-center gap-1.5 text-brand min-w-0">
-                    <Pencil size={12} className="shrink-0" />
-                    <span className="truncate">{tr('Editando mensaje · se descarta lo que sigue')}</span>
-                  </span>
-                  <button
-                    onClick={handleCancelEdit}
-                    className="shrink-0 text-muted hover:text-foreground transition-colors"
-                    title={tr('Cancelar edición (Esc)')}
-                  >
-                    {tr('Cancelar')}
-                  </button>
-                </div>
-              )}
+              {historica && <AvisoVersionAnterior onActual={() => setSeleccionVersion({})} creando={creandoConversacion}
+                onCrear={hastaHistorica && activeSession && tieneMenu(activeSession) ? () => void crearConversacion(hastaHistorica) : undefined} />}
 
               {hasUltrathink(input) && (
                 <div className="mb-2 mr-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-medium border border-primary/25 bg-gradient-to-r from-pink-500/10 via-primary/10 to-cyan-500/10 align-middle">
@@ -3719,11 +4150,11 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
               {composerDraft.error && <p role="alert" className="text-sm text-amber-600">{tr(composerDraft.error)}</p>}
               {chatError && (
-                <div className="mb-2 px-3 py-2 rounded-xl bg-error/10 border border-error/25 text-[12px] text-error flex items-center justify-between gap-3">
+                <div role="alert" className="mb-2 pl-3 pr-1 py-1 rounded-xl bg-error/5 border border-error/25 text-[13px] text-foreground flex items-center justify-between gap-2">
                   <span className="leading-snug">{tr(chatError)}</span>
                   <button
                     onClick={() => setChatError(null)}
-                    className="shrink-0 text-error/60 hover:text-error transition-colors"
+                    className="grid size-11 md:size-8 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground hover:bg-card-hover transition-colors"
                     aria-label={tr('Cerrar')}
                   >
                     <X size={12} />
@@ -3733,7 +4164,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
 
               {/* Línea de estado fija (25 oct 2026): qué hace Levy · N pasos · tiempo, cuando su turno quedó fuera de la vista. */}
               <LineaFija msg={messages[messages.length - 1]} connection={connection} />
-              {reenganchando && <LineaReenganche inicio={ultimoMensaje?.role === 'user' ? new Date(ultimoMensaje.timestamp).getTime() : undefined} />}
+              {reenganchando && <LineaReenganche motivo={esEspera(estadoJournal) ? estadoJournal : undefined} inicio={ultimoMensaje?.role === 'user' ? new Date(ultimoMensaje.timestamp).getTime() : undefined} />}
 
               {/* La meta activa (27 oct 2026): texto, estado y Pausar/Quitar sin teclear `/goal`. */}
               <ChipMeta meta={metaDelHilo} ocupado={metaAccionando} onPausar={() => void accionMeta('pausar')} onReanudar={() => void accionMeta('reanudar')} onQuitar={() => void accionMeta('quitar')} />
@@ -3742,7 +4173,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                 enServidor={estadosServidor} onEditar={editarDeFila} onQuitar={quitarDeFila} onEnviarYa={enviarFilaYa} />
 
               {/* Adjuntos, texto y controles comparten una sola caja en móvil y desktop. */}
-              <div ref={composerCajaRef} className={`msg-composer ${composerUI.frame}`}>
+              <div ref={composerCajaRef} className={`msg-composer ${composerUI.frame}`} data-barra={VARIANTE_BARRA}>
                 {(textFiles.length>0||pendingImages.length>0||imagenesSubidas.length>0||preparingImages>0||audiosEnCurso.some(a=>a.clave===composerKey))&&<div className={composerUI.attachments}>
               <TextAttachmentTray files={textFiles} onRemove={i => setTextFiles(old => old.filter((_, j) => i !== j))} onChange={(i, content) => setTextFiles(old => old.map((f, j) => i === j ? { ...f, content } : f))}/>
               {/* Los que regresaron de la fila (ya subidos) van primero: así salen. */}
@@ -3768,26 +4199,21 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                     onConsejo={onConsejo}
                   />
 
-                  {/* Chip de MODELO al estilo T3 Code (11 dic 2026): proveedor, modelo y esfuerzo en un solo control. Abre y
-                      cierra el selector anclado a él (⌘⇧M); el header móvil abre el mismo. */}
-                  <button
+                  {/* Modelo y esfuerzo abren el mismo selector anclado, cada uno en su sección. */}
+                  <ChipModelo
                     ref={modelChipRef}
-                    onClick={() => { setEnfoqueSelector('modelo'); setShowModelPicker((v) => !v) }}
-                    aria-haspopup="dialog"
-                    aria-label={EDICION_CLIENTE ? tr('Modelo, permisos y Pausar todo') : tr('Proveedor, modelo y esfuerzo: {actual}', { actual: textoChip.completo })}
-                    aria-expanded={showModelPicker}
+                    variante={VARIANTE_BARRA}
+                    modelo={textoChip.modelo}
+                    esfuerzo={textoChip.esfuerzo}
+                    nivel={account === 'abliterated' ? null : currentEffort ?? null}
+                    abierto={enfoqueSelector}
+                    onModelo={() => setEnfoqueSelector(v => v === 'modelo' ? null : 'modelo')}
+                    onEsfuerzo={() => setEnfoqueSelector(v => v === 'esfuerzo' ? null : 'esfuerzo')}
+                    ariaLabel={EDICION_CLIENTE ? tr('Modelo, permisos y Pausar todo') : tr('Proveedor, modelo y esfuerzo: {actual}', { actual: textoChip.completo })}
                     title={EDICION_CLIENTE ? tr('Modelo, Autónomo o Preguntar, y Pausar todo') : `${textoChip.completo} · ${MAC_ATAJO}`}
-                    className={account === 'abliterated' ? `${composerUI.model} ${composerUI.sinFiltro}` : ultracode ? `${composerUI.model} ${composerUI.ultracode}` : composerUI.model}
-                    data-sin-filtro={account === 'abliterated' || undefined}
-                    data-selector-chip
-                  >
-                    {/* Autónomo (30 oct 2026): un punto discreto; el modo y «Pausar todo» se cambian en este menú. */}
-                    {EDICION_CLIENTE && <PuntoAutonomo />}
-                    {proveedorActivo && <IconoProveedor proveedor={proveedorActivo} tamano={14} />}
-                    <span className="text-[length:var(--tam-texto-control)] font-medium truncate">{textoChip.modelo}</span>
-                    {textoChip.esfuerzo && <span className="shrink-0 text-[length:var(--tam-texto-control)] text-muted">{textoChip.esfuerzo}</span>}
-                    <ChevronDown size={11} className="shrink-0 text-muted/70" />
-                  </button>
+                    piel={account === 'abliterated' ? 'sinFiltro' : ultracode ? 'ultracode' : undefined}
+                    prefijo={EDICION_CLIENTE ? <PuntoAutonomo /> : undefined}
+                  />
 
                   {/* Contexto de ESTA conversación: anillo + «8 %»; detalle al tocar. */}
                   <ContextoChip ref={contextoChipRef} contexto={contextoConversacion} open={showContexto} onToggle={() => setShowContexto(v => !v)} />
@@ -3812,6 +4238,9 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                   )}
                   <textarea
                     ref={textareaRef}
+                    aria-autocomplete={paletteQuery !== null ? 'list' : undefined}
+                    aria-controls={paletteQuery !== null ? listaComandosId : undefined}
+                    aria-activedescendant={comandosFiltrados.length ? `${listaComandosId}-${comandosFiltrados[paletteSelectedIndex] ? paletteSelectedIndex : 0}` : undefined}
                     aria-label={tr('Mensaje')}
                     // Región scrolleable propia: el textarea largo scrollea con
                     // el dedo (max-h 200px) y permite selección de texto en móvil.
@@ -3819,6 +4248,8 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                     data-scroll-region
                     readOnly={!composerDraft.ready} value={input}
                     onChange={(e) => handleInputChange(e.target.value)}
+                    onFocus={autoResizeTextarea}
+                    onBlur={alSoltarLaCaja}
                     onKeyDown={handleKeyDown}
                     onPaste={handlePaste}
                     onScroll={(e) => {
@@ -3868,7 +4299,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
                   </button>
                 ) : boton === 'enviar' ? (
                   <button
-                    key="enviar"
+                    key="enviar" data-tecla-enviar
                     onMouseDown={(e) => {
                       // Prevent textarea blur so the click fires immediately on desktop too
                       e.preventDefault()
@@ -3897,6 +4328,7 @@ export function ChatPanel({ headerAction, onConsejo, liveMode = false, onLiveCon
         </div>
       </div>
     </div>
+    </EspacioChat>
     </AudioProvider>
   )
 }

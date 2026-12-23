@@ -1,6 +1,8 @@
 import type { PasoCronologia } from './rastro'
 import type { MetaTurno } from './meta'
-import type { ChatMessage, ToolCall, ToolOutput, UsageMeta, QuestionPrompt, AgentTask, FileAttachmentMeta } from '../hooks/useChat'
+import { trMarca } from '@/shared/i18n'
+import { vinculoEdicion } from './versiones-mensaje'
+import type { ChatMessage, MessageMetadata, CompactMeta, ToolCall, ToolOutput, UsageMeta, QuestionPrompt, AgentTask, FileAttachmentMeta } from '../hooks/useChat'
 
 export interface DurableSnapshot {
   text?: string; thinking?: string; status?: string; error?: string | null
@@ -10,6 +12,15 @@ export interface DurableSnapshot {
   /** Pensamiento (offsets sobre `thinking`) y herramientas en el orden en que corrieron (desde el 25 oct 2026). */
   cronologia?: PasoCronologia[]
   usage?: UsageMeta | null
+  nativeSessionId?: string | null
+  compact?: CompactMeta | null
+  // El journal anterior guardaba el resultado nativo, sin proyectar el anillo.
+  compactacion?: {
+    threadId: string; turnId?: string | null
+    evidencia?: { itemCompletado?: boolean; threadCompacted?: boolean }
+    antes?: { usados: number } | null
+    despues?: { usados: number; ventana?: number | null; fuente: string; turnoNativo?: string } | null
+  } | null
   questions?: Record<string, Omit<QuestionPrompt, 'status'>>
   tasks?: Record<string, AgentTask>
   toolSummaries?: string[]; suggestions?: string[]; fileAttachments?: FileAttachmentMeta[]
@@ -31,6 +42,20 @@ export function herramientasEnOrden(tools: DurableSnapshot['tools']): [string, N
     .sort((a, b) => a.o - b.o || a.i - b.i).map(x => x.e)
 }
 
+// Durante una actualización pueden convivir servidores de dos versiones.
+// En el formato anterior la ventana llega en native_update, seguida de
+// compact con solo los dos totales. Nunca tomarla de otro hilo o turno.
+export function compactacionDeSnapshot(state: DurableSnapshot): CompactMeta | undefined {
+  const r = state.compactacion
+  if (state.compact && (!r || state.compact.contextTotal || state.compact.tokensAfter !== r.despues?.usados
+    || (state.compact.nativeSessionId && state.compact.nativeSessionId !== r.threadId))) return state.compact
+  if (!r?.evidencia?.itemCompletado && !r?.evidencia?.threadCompacted) return state.compact ?? undefined
+  const m = r.despues
+  const coincide = m && (!m.turnoNativo || m.turnoNativo === r.turnId)
+  return { nativeSessionId: r.threadId, tokensBefore: r.antes?.usados,
+    ...(coincide ? { tokensAfter: m.usados, contextTotal: m.ventana ?? undefined, estimated: m.fuente === 'estimacion-motor' } : {}) }
+}
+
 export function snapshotMessage(state: DurableSnapshot): Partial<ChatMessage> {
   const toolCalls: ToolCall[] = [], toolInputs: Record<string, string> = {}, toolOutputs: Record<string, ToolOutput> = {}
   for (const [toolId, tool] of herramientasEnOrden(state.tools)) {
@@ -42,6 +67,8 @@ export function snapshotMessage(state: DurableSnapshot): Partial<ChatMessage> {
     content: state.text ?? '', thinking: state.thinking || undefined,
     ...(state.cronologia?.length ? { cronologia: state.cronologia } : {}),
     toolCalls, toolInputs, toolOutputs, usage: state.usage ?? undefined,
+    nativeSessionId: state.nativeSessionId ?? state.branch?.threadId ?? state.compactacion?.threadId,
+    compact: compactacionDeSnapshot(state),
     tasks: Object.values(state.tasks ?? {}), toolSummaries: state.toolSummaries ?? [],
     questionPrompts: Object.values(state.questions ?? {}).map(question => ({ ...question, status: 'pending' })),
     // Uploaded URLs may already be in history while the terminal snapshot was
@@ -55,7 +82,85 @@ export function snapshotMessage(state: DurableSnapshot): Partial<ChatMessage> {
   }
 }
 
-export interface ResumeMeta { turnId: string | null; userMessage: string; audioUrl?: string | null; imageUrl?: string | null; startedAt?: number; protocol?: string; origen?: { tipo: 'espontanea' | 'despertador'; etiqueta?: string; despertadorId?: string } }
+/** La respuesta guardada, con su foto del servidor. Un turno detenido sin escribir nada no tiene respuesta: se dice como
+ *  diagnóstico, no como texto de Levy (las filas anteriores al 22 dic 2026 traen «Turno interrumpido.» en el contenido). */
+export function mensajeGuardado(state: DurableSnapshot, content: string, error?: string | null): Partial<ChatMessage> {
+  const diagnostic = error ?? state.error ?? undefined
+  const mudo = state.status === 'interrupted' && state.text === ''
+  return { ...snapshotMessage({ ...state, text: mudo ? '' : content }), diagnostic: diagnostic || (mudo ? trMarca('Turno interrumpido.') : undefined) }
+}
+
+const TEXTO_DETENIDO = 'Turno interrumpido.'
+
+/**
+ * Filas anteriores al 22 dic 2026: un turno detenido sin respuesta se guardó con «Turno interrumpido.» como si Levy lo
+ * hubiera escrito, y se veía dos veces (texto y aviso). Solo en lo que se carga: contenido vacío y el aviso como
+ * diagnóstico; la base no se toca. Pide el texto exacto Y el estado `interrupted`. Si la foto del servidor trae un
+ * parcial, se muestra ese; un error guardado manda sobre el aviso.
+ */
+export function normalizarDetenido<T extends { role: string; content: string; metadata?: MessageMetadata | null; diagnostic?: string }>(m: T): T {
+  if (m.role !== 'assistant' || m.metadata?.terminalStatus !== 'interrupted' || (m.content && m.content !== TEXTO_DETENIDO)) return m
+  const parcial = m.metadata.runtimeSnapshot?.text ?? ''
+  if (parcial === TEXTO_DETENIDO) return m // lo escribió el motor: es respuesta
+  return { ...m, content: parcial, diagnostic: m.metadata.error || m.diagnostic || (parcial.trim() ? undefined : trMarca('Turno interrumpido.')) }
+}
+
+export interface FilaMensaje { id: string; role: 'user' | 'assistant'; content: string; created_at: string; audio_url?: string | null; image_url?: string | null; metadata?: MessageMetadata | null; diagnostic?: string }
+
+/** Reconstruye un ChatMessage desde la fila persistida, con los extras del turno guardados en metadata. */
+export function mensajeDesdeFila(fila: FilaMensaje): ChatMessage {
+  const m = normalizarDetenido(fila)
+  const meta = m.metadata
+  const diagnostic = meta?.error ?? m.diagnostic
+  return {
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    timestamp: new Date(m.created_at),
+    audioUrl: m.audio_url ?? undefined,
+    imageUrl: m.image_url ?? undefined,
+    metadata: meta ?? undefined,
+    fileAttachments: meta?.fileAttachments ?? undefined,
+    tasks: meta?.tasks ?? undefined,
+    toolSummaries: meta?.toolSummaries ?? undefined,
+    questionPrompts: meta?.questionPrompts ?? undefined,
+    usage: meta?.usage ?? undefined,
+    compact: meta?.compact,
+    nativeSessionId: meta?.nativeSessionId,
+    downgrade: meta?.downgrade ?? undefined,
+    // Tools expandibles en sesiones recargadas (turnos post-30 jul 2026; los
+    // viejos no guardaron toolCalls/inputs/outputs y simplemente no traen pills).
+    toolCalls: meta?.toolCalls ?? undefined,
+    toolInputs: meta?.toolInputs ?? undefined,
+    toolOutputs: meta?.toolOutputs ?? undefined,
+    diagnostic,
+    ...(meta?.runtimeSnapshot ? mensajeGuardado(meta.runtimeSnapshot, m.content, diagnostic) : {}),
+    terminalStatus: meta?.terminalStatus,
+  }
+}
+
+/** La fila que llega (realtime, relectura) sobre el mensaje del mismo turno que ya está en pantalla. */
+export function fundirGuardado(existing: ChatMessage, entrante: ChatMessage, cargando: boolean): ChatMessage {
+  const msg = normalizarDetenido(entrante)
+  const foto = msg.metadata?.runtimeSnapshot
+  const fundido: ChatMessage = {
+    ...existing, ...msg,
+    ...(foto ? mensajeGuardado(foto, msg.content, msg.metadata?.error ?? msg.diagnostic) : {}),
+    // The stream closure still addresses this ID. Changing it to a DB
+    // UUID mid-stream would detach all subsequent deltas from the row.
+    id: existing.id, timestamp: existing.timestamp,
+    streaming: existing.streaming && cargando,
+    audioUrl: msg.audioUrl ?? existing.audioUrl, imageUrl: msg.imageUrl ?? existing.imageUrl,
+    fileAttachments: msg.fileAttachments ?? msg.metadata?.fileAttachments
+      ?? (foto?.fileAttachments?.length ? foto.fileAttachments : existing.fileAttachments),
+    metadata: { ...existing.metadata, ...msg.metadata },
+  }
+  // Detenido y guardado sin texto: lo que la pantalla alcanzó a recibir no se borra.
+  if (msg.role === 'assistant' && msg.metadata?.terminalStatus === 'interrupted' && !fundido.content && existing.content !== TEXTO_DETENIDO) fundido.content = existing.content
+  return fundido
+}
+
+export interface ResumeMeta { editTurnId?: string | null; turnId: string | null; userMessage: string; audioUrl?: string | null; imageUrl?: string | null; startedAt?: number; protocol?: string; origen?: { tipo: 'espontanea' | 'despertador'; etiqueta?: string; despertadorId?: string } }
 
 /** Turn identity, never message text, identifies a recovered pair. This also
  * replaces a previously saved assistant in place without duplicating the user. */
@@ -76,9 +181,9 @@ export function restoreTurnPair(messages: ChatMessage[], meta: ResumeMeta, assis
   const timestamp = new Date(meta.startedAt ?? Date.now())
   // startedAt (1 oct 2026): el orden del hilo es por inicio de turno, no por la hora de la fila (que puede ser la de su final).
   const inicio = meta.startedAt !== undefined ? { startedAt: meta.startedAt } : {}
-  const user: ChatMessage = { ...existingUser, id: existingUser?.id ?? userId, role: 'user', content: meta.userMessage, timestamp: existingUser?.timestamp ?? timestamp, audioUrl: meta.audioUrl ?? undefined, imageUrl: meta.imageUrl ?? undefined, metadata: { ...existingUser?.metadata, turnId: meta.turnId ?? undefined, ...inicio } }
+  const user: ChatMessage = { ...existingUser, id: existingUser?.id ?? userId, role: 'user', content: meta.userMessage, timestamp: existingUser?.timestamp ?? timestamp, audioUrl: meta.audioUrl ?? undefined, imageUrl: meta.imageUrl ?? undefined, metadata: { ...existingUser?.metadata, ...vinculoEdicion(meta.editTurnId, meta.turnId), turnId: meta.turnId ?? undefined, ...inicio } }
   // A reattached turn is live again: a stale connection diagnostic would lie.
-  const assistant: ChatMessage = { ...existingAssistant, id: assistantId, role: 'assistant', content: existingAssistant?.content ?? '', timestamp: existingAssistant?.timestamp ?? timestamp, streaming: true, diagnostic: undefined, metadata: { ...existingAssistant?.metadata, turnId: meta.turnId ?? undefined, ...inicio } }
+  const assistant: ChatMessage = { ...existingAssistant, id: assistantId, role: 'assistant', content: existingAssistant?.content ?? '', timestamp: existingAssistant?.timestamp ?? timestamp, streaming: true, sinAceptar: undefined, diagnostic: undefined, metadata: { ...existingAssistant?.metadata, turnId: meta.turnId ?? undefined, ...inicio } }
   const origen = meta.origen ? { origen: meta.origen } : {}
   if (meta.origen) { user.metadata = { ...user.metadata, ...origen }; assistant.metadata = { ...assistant.metadata, ...origen } }
   const first = messages.findIndex(owns)

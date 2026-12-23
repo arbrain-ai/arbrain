@@ -10,12 +10,16 @@
 // useChatHistory y lo lee deriveSessionState desde cualquier fila, incluidas las que «Recientes»
 // trae por su cuenta de otras cuentas, sin que cada una tenga que cargar una bandera.
 
-import { agruparInternas } from '../../cabina/internas-por-conversacion'
-import type { TareaInterna, Terminal } from '../../cabina/trabajos-modelo'
+import { idHilo, terminalesConOrigen } from '../../cabina/origen-trabajos'
+import { preguntaAlgo, type Preparando, type Terminal } from '../../cabina/trabajos-modelo'
 
-/** working = Levy escribe/trabaja · waiting = Levy espera tu respuesta (AskUserQuestion). */
-export type TurnoActivo = 'working' | 'waiting'
-export interface TurnoActivoDto { conversationId: string; status: string }
+/** Por qué un turno aceptado todavía no trabaja (`waitReason` de /chat/active y `status` del vivo). */
+export type MotivoEspera = 'esperando_tareas' | 'en_fila_turno'
+/** working = Levy escribe/trabaja · waiting = Levy espera tu respuesta (AskUserQuestion) · lo demás = en espera. */
+export type TurnoActivo = 'working' | 'waiting' | MotivoEspera
+export interface TurnoActivoDto { conversationId: string; status: string; waitReason?: string }
+
+export const esEspera = (estado: unknown): estado is MotivoEspera => estado === 'esperando_tareas' || estado === 'en_fila_turno'
 
 // Si el poll se detiene (pestaña oculta, red caída) los datos dejan de mandar a los 45 s y el
 // semáforo vuelve a la heurística de la fila en vez de congelar un «trabajando» que ya no se mide.
@@ -26,7 +30,15 @@ let actualizado = 0
 let version = 0
 const oyentes = new Set<() => void>()
 
-const estadoDe = (status: string): TurnoActivo => (status === 'waiting' ? 'waiting' : 'working')
+// La pregunta manda. `queued` sin motivo (daemon anterior a `waitReason`) ya dice que el turno no arranca. Un turno que
+// espera a que terminen tareas de fondo sigue en `running`: sin `waitReason` no se distingue de uno que trabaja.
+function estadoDe({ status, waitReason }: TurnoActivoDto): TurnoActivo {
+  if (status === 'waiting') return 'waiting'
+  if (esEspera(waitReason)) return waitReason
+  return status === 'queued' ? 'en_fila_turno' : 'working'
+}
+/** Si la misma conversación aparece dos veces: tu pregunta, luego lo que trabaja, luego lo que espera. */
+const prioridad = (estado: TurnoActivo | undefined) => (!estado ? 0 : estado === 'waiting' ? 3 : estado === 'working' ? 2 : 1)
 
 /**
  * Aplica la última respuesta del daemon. `null` = esta vez no hubo dato (daemon viejo o caído): no
@@ -37,8 +49,8 @@ export function fijarTurnosActivos(turnos: TurnoActivoDto[] | null, ahora = Date
   const siguiente = new Map<string, TurnoActivo>()
   for (const t of turnos) {
     if (typeof t?.conversationId !== 'string' || typeof t.status !== 'string') continue
-    // Si la misma conversación aparece dos veces, «waiting» gana (es la que pide acción tuya).
-    if (siguiente.get(t.conversationId) !== 'waiting') siguiente.set(t.conversationId, estadoDe(t.status))
+    const estado = estadoDe(t)
+    if (prioridad(estado) > prioridad(siguiente.get(t.conversationId))) siguiente.set(t.conversationId, estado)
   }
   const venciado = ahora - actualizado >= TURNOS_CADUCAN_MS
   actualizado = ahora
@@ -63,12 +75,8 @@ export function suscribirTurnosActivos(cb: () => void): () => void {
 export const versionTurnosActivos = () => version
 
 // ─── Hijos vivos del turno (subagentes, comandos en segundo plano, workflows) ───
-// 3 oct 2026: el journal da por terminado el turno visible aunque a Levy le queden hijos
-// trabajando, y el punto se ponía gris con «4 trabajando» en el Taller. La fuente es la MISMA
-// que lee el Taller en «Lo que trabaja, por conversación»: `agruparInternas` sobre `internas`
-// (tareas dentro del turno) Y los subagentes del motor ligados a la conversación (`terminales`
-// con `subagente.origen`, de subagentes.json). Si el Taller dice «N en curso», el punto es amarillo.
-export interface HijoDto { conversacion: string; estado: string }
+// La señal de fondo se compone con la de respuesta sin cambiar la lista de pendientes.
+export interface HijoDto { conversacion: string; estado: string; tipo?: string }
 /** Lo mínimo de un terminal del motor para saber si es un subagente vivo de una conversación. */
 export type AgenteDto = Terminal
 
@@ -77,23 +85,26 @@ let hijos: ReadonlyMap<string, number> = new Map()
 const hijosTerminaron = new Map<string, number>()
 let hijosActualizado = 0
 
-/** Hijos en curso por conversación (id sin `sdk:`): exactamente la cuenta «N en curso» del Taller. */
-export function hijosEnCursoPorConversacion(internas: readonly HijoDto[], terminales: readonly Terminal[] = []): Map<string, number> {
-  const validas = internas.filter((t) => typeof t?.conversacion === 'string' && typeof t?.estado === 'string') as unknown as TareaInterna[]
-  // esHoy: () => false — solo importa lo vivo; las terminadas no cuentan para el punto.
-  const { grupos } = agruparInternas(validas, { agentes: terminales.filter((t) => t?.subagente), esHoy: () => false })
+export function hijosEnCursoPorConversacion(internas: readonly HijoDto[], terminales: readonly Terminal[] = [], preparando: readonly Preparando[] = []): Map<string, number> {
   const mapa = new Map<string, number>()
-  for (const g of grupos) {
-    const n = g.corriendo.length + g.agentes.length
-    if (g.conversacion && n > 0) mapa.set(g.conversacion, n)
+  const sumar = (origen?: string | null) => {
+    const id = idHilo(origen)
+    if (id) mapa.set(id, (mapa.get(id) ?? 0) + 1)
+  }
+  for (const x of internas) if (x?.estado === 'trabajando' && x.tipo !== 'comando') sumar(x.conversacion)
+  for (const x of preparando) sumar(x.origen)
+  for (const t of terminalesConOrigen(terminales)) {
+    if (!t.subagente) continue
+    if (t.tablero ? t.tablero.columna === 'trabajando' && t.tablero.latido.procesoVivo
+      : t.estado === 'trabajando' && !preguntaAlgo(t)) sumar(t.subagente.origen)
   }
   return mapa
 }
 
-export function fijarHijosVivos(internas: HijoDto[] | null, ahora = Date.now(), terminales: readonly Terminal[] = []): boolean {
+export function fijarHijosVivos(internas: HijoDto[] | null, ahora = Date.now(), terminales: readonly Terminal[] = [], preparando: readonly Preparando[] = []): boolean {
   if (!internas) return false
-  const siguiente = hijosEnCursoPorConversacion(internas, terminales)
-  let cambio = siguiente.size !== hijos.size
+  const siguiente = hijosEnCursoPorConversacion(internas, terminales, preparando)
+  let cambio = siguiente.size !== hijos.size || (siguiente.size > 0 && !hijosVivos(ahora))
   for (const [id] of hijos) if (!siguiente.has(id)) { hijosTerminaron.set(id, ahora); cambio = true }
   for (const [id, n] of siguiente) if (hijos.get(id) !== n) cambio = true
   hijosActualizado = ahora
@@ -107,6 +118,13 @@ export function fijarHijosVivos(internas: HijoDto[] | null, ahora = Date.now(), 
 /** Conversaciones con al menos un hijo vivo, o null si la lectura no existe o caducó. */
 export function hijosVivos(ahora = Date.now()): ReadonlyMap<string, number> | null {
   return hijosActualizado > 0 && ahora - hijosActualizado < TURNOS_CADUCAN_MS ? hijos : null
+}
+// Una lectura vencida no equivale a haber visto terminar al agente.
+export function caducarHijos() {
+  if (!hijos.size || hijosVivos()) return
+  hijos = new Map()
+  version++
+  oyentes.forEach(cb => cb())
 }
 export function hijosTerminaronEn(id: string): number { return hijosTerminaron.get(id) ?? 0 }
 /** Hijos en curso de una conversación (acepta `sdk:<id>` y `<id>`). */

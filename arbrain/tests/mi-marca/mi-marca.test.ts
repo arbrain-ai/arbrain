@@ -2,7 +2,7 @@
 // (lib/mi-marca.ts). Carpetas temporales; nunca el cerebro real.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dirMiMarca, leerMiMarca, leerTema, MAX_TEMA, nombreValido } from '../../src/lib/mi-marca'
@@ -109,7 +109,7 @@ const mayor = (x: number[], y: number[]) => x[0] - y[0] || x[1] - y[1] || x[2] -
 
 test('override: los selectores de la plantilla de tema.css igualan o superan a todo selector del autor que define esas variables', () => {
   const sinComentarios = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '')
-  const plantilla = readFileSync(join(RAIZ, 'empaquetado/plantillas/mi-marca/tema.css'), 'utf8')
+  const plantilla = readFileSync(join(RAIZ, existsSync(join(RAIZ, 'EDICION')) ? 'cerebro/semilla/mi-marca/tema.css' : 'empaquetado/plantillas/mi-marca/tema.css'), 'utf8')
   const variables = new Set([...plantilla.matchAll(/(--[a-z-]+):/g)].map((m) => m[1]))
   assert.ok(variables.has('--primary') && variables.has('--primary-rgb'))
   const propios = [...sinComentarios(plantilla).matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim())

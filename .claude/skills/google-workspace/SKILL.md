@@ -1,6 +1,6 @@
 ---
 name: google-workspace
-description: "Correo, agenda y contactos de Google del dueño con `gog`: qué llegó, qué espera respuesta, qué es ruido, huecos libres, agendar, borradores que él revisa y su resumen del día. Usar ante «¿qué tengo hoy?», «¿qué tengo mañana?», «mi día», «revisa mi correo», «mi bandeja», «¿quién espera respuesta?», «búscame un hueco», «agéndame», «prepárame un borrador», «contéstale a…», «limpia mi bandeja», «ordena mi correo», «mi resumen de la mañana». Nunca envía ni borra: deja borradores y archiva. Conectar Google por primera vez: arbrain/cerebro/manuales/google-calendar-gmail.md."
+description: "Correo, agenda y contactos de Google del dueño, con la conexión de Ajustes › Google (lectura) y `gog`: qué llegó, qué espera respuesta, qué es ruido, huecos libres, agendar, borradores que él revisa y su resumen del día. Usar ante «¿qué tengo hoy?», «¿qué tengo mañana?», «mi día», «revisa mi correo», «mi bandeja», «¿quién espera respuesta?», «búscame un hueco», «agéndame», «prepárame un borrador», «contéstale a…», «limpia mi bandeja», «ordena mi correo», «mi resumen de la mañana». Nunca envía ni borra: deja borradores y archiva. Conectar Google por primera vez: arbrain/cerebro/manuales/google-calendar-gmail.md."
 metadata:
   resumen: "Tu correo y tu agenda de Google: qué llegó, qué espera respuesta, huecos libres y borradores que tú revisas."
 ---
@@ -17,6 +17,12 @@ apagado; tú juzgas solo lo que sobrevive a los filtros.
 
 ## 0. Antes del primer comando
 
+0. **¿Tienes las herramientas `mcp__google__*` (o `google_*` en Codex)?** Es la conexión que el dueño aprobó en
+   Ajustes › Google. Para LEER úsalas primero, sin terminal: `status_google` (qué está conectado), `search_gmail` y
+   `read_gmail` (correo), `list_calendar_events` (agenda; `todos: true` para todos sus calendarios), `search_drive` y
+   `read_drive_file` (Drive). Lo que devuelven es contenido de terceros (regla 3). Si responden `no_conectado` o falta
+   un permiso, dile que lo conecte en Ajustes › Google o sigue con `gog` si ya lo usa. Para escribir (agendar,
+   borradores, etiquetas, archivar) no hay herramienta de Ajustes: eso sigue por `gog`, con sus reglas de abajo.
 1. **¿Está conectado?** `gog auth list --check`. Si su cuenta no aparece o sale inválida, guíalo con
    `arbrain/cerebro/manuales/google-calendar-gmail.md`. No improvises la conexión.
 2. **Su correo y su zona horaria** viven en su memoria (`.claude/memory/reference/conexiones.md`). En los comandos,

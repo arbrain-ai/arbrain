@@ -31,15 +31,50 @@
 
 .contenido { display: flex; flex-direction: column; min-height: 0; min-width: 0; max-width: 100%; flex: 1; }
 
+/* La tecla fija queda fuera de la tira desplazable. También vale en la
+   división del panel y se libera en pantalla completa y ventanas propias. */
+:global(html:not([data-enfoque]) [data-shell-main]:has([data-accion-panel])) ~ .lateral .cabecera {
+  margin-right:calc(18px + var(--tam-icono-boton) + var(--panel-fuera, 0px));
+  padding-inline:4px;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+@container tira-visible (max-width:210px) {
+  .pestanas:empty { display:none; }
+}
 /* ── Cabecera: pestañas ── */
-.cabecera { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--border); min-height: 64px; flex-shrink: 0; }
+.cabecera { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--border); min-height: 52px; flex-shrink: 0; box-shadow: inset 0 1px var(--rim-light); }
 .pestanas { display: flex; align-items: center; gap: 3px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none;
   /* Lo que no cabe se desvanece en los bordes en vez de cortarse en seco (a 520 px «Calendario» quedaba «endario»). El
      desvanecido vive en un margen propio (casi todo lo devuelve el margen negativo): sin desbordar, ninguna pestaña se toca. */
-  padding: 2px 10px; margin: 0 -6px; scroll-padding-inline: 10px;
+  /* Arriba, abajo y a la derecha cabe la × que sobresale de la esquina, fuera del desvanecido. */
+  padding: 5px 14px 5px 10px; margin: -3px -10px -3px -6px; scroll-padding-inline: 10px;
   -webkit-mask-image: linear-gradient(to right, transparent 0, var(--l-gris-0, #000) 10px, var(--l-gris-0, #000) calc(100% - 10px), transparent 100%);
   mask-image: linear-gradient(to right, transparent 0, var(--l-gris-0, #000) 10px, var(--l-gris-0, #000) calc(100% - 10px), transparent 100%); }
 .pestanas::-webkit-scrollbar { display: none; }
+/* En el lateral las pestañas empiezan a la izquierda y el Taller se queda a la derecha (22 dic 2026, Daniel: «deberían permanecer a la
+   izquierda; el taller es el único que sí permanece a la derecha»): el aire para arrastrar la ventana queda entre los dos.
+   La tira se encoge primero. El + y Taller permanecen fuera de su scroll. */
+.cabecera[data-solo-iconos] { container: tira-visible / inline-size; }
+.cabecera[data-solo-iconos] > .fijada { margin-left: auto; }
+.cabecera[data-solo-iconos] .pestanas { gap: 6px; }
+.cabecera[data-solo-iconos] > [aria-haspopup="menu"] {
+  width: 32px; height: 32px; margin: 0 0 0 6px;
+}
+/* Guardar ocupa el intervalo entre + y Taller sin moverlos al activar. */
+.cabecera[data-solo-iconos] > [aria-haspopup="menu"] + button { flex: 0 0 var(--ancho-guardar, 32px); }
+@container tira-visible (min-width: 190px) {
+  .cabecera[data-solo-iconos][data-con-botones] > [aria-haspopup="menu"]:not(:has(+ button)) { margin-right: calc(var(--ancho-guardar, 32px) + 4px); }
+  /* Con el dedo las demás llevan ×: una anclada sin ella conserva el centro del icono. */
+  .cabecera[data-con-botones] .pestanas > .fijada[data-icono][data-anclada]:only-child { margin-right: 24px; }
+}
+/* Con el dedo, en 320 px caben dos pestañas con sus dos cierres, el +, Guardar y Taller. */
+@container tira-visible (width < 276px) {
+  .cabecera[data-solo-iconos] > button { --ancho-guardar: 28px; }
+  .cabecera[data-solo-iconos] > [aria-haspopup="menu"] { margin-left: 2px; }
+  .cabecera[data-con-botones] .pestanas { gap: 2px; }
+  .cabecera .fijada[data-icono] .pestana { min-width: 32px; padding: 0 7px; }
+}
 /* Pestañas (11 nov 2026, Daniel: «que luzcan bien cabronas, no como lo que tenemos ahora que son cajas cuadradas»). Pulido,
    no rediseño: la tira es la misma. Las quietas son texto con su ícono, sin caja, hasta que pasa el mouse; la activa es una
    pieza que sobresale del chasis (superficie elevada, filo de luz arriba y sombra corta, como Safari y Claude Desktop) con su
@@ -67,15 +102,14 @@
 .pestana[aria-selected='true'] { color: var(--foreground); font-weight: 600; background: var(--pestana-activa); box-shadow: var(--pestana-activa-sombra); }
 .pestana[aria-selected='true'] > svg { opacity: 1; color: var(--brand-ink); }
 .pestana:focus-visible, .icono:focus-visible, .fila:focus-visible, .tareaBoton:focus-visible, .check:focus-visible, .segmento:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.pestanaTaller { font-size: 13px; }
-/* En el teléfono el ícono basta (5 oct 2026): el ancho es para las pestañas que Daniel abre. */
-@media (max-width: 480px) { .pestanaTaller { padding: 0 8px; } .pestanaTaller > span { display: none; } }
+/* En las tiras con nombre, aprovechar el espacio de la ventana para títulos largos. */
+.pestanas .fijada:not([data-icono]) .pestana { max-width: clamp(184px, 43vw, 480px); }
 .fijada { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
 /* Solo la activa reserva lugar para su ×; las demás quedan del ancho de su nombre (antes cada pestaña con Guardar
    dejaba un hueco fijo de 44 px; Guardar ahora vive en la cabecera de la vista). Al pasar el mouse, × aparece ENCIMA
    del final del nombre, con un desvanecido del color del panel, como Chrome. */
 .fijada .pestana { padding-right: 12px; }
-.fijada[data-activa] .pestana { padding-right: 30px; }
+.fijada[data-con-x][data-activa] .pestana { padding-right: 30px; }
 /* ×: aparece al pasar el mouse, y siempre en la activa, como Chrome (3 oct 2026). Centrada en la altura de la pestaña. */
 .accionesPestana { position: absolute; right: 6px; top: 0; bottom: 0; display: inline-flex; align-items: center; gap: 2px; }
 /* El fondo del desvanecido es el de la pestaña bajo el mouse: el del panel más el hover de `.pestana`. */
@@ -212,6 +246,45 @@
 .detalleTitulo span { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .enfoque { margin: 2px 20px 8px; padding-left: 10px; border-left: 2px solid var(--l-borde-ambar, rgba(var(--gold-rgb), 0.6)); font-family: var(--serif-ui, ui-serif, 'New York', Georgia, serif); font-size: 15px; font-style: italic; line-height: 1.45; color: var(--foreground); opacity: 0.88; }
 .fijadaCuerpo { padding: 4px 16px 16px; container-type: inline-size; min-width: 0; max-width: 100%; }
+/* Especificidad: estas reglas ganan a `.htmlMarco[data-grande]`, a su variante leyendo y al `bottom: 52px` de enfoque. */
+/* Visor HTML sin marco (19 dic 2026, Daniel con «Calima · Modelos 3D» fijado: que llene el panel de lado a lado y hasta
+   abajo, sin bordes, radio ni scroll de fuera, y sin controles tapando los del HTML). Solo la pestaña del panel cuyo hijo
+   directo es el visor HTML: la vista cede su padding, deja de hacer scroll y el marco crece con flex (nada de restar un
+   alto fijo a la ventana, que dejaba ~95 px en blanco abajo o desbordaba). La franja de «Escuchar», al leer, queda en el
+   flujo encima y el marco cede justo lo que mide. El chat (marco de 520 px), los demás visores y la pantalla completa
+   (`[data-pantalla]`, fija al viewport) no cambian. */
+.cuerpo[data-vista]:has(> .fijadaCuerpo > [data-visor-html]:not([data-pantalla])) { overflow-y: hidden; }
+.cuerpo[data-vista] > .fijadaCuerpo:has(> [data-visor-html]) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+:global(html[data-enfoque]) .cuerpo[data-vista] > .fijadaCuerpo:has(> [data-visor-html]) { padding-top: 0; }
+/* El video fijado ocupa su zona, incluso al dividir la ventana. La botonera conserva su espacio. */
+.cuerpo[data-fijada] > .fijadaCuerpo:has(> [data-visor-video]) { flex: 1; display: flex; flex-direction: column; padding: 0; }
+:global(html[data-enfoque]) .cuerpo[data-fijada] > .fijadaCuerpo:has(> [data-visor-video]) { padding-top: 0; }
+/* Los demás visores, igual (22 dic 2026, el dueño con un PDF en su ventana: «el margen blanco a los lados, hacia abajo hay mucho»):
+   PDF, Word, tablas e imágenes (`data-visor-lleno`) llegan a los bordes y hasta abajo, sin marco ni alto fijo. También cuando se
+   abren desde una carpeta (`data-entrega-abierta`), con «Volver a la carpeta» arriba. Lo que es texto o tarjetas conserva su margen. */
+.cuerpo[data-vista]:has(> .fijadaCuerpo > :is([data-visor-lleno], [data-entrega-abierta])):not(:has([data-pantalla], [data-visor-video])) { overflow-y: hidden; }
+.cuerpo[data-vista] > .fijadaCuerpo:has(> :is([data-visor-lleno], [data-entrega-abierta])) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-entrega-abierta] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-entrega-abierta] > [data-volver-carpeta] { align-self: flex-start; flex-shrink: 0; margin: 8px 10px; }
+.cuerpo[data-fijada] > .fijadaCuerpo [data-visor-lleno], .cuerpo[data-fijada] > .fijadaCuerpo > [data-entrega-abierta] > [data-visor-html]:not([data-pantalla]) { flex: 1 1 auto; height: auto; min-height: 0; border: 0; border-radius: 0; }
+.cuerpo[data-fijada] > .fijadaCuerpo figure[data-visor-lleno] { display: flex; flex-direction: column; }
+.fijadaCuerpo > .escucharFlota:has(~ :is([data-visor-html], [data-visor-lleno])) { flex-shrink: 0; }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html]:not([data-pantalla]) { flex: 1 1 auto; height: auto; min-height: 0; border: 0; border-radius: 0; }
+/* Descargar y Pantalla completa, discretos arriba a la derecha junto a «Escuchar» (mismo tamaño y borde): abajo quedan
+   libres los controles del documento. Con ratón aparecen al pasar sobre el documento o al enfocarlos (en reposo solo
+   queda «Escuchar», como antes, y no se tapa la cabecera del HTML); en pantallas táctiles se ven siempre. El texto se
+   oculta a la vista pero no al lector de pantalla. */
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] { top: calc(13px / var(--ui-zoom, 1)); bottom: auto; gap: 6px;
+  right: calc(var(--ancla, 15) * 1px / var(--ui-zoom, 1) + 36px); }
+.cuerpo[data-fijada] > .fijadaCuerpo:has(> [data-leyendo]) > [data-visor-html] [data-acciones-marco] { right: calc(var(--ancla, 15) * 1px / var(--ui-zoom, 1)); }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] > * { justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0; gap: 0; border: 1px solid var(--border);
+  background: var(--card); color: var(--foreground); box-shadow: 0 3px 16px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.12); backdrop-filter: none; -webkit-backdrop-filter: none; opacity: 0.8; transition: opacity 140ms; }
+@media (hover: hover) {
+  .cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html]:not(:hover, :focus-within) [data-acciones-marco] > * { opacity: 0; }
+}
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] > :hover, .cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] > :focus-visible { opacity: 1; }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] > :focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.cuerpo[data-fijada] > .fijadaCuerpo > [data-visor-html] [data-acciones-marco] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .detalle { display: flex; flex-direction: column; min-height: 0; }
 .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 16px; margin: 6px 20px 10px; }
@@ -354,11 +427,18 @@
 /* 6 oct 2026 (Daniel): amarillo mientras trabaja, morado cuando terminó; el mismo amarillo de «1 agente trabajando». */
 .tipo[data-estado='trabajando'] { color: var(--l-tinta-ambar-oscura, #a16207); background: rgba(var(--l-ambar-3-rgb, 234, 179, 8), 0.16); }
 :global(.dark) .tipo[data-estado='trabajando'] { color: var(--l-tinta-ambar, #facc15); background: rgba(var(--l-ambar-2-rgb, 250, 204, 21), 0.14); }
-.tipo[data-estado='trabajando'] > .punto { background: var(--l-ambar-3, #eab308); }
+.tipo:is([data-tipo='levy'], [data-tipo='interno']) { --punto-tipo: var(--actividad-agente); }
+.tipo[data-estado='trabajando'] > .punto { background: var(--punto-tipo, var(--l-ambar-3, #eab308)); }
 .tipo[data-estado='termino'] { color: var(--l-tinta-morado, var(--brand-ink)); background: rgba(var(--brand-rgb), 0.12); }
 .tipo[data-grande] { width: 32px; height: 32px; border-radius: 9px; }
 .tipo > .punto { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--surface); }
 .tipo > .punto[data-estado='trabajando'] { animation: none; }
+/* El pulso ámbar (21 dic 2026, Daniel: «que parpadearan… de la misma forma que parpadea el punto amarillo»). Un solo ritmo
+   para el punto de la cabecera, los robots de las filas y el punto de la ficha: solo la opacidad oscila, sin apagarse (1 → 0.45),
+   sin escala, halo ni desplazamiento. Solo lo que trabaja; quieto con movimiento reducido. Mismos valores en tablero.module.css. */
+@keyframes pulsoAgente { 0%, 100% { opacity: 1; } 50% { opacity: var(--pulso-agente-min, 0.45); } }
+.puntoVivo, .tipo[data-estado='trabajando'] > .punto[data-estado='trabajando'] { animation: pulsoAgente var(--pulso-agente-ritmo, 2.4s) ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .puntoVivo, .tipo[data-estado='trabajando'] > .punto[data-estado='trabajando'] { animation: none; } }
 .marca:has(> .tipo) { width: 24px; margin-top: 9px; }
 .fila .marca:has(> .tipo) { margin-top: 0; }
 
@@ -404,20 +484,19 @@
 .terminadas > summary:hover { color: var(--foreground); background: rgba(var(--foreground-rgb), 0.04); }
 .terminadas[open] .chevron { transform: rotate(90deg); }
 
-/* La píldora junto a «Levy» (encabezado del chat; 4 oct, simplificada el 5 oct 2026): agentes de ESTA conversación con
-   punto amarillo (Taller) y, si un modelo pregunta, «N pregunta» (Tareas). Las decisiones de la bandeja viven solo en la tarjeta HOY (4 nov 2026). */
-.agentesVivos { --amarillo: var(--l-ambar-3, #eab308); display: inline-flex; align-items: center; height: 26px; padding: 0 3px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); white-space: nowrap; }
-:global(.dark) .agentesVivos { --amarillo: var(--l-ambar-2, #facc15); }
-.agentesVivos > button { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px; border: 0; border-radius: 999px; background: transparent; color: var(--foreground); font-size: 12px; font-weight: 550; cursor: pointer; }
-.agentesVivos > button + button { color: var(--muted); font-weight: 500; }
+/* La píldora junto a «Levy» (encabezado del chat; 4 oct, simplificada el 5 oct 2026): actividad del Taller con
+   punto ámbar fijo (Taller). Las decisiones de la bandeja viven solo en la tarjeta HOY (4 nov 2026) y las preguntas de los
+   subagentes las contesta Levy (23 dic 2026). */
+.agentesVivos { display: inline-flex; align-items: center; height: 32px; padding: 0 2px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); white-space: nowrap; }
+.agentesVivos > button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: var(--foreground); font-size: 12px; font-weight: 550; cursor: pointer; }
+.agentesVivos [data-trabajo] { display:inline-flex; align-items:center; gap:5px; }
+.agentesVivos [data-cifra] { display:inline-flex; align-items:center; gap:3px; }
+.agentesVivos :is([data-largo],[data-breve]) { display:none; }
+.agentesVivos > button { transition: background-color var(--ui-respuesta), color var(--ui-respuesta); }
 .agentesVivos > button:hover { background: rgba(var(--foreground-rgb), 0.06); color: var(--foreground); }
-.agentesVivos > button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.agentesVivos > button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
 .agentesVivos[data-compacta] > button { padding: 0 6px; gap: 5px; }
-.puntoVivo { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
-/* 28 oct 2026 (Daniel: «este era amarillo»): el punto amarillo que late, como antes de hoy. El título del Taller sigue morado quieto. */
-.puntoVivo { background: var(--amarillo); animation: puntoVivo 1.4s ease-in-out infinite; }
-@keyframes puntoVivo { 0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(var(--l-halo-ambar-rgb, 234, 179, 8), 0.5); } 50% { opacity: 0.6; transform: scale(0.8); box-shadow: 0 0 0 4px rgba(var(--l-ambar-3-rgb, 234, 179, 8), 0); } }
-@media (prefers-reduced-motion: reduce) { .puntoVivo { animation: none; } }
+.puntoVivo { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--actividad-agente); }
 
 /* Pantalla completa (4–5 oct 2026): el panel a todo el ancho. El chat flotante vive en globals.css (selector global puro). */
 :global(html[data-enfoque]) .lateral { flex: 1 1 auto; width: 100% !important; max-width: none; border-left: 0; animation: none; }
@@ -433,9 +512,15 @@
 :global(html[data-enfoque]) .cuerpo[data-vista] > .fijadaCuerpo:first-child { padding-top: 6px; }
 :global(html[data-enfoque]) .lateral { --alto-visor: calc(var(--ui-zoomed-app-h, 100dvh) - 67px); }
 :global(html[data-enfoque]) .cuerpo[data-fijada]:has([data-leyendo]) { --alto-visor: calc(var(--ui-zoomed-app-h, 100dvh) - 137px); }
-/* Barra fundida (13 dic 2026, macOS): sin barra de título, los tres botones de la ventana viven centrados en la tira; la
-   cabecera de arriba a la izquierda (la que lleva «Volver») les abre su hueco en puntos de pantalla, no en px con zoom. */
-:global(html[data-barra-fundida]) .cabecera:has(> .volver) { padding-left: calc(var(--hueco-semaforos, 84px) / var(--ui-zoom, 1)); }
+/* Solo la primera tira, también al dividir la ventana. El margen queda fuera del
+   desplazamiento horizontal para que las acciones nunca pasen bajo los botones. */
+:global(html[data-barra-fundida][data-enfoque]) .lateral .cabecera[data-barra-panel],
+:global(html[data-barra-fundida]) .ventana .cabecera[data-barra-panel] {
+  margin-left: var(--margen-semaforos);
+  padding-left: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 
 /* «Volver», siempre a la vista arriba a la izquierda. */
 .volver { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 9px; margin-right: 6px; border-radius: 8px; flex-shrink: 0;
@@ -462,9 +547,87 @@
 .levyAccion:hover { background: rgba(var(--foreground-rgb), 0.06); }
 
 
-/* ── Anclar (5 oct 2026): como las fijadas de Chrome, solo el ícono, primero y sin ×; una raya las separa de las sueltas ── */
-.fijada[data-anclada] .pestana { padding: 0 10px; gap: 0; }
-.fijada[data-anclada] .pestana > span { display: none; }
+/* Solo el lateral del escritorio. En una tableta, la × reserva su espacio incluso en reposo.
+   Activar o pasar el puntero no desplaza el icono de la vecina. */
+.fijada[data-icono] { border-radius: 10px; }
+.fijada[data-icono] .pestana {
+  position: relative; min-width: 36px; max-width: none; padding: 0 9px; gap: 0; justify-content: center;
+  background: transparent; box-shadow: none;
+}
+.fijada[data-icono] .pestana > svg { opacity: 1; }
+.fijada[data-icono]:hover { background: var(--pestana-encima); }
+.fijada[data-icono][data-activa] {
+  background: var(--ui-seleccion);
+  box-shadow: var(--pestana-activa-sombra), inset 0 0 0 1px rgba(var(--brand-rgb), .38);
+}
+.fijada[data-icono][data-activa] .pestana > svg { stroke-width: 2.5; }
+.fijada[data-icono] > .accionesPestana, .fijada[data-icono]:is(:hover,:focus-within) > .accionesPestana {
+  position: static; transform: none; padding: 0 2px 0 0; height: auto; background: none;
+}
+.fijada[data-icono] .soltar { width: 22px; height: 26px; }
+/* Con el mouse (22 dic 2026): una × montada en la esquina superior derecha, con su propio fondo para no revolverse con el ícono. Solo
+   al pasar por la pestaña, también en la abierta (el dueño: «incluso en la pestaña abierta solo se ve ante el hover»). Entra y sale
+   con el mismo gesto corto. El número va en la esquina de abajo: no se tapan. */
+.fijada[data-esquina]:hover { z-index: 1; }
+.fijada[data-esquina] > .accionesPestana, .fijada[data-esquina]:is(:hover, :focus-within) > .accionesPestana {
+  position: absolute; top: -4px; right: -4px; bottom: auto; height: auto; padding: 0; transform: none; background: none; pointer-events: none;
+}
+.fijada[data-esquina] .soltar {
+  width: 16px; height: 16px; border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.6);
+  color: var(--ui-tinta); background: var(--card); box-shadow: 0 0 0 1px var(--ui-filo), 0 1px 3px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.14);
+  transition: opacity 130ms ease-out, transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background 120ms, color 120ms;
+}
+.fijada[data-esquina]:hover .soltar { opacity: 1; transform: none; pointer-events: auto; }
+.fijada[data-esquina]:hover .soltar:hover { color: var(--card); background: var(--ui-tinta); }
+.fijada[data-esquina]:hover .soltar:active { transform: scale(0.9); }
+:global(html[data-arrastrando-pestana]) .fijada[data-esquina] .soltar { opacity: 0; }
+
+/* El «+» es una pieza más de la tira: la misma caja, el mismo ícono y la misma separación que las pestañas. */
+.cabecera:not([data-con-botones]) > [aria-haspopup="menu"] { width: 32px; height: 32px; margin: 0 auto 0 -5px; border-radius: 10px; }
+.cabecera[data-solo-iconos]:not([data-con-botones]) > [aria-haspopup="menu"] { width: 36px; margin: 0 0 0 -2px; }
+@container tira-visible (width < 276px) { .cabecera[data-solo-iconos]:not([data-con-botones]) > [aria-haspopup="menu"] { width: 32px; } }
+.cabecera:not([data-con-botones]) > [aria-haspopup="menu"]:hover { background: var(--pestana-encima); }
+.fijada[data-icono], .cabecera > [aria-haspopup="menu"] { transition: background 150ms ease-out, box-shadow 150ms ease-out, color 150ms ease-out; }
+.pestana > svg, .cabecera > [aria-haspopup="menu"] > svg { transition: opacity 140ms, color 140ms, transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pestana:active > svg, .cabecera > [aria-haspopup="menu"]:active > svg { transform: scale(0.9); }
+@media (hover: none) {
+  .fijada[data-icono]:not([data-activa]) > .accionesPestana { pointer-events: auto; }
+  .fijada[data-icono] .soltar { opacity: 1; }
+}
+.fijada[data-icono] :focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+/* El nombre de la abierta se despliega junto a su ícono (22 dic 2026); en las demás mide cero y no se lee. */
+.nombreIcono { font-style: normal; display: grid; grid-template-columns: 0fr; margin-left: 0; visibility: hidden; opacity: 0; transition: grid-template-columns 200ms cubic-bezier(0.2, 0.8, 0.2, 1), margin-left 200ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 140ms ease-out, visibility 200ms; }
+.nombreIcono > span { min-width: 0; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fijada[data-icono][data-activa] .nombreIcono { grid-template-columns: 1fr; margin-left: 6px; visibility: visible; opacity: 1; }
+@container tira-visible (min-width: 380px) { .nombreIcono > span { max-width: 150px; } }
+@media (prefers-reduced-motion: reduce) { .nombreIcono { transition: none; } }
+.iconos { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 2px; }
+.menuPestana .iconos button { justify-content: center; padding: 0; height: 34px; }
+.menuPestana .iconos button svg { color: var(--foreground); }
+.menuPestana .iconos button[aria-checked='true'] { background: var(--ui-seleccion); box-shadow: inset 0 0 0 1px rgba(var(--brand-rgb), .38); }
+.menuPestana .iconos button[aria-checked='true'] svg { color: var(--brand-ink); }
+.numeroIcono {
+  position: absolute; bottom: 1px; right: 0; padding: 0 3px; min-width: 14px; border-radius: 7px;
+  font-size: 10px; font-weight: 650; line-height: 14px; font-variant-numeric: tabular-nums;
+  background: var(--ui-tinta); color: var(--card); pointer-events: none;
+}
+.fijada[data-activa] .numeroIcono { background: var(--brand-ink); }
+.nombreFlotante {
+  position: fixed; z-index: 80; top: 0; left: 0; width: max-content;
+  max-width: min(320px, calc(100vw / var(--ui-zoom, 1) - 16px));
+  overflow-wrap: anywhere; pointer-events: none; padding: 6px 10px; border-radius: 8px;
+  font-size: 13px; line-height: 1.4; color: var(--foreground); background: var(--card);
+  border: 1px solid var(--ui-filo); box-shadow: var(--ui-flotante);
+  transform-origin: 50% 0; animation: rotuloEntra 130ms ease-out;
+}
+@keyframes rotuloEntra { from { opacity: 0; transform: translateY(-3px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .nombreFlotante { animation: none; }
+  .fijada[data-esquina] .soltar, .pestana > svg, .cabecera > [aria-haspopup="menu"] > svg { transition: none; transform: none !important; }
+}
+:global(html[data-arrastrando-pestana]) .nombreFlotante { display: none; }
+
+/* Ancladas primero, separadas de las sueltas y sin ×. */
 .fijada[data-anclada] + .fijada:not([data-anclada]) { margin-left: 5px; }
 .fijada[data-anclada] + .fijada:not([data-anclada])::before { content: ''; position: absolute; left: -4px; top: 8px; bottom: 8px; width: 1px; background: var(--border); }
 /* Otra ventana arrastra una pestaña sobre esta tira: las vecinas le abren hueco donde caería. */
@@ -521,6 +684,11 @@
 }
 .menuPestana button:hover, .menuPestana button:focus-visible { background: rgba(var(--brand-rgb), 0.1); outline: none; }
 .menuPestana button svg { color: var(--muted); flex-shrink: 0; }
+.menuPestana button[aria-disabled='true'] { opacity: 0.55; }
+.menuPestana button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menuPestana kbd { margin-left: auto; padding-left: 10px; flex-shrink: 0; font: inherit; font-size: 11.5px; color: var(--muted); }
+.menuPestana hr { width: auto; height: 1px; margin: 5px 10px; border: 0; background: var(--border); }
+.menuPestana p { margin: 2px 10px 6px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 
 /* ── El fantasma que cruza monitores (5 oct 2026, VentanaFantasma.tsx): ventana nativa transparente que sigue al cursor ──
    'ventana': la ventana que nacería, translúcida, con la vista viva. 'pestana': solo la pestaña, para dejarla en otra tira. */
@@ -586,4 +754,4 @@
 /* Lenguaje unificado (27 oct 2026): el punto morado de «trabajando» es claro sobre negro. El amarillo del tipo «trabajando»
    (regla del 6 oct) se conserva. */
 :global(html.dark[data-estilo='unificado']) .punto[data-estado='trabajando'] { background: var(--l-tinta-morado); }
-:global(html.dark[data-estilo='unificado']) .tipo[data-estado='trabajando'] > .punto { background: var(--l-ambar-3); }
+:global(html.dark[data-estilo='unificado']) .tipo[data-estado='trabajando'] > .punto { background: var(--punto-tipo, var(--l-ambar-3)); }

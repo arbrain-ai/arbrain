@@ -21,7 +21,7 @@ export const revalidate = 60
 const POLAR_API = 'https://api.polar.sh/v1'
 // Sin este header Polar usa "Current", que rota sola cada trimestre y puede
 // cambiar campos sin avisar. Se fija la version; migrar a mano.
-const POLAR_VERSION = '2026-04'
+const POLAR_VERSION = '2026-10'
 
 interface PolarSub {
   status: string

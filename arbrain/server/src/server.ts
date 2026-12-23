@@ -26,21 +26,26 @@ import { ConsejoError } from './consejo/types.js'
 import { timingSafeEqual, randomUUID } from 'crypto'
 import { ChatJournal, JournalCancelled } from './chat-runtime/journal.js'
 import { ChatInjections } from './chat-runtime/inyecciones.js'
-import { inyectarEnMotor, sinLeerEnMotor } from './chat-runtime/inyeccion-motor.js'
+import { canalEnMotor, inyectarEnMotor, sinLeerEnMotor } from './chat-runtime/inyeccion-motor.js'
 import { ChatSupervisor } from './chat-runtime/supervisor.js'
 import { CorredorRegistro, corredorEnabled, workerConfirmedDead, workerState, isCorredorWorker } from './chat-runtime/corredor-registro.js'
 import { CorredorLanzador, defaultCorredorLog } from './chat-runtime/corredor-lanzador.js'
-import { streamDurableTurn as observeDurableTurn } from './chat-runtime/http-stream.js'
+import { streamDurableTurn as observeDurableTurn, transmitiendo } from './chat-runtime/http-stream.js'
 import { instalarAdoptante } from './chat-runtime/adoptante.js'
 import { Despertadores, dispararVencidos, DespertadorInvalido } from './chat-runtime/despertadores.js'
 import { ConversacionesNuevas, OrdenesConversacion, atenderConversaciones, atenderOrdenes, enviarPorLaWeb, ordenesPorLaWeb } from './cabina/conversaciones.js'
 import { executeChatJob, type ChatJobInput } from './chat-runtime/chat-job.js'
+import { turnosVigentes } from './chat-runtime/relevo-codex.js'
+import { leerRegistroYa } from './cabina/cuerpo.js'
 import { freezeChatContext, acceptResolvedChat, durableSubmissionError } from './chat-runtime/chat-envelope.js'
 import { getClaudeCatalog, findClaudeModel } from './chat-runtime/claude-capabilities.js'
 import { resolveClaudeSelection } from './chat-runtime/claude-selection.js'
 import { captureChatIntent, parseChatIntent, resolveChatIntent, intentOverrides, type ChatIntent } from './chat-runtime/chat-intent.js'
 import { controlAccess } from './chat-runtime/scoped-controls.js'
-import { forkConversation, forkClaudeEnHijo, copiarAjustes, ForkRejected } from './chat-runtime/chat-fork.js'
+import { forkConversation, forkClaudeEnHijo, copiarAjustes, registroForks, ForkRejected } from './chat-runtime/chat-fork.js'
+import { puntoDeCorteClaude, sembrarClaude } from './chat-runtime/fork-hasta.js'
+import { forkCodexHasta, sembrarCodex } from './chat-runtime/codex-rama.js'
+import { debeInyectar, rebobinadoAntiguo } from './chat-runtime/edicion-segura.js'
 import { nativeAwareControlAccess } from './chat-runtime/native-control-proof.js'
 import { readClaudeInventory, readCodexInventory, renderRuntimeInventory, type InventoryKind } from './chat-runtime/runtime-inventory.js'
 import { claudeRuntimePool } from './chat-runtime/claude-pool.js'
@@ -64,6 +69,7 @@ import { listSessions } from '@anthropic-ai/claude-agent-sdk'
 import { readSessionMessages } from './chat-runtime/claude-transcript.js'
 import { buildChatStatus, rateLimitView, type StatusInput } from './chat-runtime/chat-status.js'
 import { readClaudePlanLimits, readCodexPlanLimits, unavailableLimits } from './chat-runtime/plan-limits.js'
+import { anotarPlanLimits } from './cabina/cuota-plan.js'
 import { DEFAULT_CHAT_EFFORT, effectiveEffort, nearestEffort } from './chat-runtime/effort-control.js'
 import { deliveryOutcome } from './chat-runtime/delivery-outcome.js'
 import { compactDelivery } from './chat-runtime/delivery-compact.js'
@@ -72,7 +78,7 @@ import { parseGoalCommand, goalView, formatGoal, GOAL_HELP, GOAL_NO_THREAD, inte
 import { comandoMetaLocal, EstadoMetas, estadoMetas, textoComandoLocal } from './chat-runtime/meta-claude.js'
 import { downloadFromUrl, buildAttachmentMessage, esDocumento, validarAdjunto } from './media.js'
 import { synthesizeSpeech, synthesizeLector, LECTOR_SPEED } from './voice.js'
-import { marcarLectorActivo } from './lector-actividad.js'
+import { marcarLectorActivo, lectorReciente } from './lector-actividad.js'
 import { getDb, getSession, setSession, clearSession, listTasks, getTask, updateTaskStatus, updateTaskAfterRun, saveQueryUsage, getUsageSummary, getCronSession, setCronSession, getChatOverrides, setChatOverrides } from './db.js'
 import { computeNextRun, runDueTasks, executeCronJob, CRON_TZ } from './scheduler.js'
 import { atenderColaMemoria, colaActiva, colaDelDaemon, iniciarRelojCola } from './cliente/cola-memoria.js'
@@ -201,14 +207,17 @@ function getDurableChat(): ChatSupervisor {
       })
       await response.body?.cancel()
       const outcome = deliveryOutcome(response.status)
+      if (outcome === 'gone') journal.relevos.cerrar(String(data.turnId), 'conversación eliminada')
       if (outcome === 'gone') logger.warn({ turnId: data.turnId, status: response.status }, 'completion delivery abandoned: conversation no longer exists (result kept in journal)')
       return outcome !== 'retry'
     },
     onError: error => logger.error({ err: error }, 'durable chat worker'),
     onCede: info => logger.info(info, `chat: un aviso cedió su lugar a ${DUENO} y volvió a la fila`),
+    lectorActivo: lectorReciente,
     injections: chatInjections,
     // Con corredor este proceso no ejecuta turnos (sus jobs están vacíos): empuja el corredor.
     inject: inyectarEnMotor,
+    canal: canalEnMotor,
     unreadInjections: sinLeerEnMotor,
   })
   // Sin corredor, las sesiones de Claude viven en este proceso: aquí se adoptan sus respuestas espontáneas.
@@ -216,9 +225,11 @@ function getDurableChat(): ChatSupervisor {
   durableChat.start()
   // Despertadores (chat vivo, 3 oct 2026): este proceso vive por launchd; el corredor se retira solo. Aquí se
   // revisa cada 2 s lo vencido y se acepta un turno normal en el journal; el corredor lo toma (o se lanza).
-  despertadores = new Despertadores(getDb())
+  despertadores = new Despertadores(getDb(), Date.now, () => { const l = leerRegistroYa(); return l && turnosVigentes(l) })
   const supervisor = durableChat
   const pulso = setInterval(() => {
+    try { if (journal.relevos.pulso(id => transmitiendo(id) || lectorReciente())) void supervisor.pump() }
+    catch (error) { logger.error({ err: error }, 'relevo de Codex: pulso') }
     try { if (dispararVencidos(despertadores!, journal, logger) > 0) void supervisor.pump() }
     catch (error) { logger.error({ err: error }, 'despertadores: pulso') }
     // Levy te pregunta a mitad de turno (AskUserQuestion): aviso del sistema si la ventana no tiene foco (aviso-turno.ts).
@@ -282,15 +293,23 @@ function getDurableChat(): ChatSupervisor {
       if (revisando) return
       revisando = true
       void (async () => {
-        const { puertoMotor, revisarSubagentes, escalarACampana } = await import('./cabina/aviso-subagentes.js')
-        const puerto = await puertoMotor((origen, texto) => {
-          const aviso = despertadores!.avisar(origen, texto)
+        const { puertoMotor, revisarSubagentes } = await import('./cabina/aviso-subagentes.js')
+        const puerto = await puertoMotor((origen, texto, clave) => {
+          const aviso = despertadores!.avisar(origen, texto, 'subagente', clave)
           logger.info({ aviso: aviso.id, conversationId: origen.conversationId }, 'subagente: aviso a su conversación')
         }, {
-          // Preguntas al coordinador (5 oct 2026): la conversación de origen existe si el journal la conoce.
+          relevos: journal.relevos,
+          // Preguntas al coordinador (5 oct 2026): la conversación de origen existe si el journal la conoce. De un encargo que no
+          // guardó a quién volver, el journal dice quién conduce hoy la conversación de la que salió (23 dic 2026).
           origenExiste: o => !!journal.latest(o.owner, o.account, o.conversationId),
-          escalar: async (sub, texto) => { logger.info({ agenteId: sub.id }, `subagente: pregunta sin atender, sube a ${DUENO}`); await escalarACampana(sub, texto) },
+          recuperar: sub => {
+            const c = sub.origen ? journal.conduce(sub.origen) : null
+            if (!c) return null
+            logger.info({ agenteId: sub.id, conversationId: c.conversationId }, 'subagente: su pregunta encontró conversación')
+            return { owner: c.owner, account: c.account, conversationId: c.conversationId, ...(isCodexAccount(c.account) && c.hilo ? { hiloCodex: c.hilo } : {}) }
+          },
           alRescatar: l => logger.info({ rescatados: l.map(s => ({ id: s.id, nombre: s.nombre, conversationId: s.avisarA?.conversationId })) }, 'subagentes huérfanos rescatados del diario de turnos'),
+          alFallar: (sub, err) => logger.warn({ err, agenteId: sub.id }, 'subagente: no se pudo revisar; se reintenta en la próxima pasada'),
         })
         if (await revisarSubagentes(puerto) > 0 && dispararVencidos(despertadores!, journal, logger) > 0) void supervisor.pump()
       })().catch(error => logger.warn({ err: error }, 'aviso de subagentes: pasada fallida')).finally(() => { revisando = false })
@@ -331,6 +350,7 @@ const MODEL_DISPLAY_NAMES: Record<string, string> = {
   'claude-fable-5-2': 'Claude Fable 5.2',
   'claude-fable-5-1': 'Claude Fable 5.1',
   'claude-fable-5': 'Claude Fable 5',
+  'claude-opus-5-6': 'Claude Opus 5.6',
   'claude-opus-5-5': 'Claude Opus 5.5',
   'claude-opus-5': 'Claude Opus 5',
   'claude-opus-4-8': 'Claude Opus 4.8',
@@ -1135,6 +1155,21 @@ async function rutasCliente(req: IncomingMessage, res: ServerResponse, ruta: str
     sendJSON(res, 400, { error: tr('accion: «abrir» o «cerrar».') })
     return true
   }
+  // Conexión rápida a Google (16 dic 2026, contrato google-contrato.md v1): solo la app; conectar y cargar cliente propio
+  // con el secreto de confirmar. Los tokens nunca salen del daemon (cliente/google/conexion.ts).
+  if (ruta.startsWith('/google/')) {
+    const { atenderGoogle } = await import('./cliente/google/rutas.js')
+    const r = await atenderGoogle(req.method, ruta, cuerpo, { secretoApp: secretoApp(), pausado })
+    if (r) {
+      if (r.status < 400 && (ruta === '/google/conectar' || ruta === '/google/desconectar' || ruta === '/google/credencial')) {
+        const que = ruta === '/google/conectar' ? tr('Abrir conexión con Google ({lista})', { lista: Array.isArray(cuerpo.permisos) ? cuerpo.permisos.join(', ') : '' })
+          : ruta === '/google/credencial' ? tr('Cliente propio de Google') : tr('Desconectar Google')
+        bitacoraDelDaemon()?.anotar({ herramienta: 'Arbrain', que, decision: 'confirmado' })
+      }
+      sendJSON(res, r.status, r.cuerpo)
+      return true
+    }
+  }
   // Tope de gasto (punto 3): lo que el proveedor deja ver con la llave del alumno (OpenRouter /api/v1/key).
   if (req.method === 'GET' && ruta === '/gasto') {
     const { consultarGasto } = await import('./cliente/gasto.js')
@@ -1446,8 +1481,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         sendJSON(res, r.ok ? 200 : r.status, r.ok ? r : { error: r.error }); return
       }
       // Edición cliente (29 oct 2026): solo SUS subagentes del SDK y comandos de fondo (cabina/trabajos-cliente.ts).
-      if (parsed.que === 'trabajos' && esEdicionCliente()) { const { trabajosCliente } = await import('./cabina/trabajos-cliente.js'); sendJSON(res, 200, await trabajosCliente()); return }
-      if (parsed.que === 'trabajos') { const { trabajos } = await import('./cabina/cuerpo.js'); sendJSON(res, 200, await trabajos(typeof parsed.lineas === 'number' ? Math.min(Math.max(parsed.lineas, 2), 30) : 6)); return }
+      // `ligero` (14 dic 2026, datos del iPhone): solo lo que decide estado, para los sondeos del chat (cabina/trabajos-ligero.ts).
+      if (parsed.que === 'trabajos') {
+        const foto = esEdicionCliente()
+          ? await (await import('./cabina/trabajos-cliente.js')).trabajosCliente()
+          : await (await import('./cabina/cuerpo.js')).trabajos(typeof parsed.lineas === 'number' ? Math.min(Math.max(parsed.lineas, 2), 30) : 6)
+        sendJSON(res, 200, parsed.ligero === true ? (await import('./cabina/trabajos-ligero.js')).trabajosLigeros(foto) : foto); return
+      }
       sendJSON(res, 400, { error: tr('Vista desconocida.') })
     } catch (error) { sendJSON(res, 503, { error: error instanceof Error ? error.message : tr('No se pudo leer la vista.') }) }
     return
@@ -1713,9 +1753,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (!['default', 'bro', 'codex', 'yt'].includes(account)) { sendJSON(res, 400, { error: tr('Cuenta sin límites de plan (las cuentas por API no tienen suscripción).') }); return }
     const codex = isCodexAccount(account)
     try {
-      sendJSON(res, 200, codex
+      const limits = codex
         ? await readCodexPlanLimits(account, async () => (await codexRuntime().connection(account)).request('account/rateLimits/read', {}, 8_000))
-        : await readClaudePlanLimits(PROJECT_ROOT, account))
+        : await readClaudePlanLimits(PROJECT_ROOT, account)
+      // La foto queda para la admisión de la Cabina (cuota-plan.ts): leerla luego no abre sesión ni red.
+      anotarPlanLimits(limits)
+      sendJSON(res, 200, limits)
     } catch (error) {
       sendJSON(res, 200, unavailableLimits(account, codex ? 'codex' : 'claude', error instanceof Error ? error.message.slice(0, 200) : tr('No se pudo consultar al proveedor.')))
     }
@@ -1959,7 +2002,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   // chat_sessions, que solo llega al terminar el turno: un turno largo se veia gris.
   if (req.method === 'POST' && req.url === '/chat/active') {
     if (typeof parsed.ownerId !== 'string' || !parsed.ownerId.trim()) { sendJSON(res, 400, { error: 'ownerId required' }); return }
-    sendJSON(res, 200, { turns: getDurableChat().journal.activeTurns(parsed.ownerId) })
+    sendJSON(res, 200, { turns: getDurableChat().journal.activeTurns(parsed.ownerId, undefined, true) })
     return
   }
 
@@ -1973,7 +2016,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       if (req.url === '/chat/despertadores/cancelar') {
         if (typeof id !== 'string' || !id) { sendJSON(res, 400, { error: 'id requerido' }); return }
         sendJSON(res, 200, { ok: despertadores!.cancelar(scope, id) })
-      } else sendJSON(res, 200, { despertadores: despertadores!.listar(scope) })
+      // El resultado de un subagente no es un despertador que Levy programó: solo se enseña si quedó en espera, con su motivo.
+      } else sendJSON(res, 200, { despertadores: despertadores!.listar(scope).filter(d => d.tipo !== 'subagente' || d.motivo) })
     } catch (error) { sendJSON(res, error instanceof DespertadorInvalido ? 400 : 500, { error: error instanceof Error ? error.message : tr('No se pudo leer los despertadores.') }) }
     return
   }
@@ -1991,20 +2035,33 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   // forkSession / Codex thread/fork) y la liga a su id, con los ajustes de la original. La web ya verificó
   // dueño y cuenta y copia la fila y los mensajes; aquí solo vive lo del motor. La original no se toca.
   if (req.method === 'POST' && req.url === '/chat/fork') {
-    const { ownerId, account, sourceId, forkId, title } = parsed as Record<string, unknown>
+    // Con `hastaTurnId` («Crear conversación desde aquí», 22 dic 2026) la copia llega solo hasta ese turno, incluido, y
+    // `mensajes` trae lo visible de esa rama por si no hay un punto nativo que copiar.
+    const { ownerId, account, sourceId, forkId, title, hastaTurnId, mensajes } = parsed as Record<string, unknown>
     if ([ownerId, account, sourceId, forkId, title].some(v => typeof v !== 'string')) { sendJSON(res, 400, { error: 'ownerId, account, sourceId, forkId y title son obligatorios' }); return }
     try {
+      const { journal } = getDurableChat()
+      const dirClaude = (acct: string) => configDirForAccount(acct === 'default' ? undefined : acct)
       const result = await forkConversation(
-        { owner: ownerId as string, account: account as string, sourceId: sourceId as string, forkId: forkId as string, title: title as string },
+        { owner: ownerId as string, account: account as string, sourceId: sourceId as string, forkId: forkId as string, title: title as string,
+          ...(hastaTurnId !== undefined ? { hastaTurnId: hastaTurnId as string } : {}), ...(mensajes !== undefined ? { mensajes: mensajes as never } : {}) },
         {
           getSession,
           setSession,
-          latestStatus: s => getDurableChat().journal.latest(s.owner, s.account, s.conversationId)?.status ?? null,
-          forkClaude: (nativeId, acct, name) => forkClaudeEnHijo(nativeId, name, configDirForAccount(acct === 'default' ? undefined : acct)),
+          latestStatus: s => journal.latest(s.owner, s.account, s.conversationId)?.status ?? null,
+          forkClaude: (nativeId, acct, name, hasta) => forkClaudeEnHijo(nativeId, name, dirClaude(acct), undefined, hasta),
           forkCodex: (nativeId, acct) => forkCodexThread(nativeId, acct),
           copyControls: (from, to) => copiarAjustes(getDb(), from, to),
+          registro: registroForks(getDb()),
+          semillas: journal.semillas,
+          turno: (s, turnId) => journal.get({ ...s, turnId }),
+          corteClaude: (t, acct) => puntoDeCorteClaude(t, dirClaude(acct), chatInjections!.sent(t).map(i => i.id)),
+          forkCodexHasta,
+          sembrarClaude: (lista, acct, name) => sembrarClaude(lista, { configDir: dirClaude(acct), cwd: PROJECT_ROOT, title: name }),
+          sembrarCodex,
         },
       )
+      if (result.motivoSemilla) logger.info({ sourceId, forkId, hastaTurnId, motivo: result.motivoSemilla }, 'bifurcar: contexto sembrado desde los mensajes visibles')
       sendJSON(res, 200, result)
     } catch (error) {
       if (error instanceof ForkRejected) sendJSON(res, error.status, { error: error.message })
@@ -2078,7 +2135,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       // Legacy UI appends a new placeholder when this endpoint returns SSE.
       // Completed turns belong to history or explicit /chat/turn recovery;
       // replaying them here would duplicate an already persisted answer.
-      if (turn && (explicitTurn || parsed.recover === true || !['completed', 'failed', 'interrupted'].includes(turn.status))) {
+      if (turn && (turn.input as ChatJobInput)?.relevo?.fase !== 'compactar' && (explicitTurn || parsed.recover === true || !['completed', 'failed', 'interrupted'].includes(turn.status))) {
         streamDurableTurn(res, turn, typeof parsed.cursor === 'number' ? parsed.cursor : 0, parsed.snapshot === true)
       } else sendJSON(res, 200, { live: false })
       return // Never fall back from an authorized owner scope into a global RAM key.
@@ -2444,7 +2501,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
             : isCodexAccount(String(account)) ? resolveCodexSelection(String(account), input.overrides, input.effort) : esCuentaAntigravity(String(account)) ? resolveAntigravitySelection(input.overrides, input.effort) : resolveClaudeSelection(PROJECT_ROOT, String(account), input.overrides, input.effort),
           frozen => {
             // «Inyectar si hay turno vivo» (7 oct 2026): el cliente lo pide cuando Daniel escribe con Levy trabajando.
-            const r = parsed.inyectar === true ? chatInjections?.tryInject(identity, frozen) : null
+            // Una edición rebobina el contexto: nunca se pliega en el turno vivo, entra como su propio turno.
+            const r = debeInyectar(parsed) ? chatInjections?.tryInject(identity, frozen) : null
             if (!r) return durable.accept(identity, frozen)
             inyectado = r; void durable.pump()
             return { created: false, turn: r.into }
@@ -2453,6 +2511,30 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         else if (parsed.acceptOnly === true) sendJSON(res, 202, { accepted: true, turnId: accepted.turn.turnId, status: accepted.turn.status })
         else streamDurableTurn(res, accepted.turn)
       } catch (error) { sendJSON(res, 409, { error: error instanceof Error ? error.message : 'Turn conflict', ...(error instanceof JournalCancelled ? { code: 'turn_cancelled' } : {}) }) }
+      return
+    }
+
+    // TEMPORAL (2026-07-08): cuenta que factura este turno. 'bro' → la carpeta de la alterna
+    // (cuenta alterna); ausente/'default' → la principal. Viaja por-request.
+    // 'codex' (4 sep 2026) → Codex CLI con el login de ChatGPT principal (codex-agent.ts).
+    // 'yt' (6 sep 2026) → mismo Codex CLI, cuenta ChatGPT alterna (su CODEX_HOME propio).
+    const rawAccount = typeof parsed['account'] === 'string' ? (parsed['account'] as string) : undefined
+    // Edición cliente: 'bro' y 'yt' no existen (cuentas-alternas.ts); el turno corre en la cuenta del alumno.
+    // 'antigravity' (11 dic 2026) → CLI de Google por ACP con la cuenta de Google de Antigravity (chat-runtime/antigravity-turno.ts).
+    const account = rawAccount === 'bro' && dirClaudeAlterna() ? 'bro' : isCodexAccount(rawAccount) || esCuentaAntigravity(rawAccount) ? rawAccount : undefined
+    const isCodex = isCodexAccount(account)
+    const isAntigravity = esCuentaAntigravity(account)
+    const sdkSessionIdOverride = typeof parsed['sdkSessionId'] === 'string' ? parsed['sdkSessionId'] : null
+    // Edición por la ruta no durable: sin punto confirmado se rechaza aquí, antes de abrir la respuesta y de
+    // detener el turno vivo. Nunca «continúa normal» con el contexto posterior al mensaje editado.
+    const rebobinado = await rebobinadoAntiguo(parsed, {
+      sinRebobinado: isCodex || isAntigravity,
+      sessionId: sdkSessionIdOverride ?? getSession(account ? `${sessionKey}::${account}` : sessionKey),
+      buscar: (sesion, original, ocurrencia) => computeRewindCheckpoint(sesion, original, ocurrencia, account),
+    })
+    if (rebobinado && !rebobinado.ok) {
+      logger.warn({ sessionKey }, 'edición rechazada: la ruta no durable no confirmó el punto')
+      sendJSON(res, 409, { error: rebobinado.error, code: 'edit_not_supported' })
       return
     }
 
@@ -2469,34 +2551,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     // Parse session-related fields up-front (chatSessionId/sessionKey ya
     // parseados arriba, antes de los interceptores de slash commands)
-    const sdkSessionIdOverride = typeof parsed['sdkSessionId'] === 'string' ? parsed['sdkSessionId'] : null
     const audioUrl = typeof parsed['audioUrl'] === 'string' ? parsed['audioUrl'] : null
     const imageUrl = typeof parsed['imageUrl'] === 'string' ? parsed['imageUrl'] : null
     const context = typeof parsed['context'] === 'string' ? parsed['context'] : null
-    // TEMPORAL (2026-07-08): cuenta que factura este turno. 'bro' → la carpeta de la alterna
-    // (cuenta alterna); ausente/'default' → la principal. Viaja por-request.
-    // 'codex' (4 sep 2026) → Codex CLI con el login de ChatGPT principal (codex-agent.ts).
-    // 'yt' (6 sep 2026) → mismo Codex CLI, cuenta ChatGPT alterna (su CODEX_HOME propio).
-    const rawAccount = typeof parsed['account'] === 'string' ? (parsed['account'] as string) : undefined
-    // Edición cliente: 'bro' y 'yt' no existen (cuentas-alternas.ts); el turno corre en la cuenta del alumno.
-    // 'antigravity' (11 dic 2026) → CLI de Google por ACP con la cuenta de Google de Antigravity (chat-runtime/antigravity-turno.ts).
-    const account = rawAccount === 'bro' && dirClaudeAlterna() ? 'bro' : isCodexAccount(rawAccount) || esCuentaAntigravity(rawAccount) ? rawAccount : undefined
-    const isCodex = isCodexAccount(account)
-    const isAntigravity = esCuentaAntigravity(account)
     const source = parsed['source'] === 'mobile' ? 'mobile' : 'desktop'
     // turnId: identidad del turno para el protocolo ACK (cliente nuevo). null =
     // cliente legacy (PWA con shell viejo cacheado) → flujo webhook legacy.
     const turnId = typeof parsed['turnId'] === 'string' && parsed['turnId'].trim() ? parsed['turnId'].trim() : null
-    // Edición de un mensaje pasado: texto ORIGINAL del mensaje editado (para
-    // localizarlo por contenido en el transcript) + su ocurrencia desde el final
-    // (desempate de duplicados). Rebobina el contexto del SDK a ese punto (fork).
-    const editOriginalText = typeof parsed['editOriginalText'] === 'string' && parsed['editOriginalText'].trim()
-      ? parsed['editOriginalText'] as string
-      : null
-    const editOccurrenceFromEnd = typeof parsed['editOccurrenceFromEnd'] === 'number' && Number.isInteger(parsed['editOccurrenceFromEnd']) && parsed['editOccurrenceFromEnd'] >= 1
-      ? parsed['editOccurrenceFromEnd'] as number
-      : 1
-
     // Race condition: si llega nuevo stream para la MISMA sessionKey mientras hay uno corriendo,
     // abortamos el viejo (last-write-wins). El UI ya rendero un nuevo turno; continuar el viejo
     // desperdicia tokens y emite eventos a un cliente que ya no escucha.
@@ -2624,24 +2685,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const sdkSessionKey = account ? `${sessionKey}::${account}` : sessionKey
       const sessionId = sdkSessionIdOverride ?? getSession(sdkSessionKey)
 
-      // Rewind por edición: forkea la sesión SDK al punto ANTES del prompt editado
-      // así el contexto de Levy se rebobina de verdad (no solo la UI de Supabase).
+      // Rewind por edición: forkea la sesión SDK al punto ANTES del prompt editado (confirmado arriba, `rebobinado`).
       // Si el editado es el 1er prompt (sin assistant previo) → sesión fresca.
-      // Si no se encuentra (transcript desalineado) → fallback: continúa normal.
-      let resumeSessionId = sessionId
-      let rewindUuid: string | undefined
-      // Codex no tiene rewind por UUID (sus threads no son transcripts del SDK de
-      // Claude): una edición continúa el hilo normal, la UI ya rebobinó Supabase.
-      if (editOriginalText && sessionId && !isCodex && !isAntigravity) {
-        const cp = await computeRewindCheckpoint(sessionId, editOriginalText, editOccurrenceFromEnd, account)
-        if (cp.found) {
-          if (cp.checkpointUuid) rewindUuid = cp.checkpointUuid
-          else resumeSessionId = undefined
-          logger.info({ sessionKey, forkAt: cp.checkpointUuid ?? 'fresh' }, 'edit rewind')
-        } else {
-          logger.warn({ sessionKey, editPreview: editOriginalText.slice(0, 40) }, 'edit rewind: checkpoint not found, continuing normally')
-        }
-      }
+      const resumeSessionId = rebobinado?.ok && rebobinado.desdeCero ? undefined : sessionId
+      const rewindUuid = rebobinado?.ok ? rebobinado.checkpointUuid : undefined
 
       // If user sent images, download to local filesystem so Claude Code can Read them
       // imageUrl can contain multiple URLs separated by newline

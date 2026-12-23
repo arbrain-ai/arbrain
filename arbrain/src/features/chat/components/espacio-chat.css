@@ -1,0 +1,366 @@
+/* Al actualizar una galería, useFueraDeVista retira y repone content-visibility.
+   Mantener dentro de la fila el margen de la tarjeta en ambos estados. */
+[data-arbrain-scroll=chat] [data-msg-id]:has([data-cabina-vista=documento]) { display: flow-root; }
+
+.chat-area[data-explorando] [data-escenario] { transform:translateZ(0); overflow:hidden; isolation:isolate; }
+.chat-area[data-explorando] [data-escenario] [data-arbrain-scroll=chat] { overflow:hidden; }
+.chat-area[data-explorando] [data-escenario] *:has([data-vista-amplia]) {
+  transform:none!important; animation:none!important; filter:none!important; backdrop-filter:none!important; contain:none!important; content-visibility:visible!important; container-type:normal!important; will-change:auto!important;
+}
+.chat-area[data-explorando] [data-ir-al-final] { visibility:hidden; }
+.chat-area[data-explorando] .chat-input-toolbar { margin-bottom:0!important; }
+.chat-area[data-explorando] .chat-input-toolbar > div:first-child { padding-block:4px; }
+/* Ocultar temporalmente ambas columnas sin cambiar preferencias, anchos ni pestañas. */
+@media (min-width:768px) and (pointer:fine), (min-width:768px) and (min-height:601px) {
+  html:not([data-enfoque]) [data-oculta-enfoque]:has(+ [data-shell-main] .chat-area[data-explorando]),
+  html:not([data-enfoque]) [data-shell-main]:has(.chat-area[data-explorando]) ~ [data-panel-derecho] { display:none!important; }
+}
+/* Cabecera: solo la identidad ocupa el centro. El estado nunca desplaza a Levy. */
+[data-cabecera-chat] {
+  background:var(--card);
+  border:0;
+  border-bottom:1px solid var(--border-subtle);
+  box-shadow:inset 0 1px var(--rim-light);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+[data-cabecera-chat] { container:cabecera / inline-size; padding:5px 12px; min-height:50px; gap:10px; }
+[data-cabecera-chat] > div:last-child { flex:none; gap:2px; }
+[data-identidad-chat] { max-width:calc(100% - 200px); }
+/* El hueco libre cambia al abrir paneles y con el zoom. El espacio sin
+   botón sigue disponible para arrastrar la ventana nativa. */
+[data-actividad-chat] {
+  container:actividad / inline-size;
+  flex:none; width:calc(50% - 135px); display:flex; justify-content:flex-end; align-items:center;
+  pointer-events:none;
+}
+[data-actividad-chat]:empty { display:none; }
+[data-actividad-chat] > span { flex:none; pointer-events:auto; }
+/* Sin contenedor (teléfono) basta la cifra. En escritorio solo se muestra
+   una versión de cada dato, según lo que queda entre Levy y los controles. */
+@container actividad (132px < width <= 220px) {
+  [data-actividad-chat] button [data-cifra] { display:none; }
+  [data-actividad-chat] button [data-breve] { display:inline; }
+}
+@container actividad (width > 220px) {
+  [data-actividad-chat] button [data-cifra] { display:none; }
+  [data-actividad-chat] button [data-largo] { display:inline; }
+}
+/* Producción y evaluación juntas necesitan espacio para ambos nombres. */
+@container actividad (220px < width <= 420px) {
+  [data-actividad-chat] button[data-revision] [data-trabajo] [data-largo] { display:none; }
+  [data-actividad-chat] button[data-revision] [data-breve] { display:inline; }
+}
+:is([data-cabecera-chat],[data-chat-movil]) .icon-btn {
+  background:transparent;
+  border-color:transparent;
+  box-shadow:none;
+  border-radius:12px;
+}
+:is([data-cabecera-chat],[data-chat-movil]) .icon-btn:is(:hover,[aria-pressed=true]) {
+  background:rgba(var(--brand-rgb),.09);
+  color:var(--brand-ink);
+}
+/* El panel se abre debajo de una sola tecla, anclada a la ventana. La
+   animación de entrada de la ruta debe soltar su transform al terminar. */
+.page-enter:has([data-accion-panel]) { animation-fill-mode:backwards; }
+[data-accion-panel] {
+  position:fixed; top:6px; right:12px; z-index:31;
+  width:var(--tam-icono-boton); height:var(--tam-icono-boton);
+}
+html[data-enfoque] [data-accion-panel] { display:none; }
+[data-accion-panel] button.icon-btn {
+  width:100%; height:100%; border:0; border-radius:var(--ui-radio);
+  transform:none; scale:none; color:var(--ui-tinta);
+}
+[data-cabecera-chat]:has(+ [data-accion-panel]) { padding-right:calc(16px + var(--tam-icono-boton)); }
+[data-shell-main]:has(~ [data-panel-derecho]) .chat-area:not([data-explorando]) [data-cabecera-chat] { padding-right:12px; }
+@media (pointer:coarse) {
+  [data-accion-panel] { top:4px; width:44px; height:44px; }
+}
+/* En columnas estrechas, «+» ocupa el hueco al lado del cajón. El centro
+   sigue siendo el del hilo con cualquiera de los dos paneles abiertos. */
+@container cabecera (max-width:405px) {
+  [data-cabecera-chat] [data-crear-en-cabecera] { position:absolute; left:52px; }
+  [data-identidad-chat] { max-width:calc(100% - 186px); }
+  [data-identidad-chat] button { padding-inline:2px; gap:5px; }
+  [data-actividad-chat] { width:calc(50% - 86px); }
+}
+@container cabecera (max-width:320px) {
+  [data-identidad-chat] :is(button, [data-identidad-cliente]) > span:last-child { display:none; }
+  [data-actividad-chat] { width:calc(50% - 58px); }
+}
+@media (min-width:768px) {
+  /* En tres columnas, reservar sitio para leer incluso con zoom. Se conserva
+     la preferencia de ancho de cada divisor al recuperar espacio. */
+  html:not([data-enfoque]) [data-columnas-app]:has(> [data-panel-derecho]):has(> [data-shell-main] .chat-area) {
+    /* Al agotar el espacio en una ventana con zoom, las columnas se pueden
+       desplazar. Ningún divisor puede reducir el hilo por debajo de su barra. */
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    scrollbar-width:thin;
+  }
+  html:not([data-enfoque]) [data-columnas-app]:has(> [data-panel-derecho]) > [data-shell-main]:has(.chat-area) { min-width:292px; }
+  html:not([data-enfoque]) [data-columnas-app]:has(aside > [data-columna-chats]) > [data-shell-main]:has(.chat-area) ~ [data-panel-derecho] { max-width:calc(100% - 640px); }
+  html:not([data-enfoque]) [data-columnas-app]:has(> [data-panel-derecho]):has(> [data-shell-main] .chat-area) aside:has(> [data-columna-chats]) {
+    max-width:clamp(200px,calc(var(--ui-zoomed-app-w,100vw) - 620px),38%);
+  }
+}
+
+/* El transporte usa el mismo eje que el hilo y mantiene el ancho al cambiar de ritmo. */
+[data-tts-barra] { container:lectura / inline-size; background:var(--surface); }
+[data-tts-barra] > .chat-prose:first-child { padding:3px 6px 6px; }
+[data-lectura-cuenta] > span { font:550 var(--tam-texto-meta)/1.1 var(--font-inter,system-ui),sans-serif; font-variant-numeric:tabular-nums; }
+[data-lectura-controles] .lector-velocidad { font-size:12px; font-weight:600; }
+[data-lectura-controles] .lector-play {
+  color:var(--ui-acento);
+  background:var(--tecla-cara);
+  box-shadow:var(--tecla-relieve);
+}
+[data-lectura-controles] .lector-play:active {
+  box-shadow:var(--tecla-hundida);
+}
+@media (pointer:fine) {
+  [data-tts-barra] > .chat-prose:first-child button { height:34px; }
+  [data-tts-barra] > .chat-prose:first-child button:not(:first-child) { width:34px; }
+}
+@container lectura (max-width:448px) {
+  [data-lectura-cuenta] > span > span { display:none; }
+}
+@container lectura (max-width:365px) {
+  [data-lectura-controles] > span:last-child { display:none; }
+  [data-lectura-controles] { gap:0; }
+  [data-lectura-cuenta] { padding:0; }
+}
+@container lectura (max-width:306px) {
+  [data-tts-barra] > .chat-prose:first-child { grid-template-columns:minmax(0,1fr) auto auto; padding-inline:2px; }
+  [data-lectura-cuenta] { justify-content:center; }
+  [data-lectura-cuenta] > span { white-space:normal; overflow-wrap:anywhere; font-size:11px; }
+  [data-lectura-controles] .lector-velocidad { width:44px; font-size:11px; }
+  [data-lectura-controles] .lector-velocidad svg { display:none; }
+}
+@container lectura (max-width:253px) {
+  [data-lectura-cuenta] { grid-column:1 / -1; padding-block:3px 1px; }
+  [data-tts-barra] > .chat-prose:first-child { grid-template-columns:1fr auto; justify-items:center; }
+}
+@media (pointer:coarse), (max-width:767px) {
+  [data-tts-barra] > .chat-prose:first-child button { height:44px; min-width:44px; }
+  [data-tts-barra] > .chat-prose:first-child { padding-block:0 3px; }
+  /* Controles flotantes del chat (20 dic 2026). La cabecera mide 0: no reserva altura. Sus dos grupos flotan en las
+     esquinas sobre el hilo. El desenfoque es del FONDO de cada píldora (casi opaca, para contraste AA en claro y
+     oscuro); el texto del hilo nunca se desenfoca: bajo los controles solo se desvanece, y solo mientras se ven. */
+  [data-chat-movil] {
+    position:relative; z-index:30; flex:none; height:0; padding:0; border:0; background:none; box-shadow:none;
+    display:block; overflow:visible; pointer-events:none;
+  }
+  [data-chat-movil] > [data-esquina] {
+    position:absolute; top:6px; display:flex; align-items:center; gap:0; padding:0 2px; pointer-events:auto;
+    border-radius:999px; border:1px solid var(--ui-filo, var(--border));
+    background:color-mix(in srgb, var(--card) 92%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4);
+    box-shadow:0 1px 2px rgba(var(--foreground-rgb),.06), 0 8px 22px -10px rgba(var(--l-sombra-rgb,0,0,0),.38);
+    transition:opacity 180ms ease, transform 220ms cubic-bezier(.2,.8,.2,1);
+  }
+  [data-chat-movil] > [data-esquina=izquierda] { left:max(8px, var(--zona-izquierda, env(safe-area-inset-left, 0px))); }
+  [data-chat-movil] > [data-esquina=derecha] { right:max(8px, var(--zona-derecha, env(safe-area-inset-right, 0px))); max-width:calc(100% - 76px); }
+  [data-chat-movil] .icon-btn { min-width:44px; min-height:44px; border-radius:999px; transform:none; scale:none; }
+  [data-chat-movil] [data-esquina=derecha] > span { border:0; background:none; flex:none; height:44px; padding:0; }
+  [data-chat-movil] [data-esquina=derecha] > span > button { height:44px; min-width:40px; justify-content:center; }
+  /* Cedidos: fuera de la vista y del dedo, pero siguen en el árbol accesible; el foco del teclado los trae de vuelta. */
+  [data-chat-movil][data-cedidos]:not(:focus-within) > [data-esquina] { opacity:0; transform:translateY(-14px) scale(.96); pointer-events:none; }
+  /* El principio del hilo arranca bajo los controles (nada queda tapado al estar hasta arriba)… */
+  html[data-controles-chat] .chat-area [data-arbrain-scroll=chat] { padding-top:60px; }
+  /* …y a media lectura el texto se desvanece hacia ellos en vez de chocar. Cedidos, el hilo usa todo el alto. */
+  html[data-controles-chat=visibles] .chat-area [data-escenario] {
+    -webkit-mask-image:linear-gradient(to bottom, transparent 0, var(--l-gris-0, #000) 58px); mask-image:linear-gradient(to bottom, transparent 0, var(--l-gris-0, #000) 58px);
+  }
+  /* Con un aviso arriba (sin conexión, salud del servidor), la banda vuelve mientras dure: los
+     controles se sientan en ella y no tapan ni el aviso ni su botón. Alto constante: el hilo no salta al ceder.
+     La vista amplia (21 dic 2026) es el mismo caso: trae su propia barra arriba (volver y zoom) y, sin banda, quedaba
+     debajo de los controles flotantes y no recibía el toque (medido en Chromium y WebKit, 390 y 320 px). */
+  html[data-controles-chat] .chat-area:is([data-explorando], :has(> [data-connection], > [data-salud])) { padding-top:56px; }
+  html[data-controles-chat] .chat-area:is([data-explorando], :has(> [data-connection], > [data-salud])) [data-arbrain-scroll=chat] { padding-top:16px; }
+  html[data-controles-chat] .chat-area:is([data-explorando], :has(> [data-connection], > [data-salud])) [data-escenario] { -webkit-mask-image:none; mask-image:none; }
+  @media (prefers-reduced-motion:reduce) { [data-chat-movil] > [data-esquina] { transition:none; } }
+
+  /* Barra de audio fija (21 dic 2026): segunda cabecera. La del lector vive en el shell, junto a la línea de navegación;
+     la del audio de un mensaje, arriba del hilo. Con cualquiera de las dos, los controles del chat son una fila de verdad
+     (una sola): zona segura + controles + barra se leen como un bloque, sin costura entre ellos y con un filo al pie. Los
+     iconos quedan donde estaban flotando. Al escribir la fila se cierra y la barra sube a su lugar. */
+  [data-barra-fija] { z-index:31; } /* sobre la fila: el halo de la tecla no se corta entre las dos */
+  [data-barra-fija] > .chat-prose:first-child {
+    max-width:none;
+    padding-block:1px 4px;
+    padding-inline:max(6px, var(--zona-izquierda, env(safe-area-inset-left, 0px))) max(6px, var(--zona-derecha, env(safe-area-inset-right, 0px)));
+  }
+  [data-barra-fija] > .chat-prose:not(:first-child) { max-height:25dvh; overflow:auto; }
+  [data-barra-fija] > .chat-prose:not(:first-child) p { color:var(--ui-tinta); }
+  [data-barra-fija] [data-lectura-controles] button { border-radius:999px; touch-action:manipulation; }
+  [data-fila-pestanas]:has(+ [data-barra-fija]) { border-bottom-color:transparent; }
+  [data-chat-movil]:has(+ [data-barra-fija], ~ [data-columnas-app] .chat-area > [data-barra-fija]) {
+    height:50px; background:var(--surface); pointer-events:auto;
+  }
+  [data-chat-movil]:has(+ [data-barra-fija], ~ [data-columnas-app] .chat-area > [data-barra-fija]) > [data-esquina] {
+    opacity:1; transform:none; transition:none; pointer-events:auto;
+    background:none; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+  [data-chat-movil][data-escribiendo]:has(+ [data-barra-fija], ~ [data-columnas-app] .chat-area > [data-barra-fija]):not(:focus-within) { height:0; }
+  [data-chat-movil][data-escribiendo]:has(+ [data-barra-fija], ~ [data-columnas-app] .chat-area > [data-barra-fija]):not(:focus-within) > [data-esquina] {
+    opacity:0; pointer-events:none;
+  }
+  /* El hilo empieza bajo el bloque: sin el hueco ni el desvanecido que le hacían lugar a los controles flotantes. */
+  html :is([data-barra-fija] ~ [data-columnas-app] .chat-area, [data-columnas-app] .chat-area:has(> [data-barra-fija])) { padding-top:0; }
+  html :is([data-barra-fija] ~ [data-columnas-app] .chat-area, [data-columnas-app] .chat-area:has(> [data-barra-fija])) [data-arbrain-scroll=chat] { padding-top:16px; }
+  html :is([data-barra-fija] ~ [data-columnas-app] .chat-area, [data-columnas-app] .chat-area:has(> [data-barra-fija])) [data-escenario] { -webkit-mask-image:none; mask-image:none; }
+  /* 320 px: el hueco espejo se conserva, más chico, y reproducir sigue en el centro exacto. */
+  @container lectura (306px < width <= 365px) {
+    [data-lectura-controles] > span:last-child { display:block; width:44px; }
+    [data-lectura-controles] .lector-velocidad { width:44px; font-size:11px; }
+    [data-lectura-controles] .lector-velocidad svg { display:none; }
+  }
+  @container lectura (max-width:228px) {
+    /* WebKit vuelve a escalar cqi con zoom. A 320px y 150%, cinco
+       controles de 40px CSS dejan 60px de pantalla por blanco. */
+    [data-tts-barra] > .chat-prose:first-child { padding-inline:5px; }
+    [data-tts-barra] > .chat-prose:first-child button { width:40px; min-width:40px; }
+  }
+  @container lectura (max-width:209px) {
+    [data-tts-barra] > .chat-prose:first-child button { width:34px; min-width:34px; }
+    [data-lectura-controles] .lector-velocidad { font-size:10px; }
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-tts-barra] { animation:none!important; }
+}
+.chat-area .chat-input-toolbar > div:first-child { padding-block:7px 12px; }
+.chat-area .chat-input-toolbar { max-height:45%; overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+/* Con teclado la caja puede usar ~60 % de lo que queda libre (composer-size.ts); la barra no la recorta antes. */
+.chat-area[data-teclado] .chat-input-toolbar { max-height:max(68%, calc(100% - 28px)); }
+.chat-area[data-teclado] .chat-input-toolbar > div:first-child { padding-block:4px 6px; }
+@media (min-width:768px) and (pointer:fine), (min-width:768px) and (min-height:601px) {
+  .chat-area .chat-input-toolbar[data-vacio] { margin-bottom:clamp(0px,min(30vh,calc(var(--ui-zoomed-app-h,100dvh) - 540px)),340px); }
+}
+.chat-vacio { padding-inline:8px; }
+.chat-vacio-atajos { row-gap:2px; }
+.chat-vacio-atajo { color:var(--ui-tinta); }
+@media (max-width:420px) { .chat-vacio-atajo { padding-inline:10px; } }
+
+/* Lectura: aire entre turnos, controles siempre alcanzables y un solo plano de papel. */
+.chat-area {
+  --papel:color-mix(in srgb,var(--card) 78%,var(--background));
+  background:linear-gradient(to bottom,rgba(var(--brand-rgb),.026),transparent 12rem),var(--papel);
+}
+.dark .chat-area { --papel:color-mix(in srgb,var(--card) 22%,var(--background)); }
+.chat-area .markdown-message { overflow-wrap:anywhere; }
+.chat-area .markdown-message :is(p,li) { text-wrap:pretty; }
+.chat-area .markdown-message li::marker { color:var(--brand-ink); }
+.chat-area .markdown-message a { text-underline-offset:.16em; text-decoration-thickness:1px; }
+.chat-area [data-burbuja-usuario] {
+  border-radius:20px 20px 6px 20px;
+  background:color-mix(in srgb,var(--brand-ink) 5%,var(--surface));
+  border:1px solid rgba(var(--brand-rgb),.09);
+  overflow-wrap:anywhere;
+}
+.chat-area [data-acciones-turno] { gap:2px; }
+.chat-area [data-acciones-turno] button {
+  width:30px; height:30px; color:var(--muted);
+  border-radius:9px; display:inline-grid; place-items:center; padding:0;
+}
+.chat-area [data-acciones-turno] button svg { width:16px; height:16px; }
+.chat-area [data-acciones-turno] button:hover { background:rgba(var(--brand-rgb),.09); color:var(--brand-ink); }
+.chat-area [data-acciones-turno] p { font-size:var(--tam-texto-meta); color:var(--muted); }
+.chat-area [data-msg-role=assistant]:last-child [data-acciones-turno] { opacity:1; }
+/* La fila sticky mide cero y abarca todo el hilo. Solo la flecha tiene contorno. */
+.chat-area [data-ir-al-final] > button { border-radius:50%; background:var(--card); border:1px solid var(--border); }
+@media (pointer:coarse) {
+  .chat-area [data-acciones-turno] { opacity:1; }
+  .chat-area [data-acciones-turno] button { width:44px; height:44px; }
+}
+
+/* El número también comunica el nivel. Mantener legible la alerta en los dos fondos. */
+[data-contexto-chip][data-nivel=alto] { --nivel-contexto:var(--error); }
+[data-contexto-chip][data-nivel=aviso] { --nivel-contexto:var(--warning); }
+[data-contexto-chip]:is([data-nivel=alto],[data-nivel=aviso]) > :is(svg,span) {
+  color:color-mix(in srgb,var(--nivel-contexto) 58%,var(--foreground));
+}
+[data-connection], [data-connection] button { color:color-mix(in srgb,var(--warning) 32%,var(--foreground)); }
+[data-connection] button { border-color:color-mix(in srgb,currentColor 36%,transparent); }
+
+/* Lector de la conversación en tableta y escritorio. El contador y su pista forman parte del asa. */
+[data-lector-chat] {
+  /* No desplaza nada (es fijo): entrega a PastillaLector las zonas seguras ya resueltas para no salirse a ellas. */
+  scroll-margin:var(--zona-arriba, env(safe-area-inset-top, 0px)) var(--zona-derecha, env(safe-area-inset-right, 0px))
+    var(--zona-abajo, env(safe-area-inset-bottom, 0px)) var(--zona-izquierda, env(safe-area-inset-left, 0px));
+  position:fixed; z-index:38; inset:0 auto auto 0;
+  container:pastilla / inline-size;
+  width:288px;
+  font-family:var(--font-inter,system-ui),sans-serif;
+  color:var(--ui-tinta);
+  border-radius:24px;
+  background:var(--tecla-cara),var(--card);
+  box-shadow:0 0 0 1px var(--ui-filo),var(--ui-flotante);
+  user-select:none; -webkit-user-select:none;
+}
+[data-lector-chat] [data-transporte] {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:4px 6px;
+  /* Cualquier hueco entre botones también mueve la pastilla (PastillaLector.tsx): el dedo no desplaza la página. */
+  touch-action:none; cursor:grab;
+}
+[data-lector-chat] [data-transporte] button:not([data-asa-lector]) { cursor:pointer; }
+[data-transporte] button {
+  width:34px; height:36px; min-width:0; padding:0;
+  border-radius:50%; color:var(--ui-tinta); flex-shrink:1;
+}
+[data-transporte] button:focus-visible { outline:2px solid var(--ui-acento); outline-offset:-2px; }
+[data-transporte] button:has(.lucide-play,.lucide-pause) { width:36px; }
+[data-transporte] button.lector-velocidad {
+  width:52px; font-size:12px; font-weight:600; color:var(--brand-ink); border-radius:20px;
+}
+[data-transporte] button[data-asa-lector] {
+  display:flex; align-items:center; justify-content:center; gap:3px;
+  width:76px; border-radius:20px;
+  touch-action:none; cursor:grab; -webkit-touch-callout:none;
+}
+[data-asa-lector]:hover { background:var(--ui-seleccion); }
+[data-transporte] button[data-asa-lector]:active { cursor:grabbing; }
+[data-asa-lector] svg { color:var(--muted); flex:none; }
+[data-asa-lector] > span { position:relative; min-width:42px; padding-bottom:6px; line-height:1; }
+[data-asa-lector] > span > span { font:600 12px/1.1 var(--font-inter,system-ui),sans-serif; font-variant-numeric:tabular-nums; }
+[data-asa-lector] > span > div { border-radius:99px; overflow:hidden; background:rgba(var(--brand-rgb),.16); }
+[data-lector-chat] > .chat-prose { max-height:25dvh; overflow:auto; padding:4px 12px 10px; }
+[data-lector-chat] > .chat-prose p { color:var(--ui-tinta); }
+@media (pointer:coarse) {
+  [data-lector-chat] { width:328px; border-radius:26px; }
+  [data-transporte] button, [data-transporte] button:has(.lucide-play,.lucide-pause) { width:44px; height:44px; }
+}
+/* Cuando falta espacio, apilar el agarre sobre el contador y conservar
+   el círculo de reproducción y los blancos táctiles con zoom. */
+@container pastilla (max-width:310px) {
+  [data-transporte] button.lector-velocidad { width:44px; font-size:11px; }
+  [data-transporte] .lector-velocidad svg { display:none; }
+  [data-transporte] button[data-asa-lector] { width:70px; gap:0; }
+}
+@container pastilla (max-width:284px) {
+  [data-lector-chat] [data-transporte] { padding-inline:3px; }
+  [data-transporte] button[data-asa-lector] { flex-direction:column; width:55px; }
+  [data-asa-lector] svg { height:13px; transform:rotate(90deg); }
+  [data-asa-lector] > span > span { font-size:10px; }
+  [data-asa-lector] > span { min-width:34px; }
+  [data-transporte] button:has(.lucide-play,.lucide-pause) { height:auto; aspect-ratio:1; }
+}
+@container pastilla (max-width:236px) {
+  [data-transporte] button, [data-transporte] button:has(.lucide-play,.lucide-pause) { width:30px; }
+  [data-transporte] button { height:36px; }
+  [data-transporte] button.lector-velocidad { width:34px; font-size:10px; }
+  [data-transporte] button[data-asa-lector] { width:42px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-lector-chat] { animation:lector-aparece 150ms ease-out; }
+  @keyframes lector-aparece { from { opacity:0; } }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-lector-chat] *, [data-lector-chat] button::before, [data-lector-chat] button::after {
+    animation:none!important; transition:none!important;
+  }
+}

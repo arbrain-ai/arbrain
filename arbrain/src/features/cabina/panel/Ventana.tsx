@@ -12,8 +12,8 @@
  */
 import { useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Maximize2, Minimize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
-import { alternarPantallaCompleta } from './PantallaCompleta'
+import { Minimize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { alternarPantallaCompleta, useBarraFundida } from './PantallaCompleta'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { isDesktopRuntime } from '@/lib/local-first/runtime'
 import { titulo } from '../Cabina'
@@ -28,7 +28,7 @@ import { tr } from '@/shared/i18n'
 import { esAltGr, modPrincipal } from '@/shared/navigation/teclas-plataforma'
 
 /**
- * Botones de la cabecera: en la columna, pantalla completa; en una ventana aparte dividida, esconder y mostrar su
+ * Botones de la cabecera: en pantalla completa, solo volver; en una ventana aparte dividida, esconder y mostrar su
  * columna derecha (⌘B). 9 oct 2026 (Daniel: «no me gustó esa experiencia… jamás la voy a usar»): antes este botón
  * devolvía todas las pestañas al panel principal; eso queda en el clic derecho de una pestaña y en ⌘⌥B.
  */
@@ -43,10 +43,9 @@ export function ControlesPanel({ modo, columna }: { modo: 'lateral' | 'ventana';
     {error && <p className={s.errorVentana} role="alert">{error}</p>}
   </>
   return <>
-    {modo === 'lateral' && <button className={s.icono} onClick={alternarPantallaCompleta} data-testid="enfoque-panel" aria-pressed={enfoque}
-      title={enfoque ? tr('Volver (Esc · ⌘.)') : tr('Pantalla completa (⌘.) · Levy sigue a la mano con ⌘J')} aria-label={enfoque ? tr('Volver') : tr('Pantalla completa')}>
-      {enfoque ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>}
-    {error && modo === 'lateral' && <p className={s.errorVentana} role="alert">{error}</p>}
+    {enfoque && <button className={s.icono} onClick={alternarPantallaCompleta} data-testid="enfoque-panel" aria-pressed
+      title={tr('Volver (Esc · ⌘.)')} aria-label={tr('Volver')}><Minimize2 size={15} /></button>}
+    {error && <p className={s.errorVentana} role="alert">{error}</p>}
   </>
 }
 
@@ -59,6 +58,7 @@ export function VentanaPanel() {
 
 function VentanaConTira({ id }: { id: string }) {
   soyVentana(id)
+  useBarraFundida('panel')
   const cargar = usePanelFijadas(st => st.cargar)
   useEffect(() => {
     cargar()

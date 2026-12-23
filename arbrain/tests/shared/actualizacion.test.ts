@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import {
-  OCIO_PARA_APLICAR_MS, VIGENCIA_ESTADO_MS, esRutaDeVentana, leerEstado, momentoSeguro, rutaPorRestaurar, scrollTopRestaurado, serializarEstado,
+  OCIO_PARA_APLICAR_MS, VIGENCIA_ESTADO_MS, esRutaDeVentana, leerEstado, momentoSeguro, rutaPorRestaurar, scrollTopRestaurado, serializarEstado, videoReciente,
 } from '../../src/lib/actualizacion'
 
 const quieto = { streamLocal: false, turnosServidor: 0, hijosVivos: 0, ocioMs: OCIO_PARA_APLICAR_MS }
@@ -60,4 +60,22 @@ test('regresión 7 oct: la ruta de una ventana sacada nunca se restaura ni susti
   assert.equal(rutaPorRestaurar({ ruta: '/panel?ventana=1', ts: 1 }, '/chat'), null)
   assert.equal(rutaPorRestaurar({ ruta: '/calendar', ts: 1 }, '/panel?ventana=1'), null)
   assert.equal(rutaPorRestaurar({ ruta: '/calendar', ts: 1 }, '/chat'), '/calendar')
+})
+
+test('la actualización conserva el párrafo y descarta anclas dañadas sin perder la distancia', () => {
+  const punto = { sesion: 'chatA', mensaje: 'm4', y: -213.4, bloque: 5, yBloque: 87 }
+  const estado = { ruta: '/chat', ts: 1000, chat: { alFinal: false, desdeAbajo: 320, punto } }
+  assert.deepEqual(leerEstado(serializarEstado(estado), 1500), estado)
+  const corrupto = serializarEstado(estado).replace('-213.4', 'null')
+  assert.deepEqual(leerEstado(corrupto, 1500)?.chat, { alFinal: false, desdeAbajo: 320 })
+})
+
+test('la reproducción en otra ventana impide el reinicio automático aunque el teclado esté quieto', () => {
+  const ahora = 700_000
+  const video = videoReciente(ahora - 30_000, ahora)
+  assert.deepEqual(momentoSeguro({ ...quieto, video }), { seguro: false, razon: 'video' })
+  assert.deepEqual(momentoSeguro({ ...quieto, video, manual: true }), { seguro: true })
+  for (const marca of [0, NaN, ahora + 1, ahora - OCIO_PARA_APLICAR_MS]) {
+    assert.equal(videoReciente(marca, ahora), false)
+  }
 })

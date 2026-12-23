@@ -7,7 +7,7 @@
  * En la edición del alumno, sin su investigación, dice «Conecta tu investigación» y no pinta nada más.
  */
 import type { ReactNode } from 'react'
-import { ChevronRight, Compass, EyeOff } from 'lucide-react'
+import { ChevronRight, ChessKnight, EyeOff } from 'lucide-react'
 import { useFuente } from '@/features/cabina/datos'
 import { abrirSeccion } from '@/features/cabina/panel/Secciones'
 import { esEdicionCliente } from '@/lib/edicion'
@@ -86,13 +86,13 @@ export function TarjetaEstrategia({ grande, forma = 'tarjeta' }: { grande?: bool
   return <section className={`${forma === 'columna' ? e.columna : e.tarjeta} ${mov.entra}`} style={escalon(2)} data-testid="estrategia" data-estado={estado} data-forma={forma} aria-label={tr('Estrategia')}>
     {abre
       ? <button type="button" className={`${p.tarjetaCabeza} ${e.abrir}`} onClick={() => abrirEstrategia()} aria-label={tr('Estrategia: abrir la sección')}>
-        <span className={p.icono} aria-hidden><Compass size={15} strokeWidth={2.1} /></span>
+        <span className={p.icono} aria-hidden><ChessKnight size={15} strokeWidth={2.1} /></span>
         <span className={p.nombre}>{tr('Estrategia')}</span>
         {datos?.actualizado && <small className={e.fecha}>{tr('Investigación del {fecha}', { fecha: fechaHumana(datos.actualizado) })}</small>}
         <ChevronRight className={p.chevron} size={15} aria-hidden />
       </button>
       : <span className={p.tarjetaCabeza}>
-        <span className={p.icono} aria-hidden><Compass size={15} strokeWidth={2.1} /></span>
+        <span className={p.icono} aria-hidden><ChessKnight size={15} strokeWidth={2.1} /></span>
         <span className={p.nombre}>{tr('Estrategia')}</span>
       </span>}
     <span className={`${p.pregunta} ${e.preguntaGeneral}`}>{tr(PREGUNTA)}</span>

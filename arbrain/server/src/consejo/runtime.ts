@@ -49,19 +49,8 @@ export function claudeOptions(cwd: string, model = IDENTITIES.claude.model): Opt
     systemPrompt: CONVERSATION_CONTRACT,
   }
 }
-export const CODEX_LOCKDOWN: Record<string, unknown> = {
-  'agents.enabled': false, cli_auth_credentials_store: 'ephemeral', notify: [], web_search: 'disabled', project_doc_max_bytes: 0, mcp_servers: {},
-  'apps._default.enabled': false, 'apps._default.destructive_enabled': false, 'apps._default.open_world_enabled': false,
-  'skills.include_instructions': false,
-  ...Object.fromEntries(['shell_tool','unified_exec','apply_patch_freeform','apps','connectors','plugins','remote_plugin',
-    'hooks','codex_hooks','plugin_hooks','memories','memory_tool','multi_agent','multi_agent_v2','collab','enable_fanout',
-    'goals','computer_use','browser_use','browser_use_external','in_app_browser','js_repl','code_mode','code_mode_host',
-    'code_mode_only','image_generation','imagegenext','tool_search','tool_suggest','skill_search','skill_mcp_dependency_install',
-    'search_tool','request_permissions','request_permissions_tool','send_async_message','recommended_plugins',
-    'in_app_local_automation','remote_control','view_image','shell_snapshot','shell_snapshot_v2',
-  ].map(k => [`features.${k}`, false])),
-  'features.skip_host_skill_discovery': true,
-}
+import { SIN_HERRAMIENTAS } from '../chat-runtime/codex-sin-herramientas.js'
+export const CODEX_LOCKDOWN: Record<string, unknown> = { ...SIN_HERRAMIENTAS, cli_auth_credentials_store: 'ephemeral' }
 export const CODEX_READ_CONFIG={...CODEX_LOCKDOWN,'features.code_mode_host':true}
 export async function openaiClient(cwd: string, reads=false): Promise<CodexRpcClient> {
   const isolatedHome = await mkdtemp(join(tmpdir(), 'consejo-codex-home-'))

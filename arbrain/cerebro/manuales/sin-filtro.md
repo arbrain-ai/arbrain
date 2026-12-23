@@ -1,4 +1,4 @@
-# El modelo sin filtro (DeepSeek V4.1 Flash · abliterated)
+# El modelo sin filtro (DeepSeek V4.1 Flash 1214 Uncensored)
 
 Para ti, Levy, y para el dueño. Desde la v0.2.23 tu Arbrain puede conversar con **DeepSeek V4.1 Flash abliterated**:
 un modelo abierto al que le quitaron las negativas. Corre con el mismo cerebro, las mismas skills y las mismas
@@ -17,7 +17,7 @@ llave. Nunca le pidas la llave en el chat: se pega en Ajustes.
 3. **La llave.** En «API keys», que cree una llave nueva y le ponga de nombre «Arbrain». Empieza con «ak_».
 4. **Pegarla en Arbrain.** Ajustes (engrane abajo a la izquierda, o ⌘, en Mac) › **Sin filtro** › pegar la llave ›
    Guardar. Tu Arbrain se reinicia unos segundos para tomarla.
-5. **Usarlo.** En el chat, el selector de modelo (abajo, junto al «+») › **DeepSeek V4.1 Flash · abliterated**. Se
+5. **Usarlo.** En el chat, el selector de modelo (abajo, junto al «+») › **DeepSeek V4.1 Flash 1214 Uncensored**. Se
    abre una conversación nueva y el selector se ve como una píldora roja mientras esté en él. Para volver a Claude,
    elige otro modelo.
 
@@ -35,7 +35,7 @@ llave. Nunca le pidas la llave en el chat: se pega en Ajustes.
 ## Verificación
 
 - Ajustes › Sin filtro muestra «Guardada · ak_…» con los últimos cuatro caracteres.
-- En el selector de modelo, «DeepSeek V4.1 Flash · abliterated» ya no sale gris.
+- En el selector de modelo, «DeepSeek V4.1 Flash 1214 Uncensored» ya no sale gris.
 - Una conversación nueva en él responde, y el selector se ve como píldora roja.
 
 ## Si falla

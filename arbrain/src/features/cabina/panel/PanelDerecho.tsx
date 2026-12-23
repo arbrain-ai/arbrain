@@ -17,21 +17,25 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
-import { AppWindow, ArrowLeft, ChevronLeft, ChevronRight, Hammer, PanelRightClose, Pin, PinOff, X } from 'lucide-react'
+import { AppWindow, Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Hammer, PanelRightClose, Pin, PinOff, Plus, RotateCcw, X } from 'lucide-react'
 import { useLayoutStore } from '@/shared/stores/layout-store'
+import { useBarras } from '@/shared/stores/barras-store'
 import { useMejora } from '@/features/mejoras/lib/mejoras-store'
 import { ZoomDoc } from '../vistas/Documento'
-import { esTelefonoAhora, useIsMobile } from '@/shared/hooks/useMediaQuery'
-import { useFuente, lecturaEnCache } from '../datos'
+import { esTelefonoAhora, useIsCoarsePointer, useIsMobile } from '@/shared/hooks/useMediaQuery'
+import { useFuente } from '../datos'
 import { Cuerpo, GuardarVista, titulo } from '../Cabina'
+import type { MostrarInput } from '../model'
 import { guardable, usePanelFijadas, useTodasFuera, type Fijada } from './fijadas'
 import { nombrePestana } from './nombre-pestana'
+import { reabrirUltima, useTeclasBarra } from './atajos-panel'
 import { aFijo, zoomUI } from '@/shared/lib/zoom-ui'
-import { pedirSegmentoTaller, SEGMENTO_PRIMER_DIA, SEGMENTOS_TALLER, useSegmentoTaller, type SegmentoTaller } from './taller-segmento'
-import { AgentesTaller, MaquinaTaller, ProgramadosStudio, PulsoTaller, SegmentosTaller } from './Taller'
+import { pedirSegmentoTaller, useSegmentoTaller, type SegmentoTaller } from './taller-segmento'
+import { RegresoTaller, TableroAgentes, useDemoTablero } from './TableroAgentes'
+import { pilaAlAbrir } from './ficha-modelo'
+import { AgentesTaller, CabeceraTaller, cuentasTaller, MaquinaTaller, OperacionesTaller, ProgramadosStudio } from './Taller'
 import { MemoriaTaller } from './MemoriaTaller'
 import { EscucharDocumento } from './EscucharDocumento'
-import { ActividadViva } from './ActividadViva'
 import { VistaRutinasViva } from '@/features/rutinas/RutinasViva'
 import { RutinasCliente } from '@/features/rutinas/RutinasCliente'
 import { ComputadoraCliente } from '@/features/computadora/ComputadoraCliente'
@@ -46,23 +50,23 @@ import { useDivision, useDivisiones } from './division-store'
 import { alActivar, alternarColumna, dividida, hayColumnaDerecha, igualesEstado, miembros, normalizar, revelaColumna, type EstadoDivision, type Ranura } from './division'
 import { ControlesPanel } from './Ventana'
 import { clavesTelefono } from './telefono-pestanas'
-import { BotonVolver, PantallaCompleta, salirPantallaCompleta, useAtajoPantallaCompleta, useRecuerdoPantallaCompleta } from './PantallaCompleta'
-import { CuerpoSeccion, IconoVista, MenuSecciones, OpcionesPanel, esSeccion } from './Secciones'
+import { BotonVolver, PantallaCompleta, salirPantallaCompleta, useAtajoPantallaCompleta, useBarraFundida, useRecuerdoPantallaCompleta } from './PantallaCompleta'
+import { filaDeVentana } from './pantalla-completa'
+import { CuerpoSeccion, flechasDeMenu, IconoPestana, MenuSecciones, MenuSeccionesEn, OpcionesPanel, esSeccion, useReabrir } from './Secciones'
 import { siguienteNacimiento, vivasTras, type Nacimiento } from './vivas'
-import { FichaConsumo } from './GastoAgente'
-import {
-  esAgente, hace, nombreTerminal, urlPanel,
-  type Terminal, type Trabajos,
-} from './datos'
-import { lineaLimpia, dondeVive, esperaALevy, fuenteEnPalabras, preguntaAlgo, ultimaRespuesta } from '../trabajos-modelo'
-import { TerminalViva } from './TerminalViva'
-import { ResponderAgente } from './ResponderAgente'
-import { firmaRevision, usePendientes } from './pendientes'
+import { hace, urlPanel, type Trabajos } from './datos'
+import { fuenteEnPalabras } from '../trabajos-modelo'
+import { FichaAgente } from './FichaAgente'
 import { Registro } from './Registro'
+import { NombreFlotante, useRotulo } from './Rotulo'
+import { esIconoPropio, iconoPropio, llevaIconoPropio, TEMAS, type IconoPropio } from './iconos-pestana'
 import { DetalleInterna } from './InternaDetalle'
+import { useTrabajosVigentes } from '../useTrabajosVigentes'
+import { trabajosDelHilo } from '../origen-trabajos'
 import { useConversacionActiva } from '../conversaciones'
-import { IconoTipo, NOMBRE_TIPO, estadoTerminal, tipoTerminal } from './Tipo'
 import s from './panel.module.css'
+import { useAhora } from '../useAhora'
+import { GrafoGit } from '@/features/historia/GrafoGit'
 import { HistoriaTaller } from '@/features/historia/Historia'
 import w from './taller.module.css'
 import { esEdicionCliente, sinRespuestaDelServidor } from '@/lib/edicion'
@@ -116,6 +120,10 @@ export function PanelDerechoShell() {
   // Pantalla completa (4–5 oct 2026, ver pantalla-completa.ts): la pestaña a todo el ancho con el chat montado y a la
   // mano como Levy flotante. Se recuerda entre recargas; sin columna (panel cerrado o todo fuera) se apaga sola.
   const enfoque = useLayoutStore(st => st.enfoquePanel) && columnaVisible && !isMobile
+  const conversaciones = useBarras(st => st.conversaciones)
+  const chat = usePathname() === '/chat'
+  const biblioteca = useLayoutStore(st => st.libraryOpen)
+  useBarraFundida(filaDeVentana({ movil: isMobile, lienzo: drawFullscreen, enfoque, conversaciones, chat, biblioteca }))
   useAtajoPantallaCompleta(!isMobile)
   useRecuerdoPantallaCompleta()
   // Ajustes › Mejoras › Panel derecho que se pliega: apagada, sin asas (como antes).
@@ -157,6 +165,29 @@ function Lateral({ onCerrar, plegable }: { onCerrar: () => void; plegable: boole
   const [ancho, setAncho] = useState<number | null>(null)
   const [arrastrando, setArrastrando] = useState(false)
   useLayoutEffect(() => { setAncho(leerGuardado().ancho ?? anchoInicial()) }, [])
+
+  // Si con zoom las tres columnas ya no caben, reservar la esquina en
+  // la parte visible de la tira, incluso al desplazar el conjunto.
+  useLayoutEffect(() => {
+    const panel = ref.current, columnas = panel?.parentElement
+    if (!panel || !columnas) return
+    const medir = () => {
+      const fuera = Math.max(0, columnas.scrollWidth - columnas.clientWidth - columnas.scrollLeft)
+      panel.style.setProperty('--panel-fuera', fuera + 'px')
+    }
+    // Si ni siquiera caben las acciones de la tira, revelar la columna
+    // solicitada. Al cerrarla el contenedor recupera su ancho natural.
+    if (columnas.clientWidth < 680 && columnas.scrollWidth > columnas.clientWidth && columnas.querySelector('[data-accion-panel]')) {
+      columnas.scrollLeft = columnas.scrollWidth - columnas.clientWidth
+    }
+    const ro = new ResizeObserver(medir)
+    ro.observe(columnas)
+    ro.observe(panel)
+    if (panel.previousElementSibling) ro.observe(panel.previousElementSibling)
+    columnas.addEventListener('scroll', medir, { passive: true })
+    medir()
+    return () => { ro.disconnect(); columnas.removeEventListener('scroll', medir) }
+  }, [])
 
   // Máximo = lo que deja al chat al menos CHAT_MIN px (el chat sigue usable al lado).
   const maximo = useCallback(() => {
@@ -239,12 +270,20 @@ function PestanaTelefono() {
   </div>
 }
 
-// ── Pestañas (3 oct 2026): el acomodo de Daniel · «+» · Taller fijo a la derecha ──
+// ── Pestañas (3 oct 2026): el acomodo de Daniel · Taller fijo a la derecha ──
+// 22 dic 2026 (Daniel: «si quitamos el botón de guardado, el más y la X haremos el espacio más eficiente… clic derecho»): la barra
+// solo lleva pestañas. Guardar, cerrar, abrir otra y reabrir viven en el clic derecho de la pestaña; el clic derecho en lo vacío
+// abre el menú de secciones y la rueda cierra. Con el dedo no hay clic derecho: una tableta conserva Guardar y una × con su zona (`conBotones`).
+// Mismo día, ya usándola: vuelven una × mínima en la esquina de cada pestaña y un «+» sutil tras la última; las pestañas
+// empiezan a la izquierda y solo el Taller se queda a la derecha.
 export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: () => void; modo: 'lateral' | 'ventana'; ventana?: string }) {
   const { fijadas, orden, taller, activa, activar, cerrar, cargar, reordenar, moverUno, ancladas, enVentana, anclar } = usePanelFijadas()
   const puede = puedeDesprender(useVentanas(st => st.nativo))
   const tiraRef = useRef<HTMLElement>(null)
   const [menu, setMenu] = useState<{ clave: string; x: number; y: number } | null>(null)
+  const [secciones, setSecciones] = useState<{ x: number; y: number; conTeclado?: boolean } | null>(null)
+  const conBotones = useIsCoarsePointer()
+  const contenidoRef = useRef<HTMLDivElement>(null)
   useEffect(() => { cargar() }, [cargar])
   // Cada ventana pinta su tramo de pestañas.
   const dentro = tiraDe(todasLasClaves(orden, taller), enVentana, ventana)
@@ -324,9 +363,29 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
     ventana, alReordenar: i => reordenar(clave, indiceEnOrden(orden, deTira.filter(c => c !== TALLER), clave, i)),
     division: telefono ? undefined : { estado: dividido ? estadoDiv : null, visible: actual, tira: dentro, cortes: division.cortes, aplicar: colocarDivision, claseSombra: s.sombraDivision },
   })
-  const sugerencia = (t: string) => puede ? tr('{titulo} · arrástrala para acomodarla, a otra ventana o fuera para abrirla en una ventana nueva · clic derecho: fijar · ⌥← ⌥→', { titulo: t }) : tr('{titulo} · arrástrala para acomodarla, a otra ventana · clic derecho: fijar · ⌥← ⌥→', { titulo: t })
+  const sugerencia = (t: string) => puede ? tr('{titulo} · arrástrala para acomodarla, a otra ventana o fuera para abrirla en una ventana nueva · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t }) : tr('{titulo} · arrástrala para acomodarla, a otra ventana · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t })
   const sugerenciaTaller = (t: string) => puede ? tr('{titulo} · arrástrala a otra ventana o fuera para abrirla en una ventana nueva', { titulo: t }) : tr('{titulo} · arrástrala a otra ventana', { titulo: t })
-  const menuDe = (clave: string) => (e: React.MouseEvent) => { e.preventDefault(); setMenu({ clave, x: e.clientX, y: e.clientY }) }
+  const menuDe = (clave: string) => (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); setSecciones(null); setMenu({ clave, x: e.clientX, y: e.clientY }) }
+  // Lo vacío de la barra: ni una pestaña ni un botón.
+  const menuDeBarra = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('button, [data-clave]')) return
+    e.preventDefault(); setMenu(null); setSecciones({ x: e.clientX, y: e.clientY })
+  }
+  // Sin puntero, el menú cuelga de la pestaña a la vista (o de la barra, si no hay ninguna).
+  const seccionesDesde = (clave: string | null) => {
+    const raiz = contenidoRef.current
+    const r = ((clave && raiz?.querySelector(`[data-clave="${CSS.escape(clave)}"]`)) || raiz?.querySelector('header'))?.getBoundingClientRect()
+    if (r) { setMenu(null); setSecciones({ x: r.left, y: r.bottom, conTeclado: true }) }
+  }
+  const seccionesRef = useRef(() => {})
+  seccionesRef.current = () => seccionesDesde(actual)
+  useTeclasBarra(useCallback(() => seccionesRef.current(), []))
+  const teclasMenu = (clave: string) => (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!((e.altKey && e.key === 'ArrowDown') || (e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu')) return
+    e.preventDefault()
+    const r = e.currentTarget.getBoundingClientRect()
+    setSecciones(null); setMenu({ clave, x: r.left, y: r.bottom + 4 })
+  }
   const teclas = (clave: string) => (e: React.KeyboardEvent) => {
     if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
     e.preventDefault()
@@ -337,22 +396,27 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
   // Cerrar la pestaña que ves a pantalla completa te regresa a donde estabas (chat + panel), nunca a otra pestaña a
   // pantalla completa ni fuera de Arbrain (5 oct 2026).
   const enfoque = useLayoutStore(st => st.enfoquePanel) && modo === 'lateral'
+  // El lugar lo decide el shell. Una ventana aparte conserva los nombres incluso estrecha o dividida.
+  const soloIconos = modo === 'lateral' && !enfoque && !telefono
+  const tamIcono = soloIconos ? 17 : 13
+  const numeros = numerosDePestana(fijadas, dentro, soloIconos), homonimas = soloIconos ? numerosDePestana(fijadas, dentro, false) : numeros
   // Barra fundida (13 dic 2026): sin barra de título, la cabecera es de donde se arrastra la ventana (su hueco y la tira
   // vacía; pestañas y botones siguen siendo clics) y doble clic la maximiza, como en Chrome o Safari.
-  const arrastraVentana = useLayoutStore(st => st.barraFundida) && enfoque ? 'deep' : undefined
+  const arrastraVentana = useLayoutStore(st => st.barraFundida) ? '' : undefined
   const cerrarPestana = (clave: string) => { if (enfoque && clave === actual) salirPantallaCompleta(); cerrar(clave) }
 
   // Una pestaña de una tira (la de la ventana o la de un grupo). `activaAqui`: la que se ve en esa tira.
   const pestanaDe = (clave: string, activaAqui: boolean, deTira: string[], alElegir: () => void) => {
     const anclada = ancladas.includes(clave)
-    if (clave === TALLER) return <Pestana key={clave} clave={TALLER} activa={activaAqui} nombre={tr('Taller')} icono={<Hammer size={13} aria-hidden />} taller
-      titulo={tr('Taller: terminales, servidores, servicios y archivos')} onElegir={alElegir} onCerrar={() => cerrarPestana(TALLER)}
-      onArrastrar={arrastrar(TALLER, deTira)} onMenu={menuDe(TALLER)} sugerencia={sugerenciaTaller} />
+    if (clave === TALLER) return <Pestana key={clave} clave={TALLER} activa={activaAqui} soloIconos={soloIconos} conBotones={conBotones} nombre={tr('Taller')} icono={<Hammer size={tamIcono} aria-hidden />}
+      titulo={tr('Taller')} onElegir={() => { pedirSegmentoTaller('terminales'); alElegir() }} onCerrar={() => cerrarPestana(TALLER)}
+      onArrastrar={arrastrar(TALLER, deTira)} onTeclas={teclasMenu(TALLER)} onMenu={menuDe(TALLER)} sugerencia={sugerenciaTaller} />
     const f = fijadas.find(x => x.id === clave)
     if (!f) return null
-    return <Pestana key={clave} clave={clave} activa={activaAqui} nombre={nombrePestana(f)} icono={<IconoVista vista={f.input.vista} size={13} />} titulo={titulo(f.input)} anclada={anclada}
+    return <Pestana key={clave} clave={clave} activa={activaAqui} soloIconos={soloIconos} conBotones={conBotones} numero={numeros.get(clave)} homonima={homonimas.get(clave)}
+      nombre={nombrePestana(f)} icono={<IconoPestana input={f.input} size={tamIcono} />} titulo={titulo(f.input)} anclada={anclada}
       onElegir={alElegir} onCerrar={() => cerrarPestana(clave)}
-      onArrastrar={arrastrar(clave, deTira)} onTeclas={teclas(clave)} onMenu={menuDe(clave)} sugerencia={sugerencia} />
+      onArrastrar={arrastrar(clave, deTira)} onTeclas={e => { teclas(clave)(e); teclasMenu(clave)(e) }} onMenu={menuDe(clave)} sugerencia={sugerencia} />
   }
   // Dividida (8 oct 2026, 19:43): cada parte lleva su propia cabecera, igual a la de la ventana (misma altura: las de
   // arriba quedan alineadas), con las pestañas de su grupo, su «+» y sus acciones; los controles de la ventana van en
@@ -363,41 +427,32 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
     const delGrupo = miembros(estadoDiv, r, dentro)
     const visibleAqui = celdas[r]
     const fijadaAqui = fijadas.find(f => f.id === visibleAqui)
-    return <header className={s.cabecera} data-cabecera-grupo data-ranura={r} data-tauri-drag-region={arrastraVentana}>
+    return <header className={s.cabecera} data-solo-iconos={soloIconos || undefined} data-con-botones={conBotones || undefined} data-cabecera-grupo data-ranura={r} data-barra-panel={r === 0 || undefined} data-tauri-drag-region={arrastraVentana} onContextMenu={menuDeBarra}>
       {r === 0 && enfoque && <BotonVolver />}
-      <nav className={s.pestanas} role="tablist" aria-label={tr('Pestañas de esta parte')} style={{ flex: '0 1 auto' }} data-tira>
+      <nav className={s.pestanas} role="tablist" aria-label={tr('Pestañas de esta parte')} style={{ flex: '0 1 auto' }} data-tira data-tauri-drag-region={arrastraVentana}>
         {delGrupo.filter(c => c !== TALLER).map(c => pestanaDe(c, c === visibleAqui, delGrupo, () => activar(c)))}
       </nav>
       <MenuSecciones />
-      {fijadaAqui && <AccionesVista key={fijadaAqui.id} f={fijadaAqui} />}
+      {conBotones && fijadaAqui && <AccionesVista key={fijadaAqui.id} f={fijadaAqui} />}
       {delGrupo.includes(TALLER) && pestanaDe(TALLER, visibleAqui === TALLER, delGrupo, () => activar(TALLER))}
       {r === arribaDerecha && <ControlesPanel modo={modo} ventana={ventana} columna={columna} />}
     </header>
   }
 
   return (
-    <div className={s.contenido}>
-      {!dividido && <header className={s.cabecera} data-tauri-drag-region={arrastraVentana}>
+    <div ref={contenidoRef} className={s.contenido}>
+      {!dividido && <header data-barra-panel className={s.cabecera} data-solo-iconos={soloIconos || undefined} data-con-botones={conBotones || undefined} data-tauri-drag-region={arrastraVentana} onContextMenu={menuDeBarra}>
         {enfoque && <BotonVolver />}
-        <nav ref={tiraRef} className={s.pestanas} role="tablist" aria-label={tr('Qué ver')} style={{ flex: '0 1 auto' }} data-tira>
-          {tira.map(clave => {
-            const anclada = ancladas.includes(clave)
-            const f = fijadas.find(x => x.id === clave)
-            if (!f) return null
-            return <Pestana key={clave} clave={clave} activa={actual === clave} nombre={nombrePestana(f)} icono={<IconoVista vista={f.input.vista} size={13} />} titulo={titulo(f.input)} anclada={anclada}
-              onElegir={() => activar(clave)} onCerrar={() => cerrarPestana(clave)}
-              onArrastrar={arrastrar(clave)} onTeclas={teclas(clave)} onMenu={menuDe(clave)} sugerencia={sugerencia} />
-          })}
+        <nav ref={tiraRef} className={s.pestanas} role="tablist" aria-label={tr('Qué ver')} style={{ flex: '0 1 auto' }} data-tira data-tauri-drag-region={arrastraVentana}>
+          {tira.map(clave => pestanaDe(clave, actual === clave, tira, () => activar(clave)))}
         </nav>
-        {/* El «+» va justo después de las pestañas y fuera de la tira que se desplaza: en el teléfono siempre se ve. */}
         <MenuSecciones />
-        {fijada && <AccionesVista key={fijada.id} f={fijada} />}
-        {dentro.includes(TALLER) && <Pestana clave={TALLER} activa={actual === TALLER} nombre={tr('Taller')} icono={<Hammer size={13} aria-hidden />} taller
-          titulo={tr('Taller: terminales, servidores, servicios y archivos')} onElegir={() => activar(TALLER)} onCerrar={() => cerrarPestana(TALLER)}
-          onArrastrar={arrastrar(TALLER)} onMenu={menuDe(TALLER)} sugerencia={sugerenciaTaller} />}
+        {conBotones && fijada && <AccionesVista key={fijada.id} f={fijada} />}
+        {dentro.includes(TALLER) && pestanaDe(TALLER, actual === TALLER, tira, () => activar(TALLER))}
         <ControlesPanel modo={modo} ventana={ventana} />
       </header>}
-      {menu && <MenuPestana {...menu} ventana={ventana} anclada={ancladas.includes(menu.clave)} puede={puede} enVentana={enVentana}
+      {secciones && <MenuSeccionesEn key={`${secciones.x}|${secciones.y}`} {...secciones} onCerrar={() => setSecciones(null)} />}
+      {menu && <MenuPestana key={menu.clave} {...menu} activa={menu.clave === actual} ventana={ventana} fijada={fijadas.find(f => f.id === menu.clave)} onAbrirOtra={() => seccionesDesde(menu.clave)} anclada={ancladas.includes(menu.clave)} puede={puede} enVentana={enVentana}
         onAnclar={si => anclar(menu.clave, si)} onCerrarPestana={() => cerrarPestana(menu.clave)} onListo={() => setMenu(null)} />}
       <div className={s.cuerpoZona} data-zona-division>
         {dividido
@@ -407,7 +462,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
           : <>
             {actual === TALLER ? <TallerPanel />
               : fijada ? null
-              : <PanelVacio />}
+              : <PanelVacio conReabrir />}
             {vivas.map(f => <VistaFijada key={f.id} f={f} oculta={f.id !== fijada?.id} />)}
           </>}
       </div>
@@ -422,7 +477,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
 export function PestanaDelFantasma({ clave }: { clave: string }) {
   const f = usePanelFijadas(st => st.fijadas.find(x => x.id === clave))
   const [nombre, icono] = clave === TALLER ? [tr('Taller'), <Hammer key="i" size={13} aria-hidden />]
-    : f ? [nombrePestana(f), <IconoVista key="i" vista={f.input.vista} size={13} />] : [tr('Pestaña'), null]
+    : f ? [nombrePestana(f), <IconoPestana key="i" input={f.input} size={13} />] : [tr('Pestaña'), null]
   return <span className={`${s.pestana} ${s.pestanaDelFantasma}`} aria-hidden>{icono}<span>{nombre}</span></span>
 }
 
@@ -432,21 +487,52 @@ export function CuerpoDelFantasma({ clave }: { clave: string }) {
   return <div className={s.cuerpo}><div className={s.vacioPanel}><Hammer size={28} aria-hidden /></div></div>
 }
 
-/** Una pestaña: su botón y, al pasar el mouse, ×, como Chrome. Guardar vive en la cabecera de la vista (3 oct 2026).
- *  Anclada (5 oct 2026): solo su ícono, sin ×, primero en la tira; clic derecho para fijarla o quitarla. */
-function Pestana({ clave, nombre, icono, titulo: t, activa, onElegir, onCerrar, onArrastrar, onTeclas, onMenu, sugerencia, taller, anclada }: {
-  clave: string; nombre: string; icono: React.ReactNode; titulo?: string; activa: boolean
-  onElegir: () => void; onCerrar: () => void; onMenu?: (e: React.MouseEvent) => void
-  onArrastrar?: (e: React.PointerEvent<HTMLElement>) => void; onTeclas?: (e: React.KeyboardEvent) => void; sugerencia: (t: string) => string; taller?: boolean; anclada?: boolean
+/** La lista de apertura no cambia al reordenar. Con texto se numeran las del mismo nombre; con íconos, las del mismo ícono. */
+function numerosDePestana(fijadas: Fijada[], dentro: string[], soloIconos: boolean) {
+  const locales = new Set(dentro)
+  const grupos = new Map<string, string[]>()
+  for (const f of fijadas) {
+    if (!locales.has(f.id)) continue
+    const grupo = soloIconos ? iconoPropio(f.input)?.clave ?? f.input.vista : nombrePestana(f)
+    const ids = grupos.get(grupo)
+    if (ids) ids.push(f.id)
+    else grupos.set(grupo, [f.id])
+  }
+  const numeros = new Map<string, number>()
+  for (const ids of grupos.values()) if (ids.length > 1) ids.forEach((id, i) => numeros.set(id, i + 1))
+  return numeros
+}
+
+/** Clic elige, arrastrar acomoda, clic derecho abre su menú y la rueda la cierra (salvo una fijada). La × va en la esquina. */
+function Pestana({ clave, nombre, icono, titulo: t, activa, onElegir, onCerrar, onArrastrar, onTeclas, onMenu, sugerencia, anclada, soloIconos, conBotones, numero, homonima }: {
+  clave: string; nombre: string; icono: React.ReactNode; titulo: string; activa: boolean; soloIconos: boolean; conBotones: boolean; numero?: number; homonima?: number
+  onElegir: () => void; onCerrar: () => void; onMenu: (e: React.MouseEvent) => void
+  onArrastrar: (e: React.PointerEvent<HTMLElement>) => void; onTeclas?: (e: React.KeyboardEvent<HTMLElement>) => void; sugerencia: (t: string) => string; anclada?: boolean
 }) {
-  return <span className={s.fijada} data-clave={clave} data-activa={activa || undefined} data-anclada={anclada || undefined}>
-    <button role="tab" aria-selected={activa} aria-label={anclada ? tr('{nombre} (fijada)', { nombre }) : taller ? nombre : undefined} className={`${s.pestana}${taller ? ` ${s.pestanaTaller}` : ''}`} data-arrastrable={onArrastrar ? '' : undefined}
-      onClick={onElegir} onPointerDown={onArrastrar} onKeyDown={onTeclas} onContextMenu={onMenu} title={sugerencia(t ?? nombre)}>
-      {icono}<span>{nombre}</span>
+  const { ancla, quitar, gestos } = useRotulo<HTMLButtonElement>()
+  const etiqueta = homonima ? `${nombre} · ${homonima}` : nombre
+  // La rueda con mousedown + mouseup y no con `auxclick`: WebKit viejo no lo manda. preventDefault quita el desplazamiento automático de Windows.
+  const rueda = useRef(false)
+  // Con el mouse, la × es chiquita, va montada en la esquina y solo sale al pasar por la pestaña, también en la abierta: no ocupa lugar ni parada de tabulador (con teclado se cierra con Ctrl+Q). Con el dedo conserva su propia zona.
+  const conX = !anclada, enEsquina = conX && !conBotones
+  const rotulo = anclada ? tr('{nombre} (fijada)', { nombre: etiqueta }) : etiqueta
+  return <span className={s.fijada} data-clave={clave} data-activa={activa || undefined} data-anclada={anclada || undefined} data-icono={soloIconos || undefined} data-con-x={(conX && conBotones) || undefined} data-esquina={enEsquina || undefined}
+    onMouseDown={e => { rueda.current = e.button === 1; if (rueda.current) e.preventDefault() }} onMouseLeave={() => { rueda.current = false }}
+    onMouseUp={e => { if (e.button === 1 && rueda.current && !anclada) onCerrar(); rueda.current = false }}>
+    <button role="tab" aria-selected={activa} aria-label={rotulo} aria-description={sugerencia(t)}
+      className={s.pestana} data-arrastrable=""
+      {...gestos} onClick={onElegir} onPointerDown={e => { quitar(); onArrastrar(e) }}
+      onKeyDown={e => { if (e.key === 'Escape') quitar(); onTeclas?.(e) }} onContextMenu={e => { quitar(); onMenu(e) }}>
+      {icono}{soloIconos ? <>
+        {/* La abierta dice su nombre junto al ícono; las demás, solo el ícono (22 dic 2026). */}
+        <i className={s.nombreIcono}><span>{etiqueta}</span></i>
+        {numero && !activa && <b className={s.numeroIcono} aria-hidden>{numero}</b>}
+      </> : <span>{etiqueta}</span>}
     </button>
-    {!anclada && <span className={s.accionesPestana}>
-      <button className={s.soltar} onClick={onCerrar} aria-label={tr('Cerrar {nombre}', { nombre })} title={tr('Cerrar (vuelve desde «+»)')}><X size={11} /></button>
+    {conX && <span className={s.accionesPestana}>
+      <button className={s.soltar} tabIndex={enEsquina ? -1 : undefined} onClick={onCerrar} aria-label={tr('Cerrar {nombre}', { nombre: etiqueta })} title={enEsquina ? undefined : tr('Cerrar (vuelve desde «+»)')}><X size={enEsquina ? 9 : 11} strokeWidth={enEsquina ? 2.75 : 2} /></button>
     </span>}
+    {ancla && <NombreFlotante ancla={ancla} nombre={rotulo} />}
   </span>
 }
 
@@ -470,9 +556,9 @@ function useHuecoEnTira(tiraRef: React.RefObject<HTMLElement | null>) {
   }, [clave, indice, ancho, tiraRef])
 }
 
-/** Clic derecho en una pestaña: fijarla a la izquierda, llevarla a otra ventana o cerrarla (como Chrome). */
-function MenuPestana({ clave, x, y, ventana, anclada, puede, enVentana, onAnclar, onCerrarPestana, onListo }: {
-  clave: string; x: number; y: number; ventana: string; anclada: boolean; puede: boolean; enVentana: Record<string, string>
+/** Clic derecho en una pestaña: guardarla, fijarla a la izquierda, llevarla a otra ventana o cerrarla; y abrir otra o reabrir la última. */
+function MenuPestana({ clave, x, y, activa, ventana, fijada, anclada, puede, enVentana, onAbrirOtra, onAnclar, onCerrarPestana, onListo }: {
+  clave: string; x: number; y: number; activa: boolean; ventana: string; fijada?: Fijada; anclada: boolean; puede: boolean; enVentana: Record<string, string>; onAbrirOtra: () => void
   onAnclar: (si: boolean) => void; onCerrarPestana: () => void; onListo: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -480,20 +566,67 @@ function MenuPestana({ clave, x, y, ventana, anclada, puede, enVentana, onAnclar
     const fuera = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onListo() }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onListo() } }
     window.addEventListener('pointerdown', fuera, true); window.addEventListener('keydown', esc, true); window.addEventListener('blur', onListo)
+    const antes = document.activeElement as HTMLElement | null
     ref.current?.querySelector<HTMLElement>('button')?.focus()
-    return () => { window.removeEventListener('pointerdown', fuera, true); window.removeEventListener('keydown', esc, true); window.removeEventListener('blur', onListo) }
-  }, [onListo])
+    return () => {
+      // Con Esc el foco vuelve a la pestaña; si ya está en otro lado (se eligió algo), no se mueve.
+      if (!document.activeElement || document.activeElement === document.body) antes?.focus()
+      window.removeEventListener('pointerdown', fuera, true); window.removeEventListener('keydown', esc, true); window.removeEventListener('blur', onListo)
+    }
+  }, [])
+  const [eligiendo, setEligiendo] = useState(false)
+  const actualizar = usePanelFijadas(st => st.actualizar)
+  const reabrir = useReabrir()
   const otras = [PRINCIPAL, ...ventanasCon(enVentana)].filter(v => v !== ventana && v !== ventanaDe(enVentana, clave))
   const hacer = (f: () => void) => () => { onListo(); f() }
-  const z = zoomUI(), ancho = 230
-  const left = aFijo(Math.min(x, window.innerWidth - ancho * z - 8), z), top = aFijo(Math.min(y, window.innerHeight - 200 * z), z)
-  return createPortal(<div ref={ref} className={s.menuPestana} style={{ left, top, width: ancho }} role="menu" aria-label={tr('Pestaña')}>
+  const z = zoomUI(), ancho = 268
+  const left = aFijo(Math.min(x, window.innerWidth - ancho * z - 8), z), top = aFijo(Math.min(y, window.innerHeight - 290 * z), z)
+  return createPortal(<div ref={ref} className={s.menuPestana} style={{ left, top, width: ancho }} role="menu" aria-label={tr('Pestaña')} onKeyDown={flechasDeMenu} onContextMenu={e => e.preventDefault()}>
+    {eligiendo && fijada ? <ElegirIcono input={fijada.input} onVolver={() => setEligiendo(false)} onElegir={icono => { onListo(); const { icono: _antes, ...resto } = fijada.input; actualizar(fijada.id, icono ? { ...resto, icono } : resto) }} /> : <>
+    {fijada && <ItemGuardar f={fijada} onListo={onListo} />}
+    {fijada && llevaIconoPropio(fijada.input) && <button role="menuitem" onClick={() => setEligiendo(true)} aria-haspopup="menu"><IconoPestana input={fijada.input} size={14} />{tr('Cambiar ícono')}</button>}
     {clave !== TALLER && <button role="menuitem" onClick={hacer(() => onAnclar(!anclada))}>{anclada ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}{anclada ? tr('Desfijar pestaña') : tr('Fijar pestaña')}</button>}
     {puede && <button role="menuitem" onClick={hacer(() => void sacarAVentanaNueva(clave))}><AppWindow size={14} aria-hidden />{tr('Mover a una ventana nueva')}</button>}
     {otras.map(v => <button key={v} role="menuitem" onClick={hacer(() => llevarA(clave, v))}><AppWindow size={14} aria-hidden />{v === PRINCIPAL ? tr('Mover al panel principal') : tr('Mover a la ventana {n}', { n: v.replace(/^ventana-/, '') })}</button>)}
     {ventana !== PRINCIPAL && <button role="menuitem" onClick={hacer(() => devolverAlPanel(ventana))} title="⌘⌥B"><PanelRightClose size={14} aria-hidden />{tr('Devolver todas al panel principal')}</button>}
-    <button role="menuitem" onClick={hacer(onCerrarPestana)}><X size={14} aria-hidden />{tr('Cerrar pestaña')}</button>
+    <button role="menuitem" onClick={hacer(onCerrarPestana)}><X size={14} aria-hidden />{tr('Cerrar pestaña')}{activa && <kbd>Ctrl+Q</kbd>}</button>
+    <hr />
+    <button role="menuitem" onClick={hacer(onAbrirOtra)} aria-haspopup="menu"><Plus size={14} aria-hidden />{tr('Abrir otra pestaña')}<kbd>Ctrl+T</kbd></button>
+    {reabrir && <button role="menuitem" data-reabrir onClick={hacer(() => { reabrirUltima() })}><RotateCcw size={14} aria-hidden /><span>{reabrir}</span><kbd>Ctrl+⇧+T</kbd></button>}
+    </>}
   </div>, document.body)
+}
+
+/** Los íconos a elegir, en el mismo menú. «Automático» vuelve al que se deduce del nombre. */
+function ElegirIcono({ input, onElegir, onVolver }: { input: MostrarInput; onElegir: (icono: IconoPropio | null) => void; onVolver: () => void }) {
+  const caja = useRef<HTMLDivElement>(null)
+  useEffect(() => { (caja.current?.querySelector<HTMLElement>('[aria-checked=true]') ?? caja.current?.querySelector('button'))?.focus() }, [])
+  const teclas = (e: React.KeyboardEvent) => {
+    const paso = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' ? 7 : e.key === 'ArrowUp' ? -7 : 0
+    const l = Array.from(caja.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? []), i = l.indexOf(e.target as HTMLElement)
+    if (!paso || i < 0) return
+    e.preventDefault(); e.stopPropagation(); l[Math.max(0, Math.min(l.length - 1, i + paso))].focus()
+  }
+  return <>
+    <button role="menuitem" onClick={onVolver}><ChevronLeft size={14} aria-hidden />{tr('Cambiar ícono')}</button>
+    <div ref={caja} className={s.iconos} role="group" aria-label={tr('Íconos')} onKeyDown={teclas}>
+      {(Object.keys(TEMAS) as IconoPropio[]).map(id => { const I = TEMAS[id].icono; return <button key={id} role="menuitemradio" aria-checked={input.icono === id} aria-label={tr(TEMAS[id].nombre)} title={tr(TEMAS[id].nombre)} onClick={() => onElegir(id)}><I size={16} aria-hidden /></button> })}
+    </div>
+    <button role="menuitem" onClick={() => onElegir(null)} aria-disabled={!esIconoPropio(input.icono) || undefined}><RotateCcw size={14} aria-hidden />{tr('Automático, según su nombre')}</button>
+  </>
+}
+
+/** «Guardar» o «Quitar de Guardadas», en lo que se puede guardar. El menú espera a que el archivero conteste: si falla, dice por qué. */
+function ItemGuardar({ f, onListo }: { f: Fijada; onListo: () => void }) {
+  const { guardada, alternar, ocupado, error } = useGuardado(f)
+  // La que se abrió desde Guardadas y se quitó se puede volver a guardar (4 oct 2026).
+  if (!guardable(f) && !guardada && !f.id.startsWith('guardada-')) return null
+  return <>
+    <button role="menuitem" aria-disabled={ocupado || undefined} onClick={() => { void alternar().then(quedo => { if (quedo) onListo() }) }}>
+      {guardada ? <BookmarkCheck size={14} aria-hidden /> : <Bookmark size={14} aria-hidden />}{guardada ? tr('Quitar de Guardadas') : tr('Guardar')}
+    </button>
+    {error && <p role="alert">{error}</p>}
+  </>
 }
 
 /** Lo que Levy puede cambiar al pedir de nuevo una vista que sigue montada: el calendario lee su periodo solo al nacer. */
@@ -501,8 +634,9 @@ const firmaDe = (f: Fijada) => f.input.vista === 'calendario' ? `${f.input.fecha
 
 /**
  * Lo que vivía en la cabecera de la vista, ahora en la barra de pestañas (5 oct 2026, Daniel: «el nombre ya está en la
- * pestaña»): Guardar, solo en lo que generó el agente (`guardable`). La pantalla completa ya está en la barra (⌘.).
- * En el teléfono Guardar vive en el menú de mantener presionada la pestaña (FilaPestanas.tsx).
+ * pestaña»): Guardar, solo en lo que generó el agente (`guardable`). La pantalla completa conserva su atajo (⌘.).
+ * En el teléfono Guardar vive en el menú de mantener presionada la pestaña (FilaPestanas.tsx) y, desde el 22 dic 2026, en
+ * escritorio en su clic derecho (ItemGuardar): este botón queda para la tableta.
  */
 function AccionesVista({ f }: { f: Fijada }) {
   const { guardada, alternar, ocupado, error } = useGuardado(f)
@@ -530,28 +664,19 @@ export const VistaFijada = memo(function VistaFijada({ f, oculta = false }: { f:
   </div>
 })
 
-/** Sin pestañas: las mismas opciones del «+», en grande. */
-function PanelVacio() {
+/** Sin pestañas: las secciones en grande y, en escritorio, la última que cerraste. */
+function PanelVacio({ conReabrir }: { conReabrir?: boolean }) {
   return <div className={s.cuerpo} role="tabpanel">
     <div className={s.vacioPanel}>
       <h2>{tr('El panel está vacío')}</h2>
       <p>{tr('Abre lo que quieras tener a la vista mientras conversas. También puedes pedírselo a Levy.')}</p>
-      <OpcionesPanel grande />
+      <OpcionesPanel grande conReabrir={conReabrir} />
     </div>
   </div>
 }
 
 // ── La pestaña Tareas se retiró el 3 dic 2026 (Daniel: «esta seccion de tareas no deberia estar porque añade variedad y las tareas
 // ya las manejo en la vista del dia»): las tareas y «Esperan tu toque» viven en el Día del Calendario (DiaVivo). ──
-const harness = (t: Terminal) => { const h = (t.subagente?.harness ?? t.proc).toLowerCase(); return h === 'claude' ? 'Claude' : h === 'codex' ? 'Codex' : h }
-
-/** Lo que el agente preguntó, completo: el diálogo abierto o el último párrafo de su mensaje (donde cierra con «?»). */
-const textoPregunta = (t: Terminal): string | null => {
-  const dicha = t.subagente?.pregunta?.texto ?? ultimaRespuesta(t)?.texto ?? null
-  if (!dicha) return null
-  return dicha.trim().split(/\n\s*\n/).at(-1)!.replace(/\s+/g, ' ').trim().slice(-500) || null
-}
-
 function Cargando({ error }: { error?: string }) {
   return <div className={s.cargando} aria-busy={!error}>
     {error ? <><b>{sinRespuestaDelServidor().replace(/\.$/, '')}</b><span>{error}</span></> : <><span className={s.brillo} /><span className={s.brillo} /><span className={s.brillo} /></>}
@@ -562,60 +687,16 @@ function Pie({ leidoEn, error, data }: { leidoEn?: number; error?: string; data?
   // Edición cliente (29 oct 2026): no hay motor ni Studio; la fuente es su propia Arbrain.
   const cliente = esEdicionCliente()
   const respaldo = !cliente && data && data.fuente && data.fuente !== 'motor'
-  return <footer className={s.pie}>
+  // 20 dic 2026: el «En vivo · motor de Arbrain · leído ahora» en verde se fue de la portada. El pie solo aparece cuando
+  // hay algo que decir: sin conexión, o la lectura viene de una fuente de respaldo.
+  if (!error && !respaldo) return null
+  return <footer className={s.pie} role="status">
     <span className={s.vivo} data-error={error ? '' : undefined} data-respaldo={respaldo || undefined} aria-hidden />
     <span>{error ? (cliente ? tr('Sin conexión con tu Arbrain') : tr('Sin conexión con el Studio')) : leidoEn ? tr('En vivo · {fuente} · leído {hace}', { fuente: data ? fuenteEnPalabras(data, cliente) : cliente ? tr('tu Arbrain') : 'Studio', hace: hace(leidoEn) }) : tr('Leyendo…')}</span>
   </footer>
 }
 
-// ── Un agente o terminal abierto: su terminal VIVA del motor, aquí dentro ──
-function DetalleTerminal({ id, onVolver }: { id: number; onVolver: () => void }) {
-  const lectura = useFuente<Trabajos>(urlPanel(false), 4000)
-  const data = lectura.data ?? lecturaEnCache<Trabajos>(urlPanel(false))
-  const t = data?.terminales?.find(x => x.id === id)
-  const [soloLectura, setSoloLectura] = useState(false)
-  const { marcarRevisado } = usePendientes()
-  useEffect(() => {
-    // Esc vuelve, salvo con el foco en la terminal: ahí Esc es del agente (interrumpir, cerrar menús).
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest?.('.xterm')) { e.preventDefault(); onVolver() } }
-    window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc)
-  }, [onVolver])
-
-  const estado = !t ? (data ? tr('Esta terminal ya se cerró.') : tr('Leyendo…'))
-    : esperaALevy(t) ? tr('Le preguntó a Levy: él la contesta (si no, te llega en unos minutos)')
-    : preguntaAlgo(t) ? (t.subagente?.escaladoPor ? tr('Te pregunta algo ({motivo}): contéstale abajo', { motivo: t.subagente.escaladoPor.toLowerCase() }) : tr('Te pregunta algo: contéstale abajo'))
-    : t.estado === 'trabajando' ? `${tr('Trabajando')}${lineaLimpia(t.actividad) ? ` · ${lineaLimpia(t.actividad)}` : ''}`
-    : t.estado === 'esperando' ? tr('Terminó') : tr('Terminal lista')
-  const quien = t ? (t.subagente ? tr('Lo lanzó Levy {hace}', { hace: hace(t.subagente.creado) }) : esAgente(t) ? `${harness(t)} · ${tr('tuya')}` : tr('Tuya')) : null
-  return <div className={s.detalle} data-viva>
-    <div className={s.fijadaCabecera}>
-      <button className={s.icono} onClick={onVolver} aria-label={tr('Volver')} title={tr('Volver (Esc)')}><ArrowLeft size={15} /></button>
-      {t && <IconoTipo tipo={tipoTerminal(t)} estado={estadoTerminal(t)} grande />}
-      <div className={s.detalleTitulo}>
-        <b>{t ? nombreTerminal(t) : tr('Terminal')}</b>
-        <span>{t ? `${tr(NOMBRE_TIPO[tipoTerminal(t)])} · ${estado}` : estado}</span>
-      </div>
-    </div>
-    {t && <p className={s.vivaMeta}>{[quien, t.cwd.split('/').filter(Boolean).at(-1), dondeVive(t)].filter(Boolean).join(' · ')}</p>}
-    {t && esAgente(t) && <FichaConsumo t={t} />}
-    {t?.subagente && <details className={s.encargoPlegado}><summary>{tr('Su encargo')}</summary><p>{t.subagente.encargo}</p></details>}
-    {t?.subagente?.entrega && t.subagente.entrega !== 'entregado' && <p className={s.aviso}>{t.subagente.entrega === 'pendiente' ? tr('El encargo se está entregando: el CLI aún arrancaba.') : tr('El encargo no se confirmó ({nota}). Pídele a Levy que lo retome.', { nota: t.subagente.entregaNota ?? tr('sin detalle') })}</p>}
-    {/* La salida de «1 pregunta» (8 nov 2026): contestarle o soltarla desde aquí, sin teclear en la terminal cruda. */}
-    {t && preguntaAlgo(t) && !esperaALevy(t) && <ResponderAgente id={t.id} pregunta={textoPregunta(t)}
-      puedeEscribir={!soloLectura && t.origen !== 'sin-pantalla'} dialogo={t.subagente?.pregunta?.tipo === 'dialogo'} onVisto={() => marcarRevisado(firmaRevision(t))} />}
-    {t?.origen === 'sin-pantalla' ? <>
-      {/* Sin pantalla (6 oct 2026): no hay PTY; desde el 7 oct se ve trabajar con su actividad leída de la bitácora. */}
-      <ActividadViva agente={t.id} cwd={t.cwd} />
-      {t.conversacion?.error && <p className={s.aviso}>{t.conversacion.error}</p>}
-      <p className={s.vivaPie}><span>{tr('En vivo desde su bitácora: corre como proceso propio y termina al responder. Para entrar a mano, pídele a Levy que lo abra en interactivo.')}</span></p>
-    </> : <>
-    {(t || !data) && <TerminalViva id={id} onEstado={e => setSoloLectura(!!e.soloLectura)} />}
-    <p className={s.vivaPie}>
-      <span>{soloLectura ? tr('Solo lectura: esta terminal no acepta escritura desde aquí.') : tr('En vivo desde el motor de Arbrain. Escribe directo en la terminal.')}</span>
-    </p>
-    </>}
-  </div>
-}
+// ── Un agente o terminal abierto: su ficha humana (FichaAgente.tsx); la terminal, a voluntad dentro de ella ──
 
 // ── Detalle de una tarea interna de Levy: vive en InternaDetalle.tsx (2 oct 2026) ──
 
@@ -626,30 +707,151 @@ function DetalleTerminal({ id, onVolver }: { id: number; onVolver: () => void })
 /** Pone un segmento del Taller (aterrizaje `?panel=taller&taller=registro`, la ruta /servidores). */
 export const recordarSegmentoTaller = pedirSegmentoTaller
 
+function enlaceDeFicha(panel: HTMLElement, id: number | string) {
+  return panel.querySelector<HTMLButtonElement>(`button[data-ficha-pariente="${CSS.escape(String(id))}"]`)
+}
+
+function GitTaller() {
+  const ahora = useAhora()
+  return <div className={w.vista}><GrafoGit ahora={ahora} /></div>
+}
+
 export function TallerPanel() {
-  const { segmento: vista, cargar: cargarSegmento, elegir: elegirSegmento } = useSegmentoTaller()
+  const cuerpo = useRef<HTMLDivElement>(null)
+  const { segmento, seleccion, cargar: cargarSegmento, elegir: elegirSegmento } = useSegmentoTaller()
   useEffect(() => { cargarSegmento() }, [cargarSegmento])
   const [detalle, setDetalle] = useState<number | null>(null)
   const [interna, setInterna] = useState<string | null>(null)
-  // Si el segmento cambia desde fuera (Levy, un aviso), se sale del detalle que estuviera abierto.
-  useEffect(() => { setDetalle(null); setInterna(null) }, [vista])
-  const elegir = (v: SegmentoTaller) => elegirSegmento(v)
-  // El pulso responde en todas las pestañas: la lectura sigue aunque estés en Registro o Archivos.
-  const lectura = useFuente<Trabajos>(urlPanel(false), 4000)
-  const data = lectura.data
+
+  // Solo movemos el foco al navegar aquí. Un pedido externo nunca quita el foco al chat.
+  const enfocar = useRef(false)
+  const elegir = (v: SegmentoTaller) => { enfocar.current = true; elegirSegmento(v) }
+  const ejemplo = useDemoTablero()
+  const demo = !!ejemplo
+  const lectura = useTrabajosVigentes(demo ? null : urlPanel(false), 4000)
+  const data = ejemplo ?? lectura.data
   const enDetalle = detalle != null || interna != null
   // Tu primer día (5 nov 2026, encendido en la edición del alumno, ARBRAIN_PRIMER_DIA=0 lo apaga): al frente mientras la ruta responda activa y no esté oculto.
-  const primerDia = usePrimerDia().data
-  const conPrimerDia = !!(primerDia?.activo && !primerDia.oculto)
-  const segmentos = conPrimerDia ? [SEGMENTO_PRIMER_DIA, ...SEGMENTOS_TALLER] : SEGMENTOS_TALLER
+  const primerDia = usePrimerDia(!demo).data
+  const conPrimerDia = !demo && !!(primerDia?.activo && !primerDia.oculto)
+  const vista = segmento === 'primer-dia' && !conPrimerDia ? 'terminales' : segmento
+  const historial = vista === 'historia' || vista === 'historial'
+  // null = ventana sin chat. En /chat, '' es una conversación todavía sin id.
+  const hilo = useConversacionActiva('')
+  const [alcance, setAlcance] = useState<number | null>(null)
+  const todos = alcance === seleccion
+  const local = !demo && hilo !== null && !todos
+  const lista = local && data ? trabajosDelHilo(data, hilo) : data
+  const global = cuentasTaller(lectura.error ? undefined : data)
+  const n = local ? cuentasTaller(lectura.error ? undefined : lista) : global
+  const verTodos = () => {
+    if (vista !== 'terminales') elegir('terminales')
+    setAlcance(useSegmentoTaller.getState().seleccion)
+  }
+  const filaDeOrigen = useRef<number | string | null>(null)
+  // Navegación por el equipo (21 dic 2026): abrir un hijo o un juez apila la ficha actual; «Volver» regresa al padre, a su
+  // misma posición y con el foco en el hijo del que se vino. Reabrir una ficha que ya está en la pila la recorta ahí: no hay
+  // bucles por referencias cruzadas. Al salir a la lista la pila se vacía.
+  const pilaFichas = useRef<number[]>([])
+  const fichaDeInterna = useRef<number | null>(null)
+  const [regresoFicha, setRegresoFicha] = useState<number | string | null>(null)
+  // Es el Taller el que se desplaza. Guardar la posición del enlace dentro
+  // de este panel conserva la lectura aunque el rastro vuelva plegado.
+  const posiciones = useRef(new Map<number, { y: number; revision: boolean }>())
+  const recordarEnlace = (id: number | string, revision: boolean) => {
+    const panel = cuerpo.current
+    if (!panel || detalle == null) return
+    const enlace = enlaceDeFicha(panel, id)
+    if (enlace) posiciones.current.set(detalle, { y: enlace.offsetTop - panel.scrollTop, revision })
+  }
+  const abrirFicha = (id: number, revision: boolean) => {
+    recordarEnlace(id, revision)
+    pilaFichas.current = pilaAlAbrir(pilaFichas.current, detalle, id)
+    setRegresoFicha(null); setDetalle(id)
+  }
+  const volverFicha = () => {
+    const anterior = pilaFichas.current.pop()
+    setRegresoFicha(anterior != null ? detalle : null)
+    setDetalle(anterior ?? null)
+  }
+  const abrirInternaDesdeFicha = (id: string, revision: boolean) => {
+    recordarEnlace(id, revision)
+    fichaDeInterna.current = detalle; setDetalle(null); setInterna(id)
+  }
+  const volverDeInterna = () => {
+    const ficha = fichaDeInterna.current
+    fichaDeInterna.current = null
+    setInterna(null)
+    if (ficha != null) { setRegresoFicha(interna); setDetalle(ficha) }
+  }
+  useLayoutEffect(() => {
+    if (detalle == null && interna == null) {
+      pilaFichas.current = []; fichaDeInterna.current = null
+      posiciones.current.clear()
+      setRegresoFicha(null)
+    }
+  }, [detalle, interna])
+  // También al volver a pedir Agentes desde una pregunta en la cabecera.
+  useLayoutEffect(() => {
+    filaDeOrigen.current = null
+    setDetalle(null); setInterna(null)
+    if (cuerpo.current) cuerpo.current.scrollTop = 0
+    if (enfocar.current) {
+      enfocar.current = false
+      const selector = vista === 'operaciones' ? 'nav button' : vista === 'terminales' ? '[data-operaciones]' : '[data-volver-agentes]'
+      cuerpo.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true })
+    }
+  }, [vista, seleccion, hilo, todos])
+  useLayoutEffect(() => { setAlcance(null) }, [hilo])
 
-  return <div className={`${s.cuerpo} ${w.taller}`} role="tabpanel">
-    {!enDetalle && <PulsoTaller data={data} onIr={elegir} />}
-    <SegmentosTaller vista={vista} elegir={elegir} data={data} segmentos={segmentos} />
-    {vista === 'primer-dia' && conPrimerDia ? <PrimerDia onRutinas={() => elegir('rutinas')} />
+  // La lista se desmonta al abrir la ficha. Guardar el id, no el nodo, incluso
+  // al visitar después a un hijo. Un cambio externo de vista cancela el regreso.
+  useLayoutEffect(() => {
+    const panel = cuerpo.current
+    if (!panel) return
+    if (detalle != null || interna != null) {
+      filaDeOrigen.current ??= detalle ?? interna
+      const enlace = detalle != null && regresoFicha != null ? enlaceDeFicha(panel, regresoFicha) : null
+      const y = detalle != null ? posiciones.current.get(detalle)?.y : undefined
+      const destino = enlace ?? panel.querySelector<HTMLButtonElement>('[data-ficha-volver]')
+      destino?.focus({ preventScroll: true })
+      panel.scrollTop = enlace && y != null ? enlace.offsetTop - y : 0
+      return
+    }
+    const id = filaDeOrigen.current
+    filaDeOrigen.current = null
+    if (id == null || (document.activeElement !== document.body && !panel.contains(document.activeElement))) return
+    const fila = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-abrir-ficha]')).find(b => b.dataset.abrirFicha === String(id))
+    const volver = fila ?? panel.querySelector<HTMLButtonElement>('[data-operaciones], [data-volver-agentes]')
+    volver?.focus()
+  }, [detalle, interna, regresoFicha])
+
+  return <RegresoTaller.Provider value={filaDeOrigen.current}><div ref={cuerpo} data-cuerpo-taller className={`${s.cuerpo} ${w.taller}`} role="tabpanel" aria-label={tr('Taller')}
+    onKeyDown={e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || enDetalle || vista === 'terminales') return
+      // El lector de Memoria, los menús y las terminales tienen su propio Escape.
+      if (vista !== 'operaciones' && !(e.target as HTMLElement).closest('[data-volver-agentes], [data-operaciones]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      elegir('terminales')
+    }}>
+    <CabeceraTaller vista={vista} elegir={elegir} demo={demo} n={vista === 'terminales' ? n : global} enDetalle={enDetalle}
+      alVerTodos={verTodos} alcance={!demo && hilo !== null ? { todos, alternar: () => todos ? setAlcance(null) : verTodos() } : undefined} />
+    {demo && vista !== 'terminales' && !historial && vista !== 'operaciones'
+      ? <p className={w.nota}>{tr('Vista no disponible en la demostración.')}</p>
+      : detalle != null ? <FichaAgente key={detalle} id={detalle} onVolver={volverFicha} onAbrir={abrirFicha} onAbrirInterna={abrirInternaDesdeFicha}
+          revisionInicial={regresoFicha != null && posiciones.current.get(detalle)?.revision} anterior={pilaFichas.current.length > 0} />
+      : interna != null ? <DetalleInterna id={interna} onVolver={volverDeInterna} />
+      : vista === 'primer-dia' && conPrimerDia ? <PrimerDia onRutinas={() => elegir('rutinas')} />
+      : vista === 'operaciones' ? <OperacionesTaller elegir={elegir} demo={demo} conPrimerDia={conPrimerDia} />
+      : vista === 'git' ? <GitTaller />
       : vista === 'memoria' ? <MemoriaTaller />
-      // Historia (28 oct 2026): la del dueño arriba y el historial de git como VS Code debajo (historia/Historia.tsx, HistoriaTaller).
-      : vista === 'historia' ? <div className={w.vista}><HistoriaTaller /></div>
+      // Las entregas conservan el reparto y sus enlaces incluso sin terminales abiertas.
+      : historial ? <div className={w.vista}>
+          <h3 className={w.titular}>{tr('Historial')}</h3>
+          {data ? <TableroAgentes data={data} historial demo={demo} onAbrir={setDetalle} onAbrirInterna={setInterna} /> : <Cargando error={lectura.error} />}
+          {!demo && !esEdicionCliente() && <HistoriaTaller />}
+        </div>
       // Rutinas, la vista viva (10 oct 2026): una sola vista con «cómo van» y «qué rinde» juntas; lo programado del Studio, al fondo.
       // Edición cliente (T8, 29 oct 2026): las rutinas de SU daemon, con crear, pausar y borrar (features/rutinas/RutinasCliente.tsx).
       : vista === 'rutinas' && esEdicionCliente() ? <RutinasCliente />
@@ -657,10 +859,9 @@ export function TallerPanel() {
       // Edición cliente (T16, 29 oct 2026): SU computadora (memoria, disco, reposo, cerrar apps), no el Studio de Daniel.
       : vista === 'maquina' && esEdicionCliente() ? <ComputadoraCliente />
       : vista === 'maquina' ? <MaquinaTaller data={data} onRegistro={() => elegir('registro')} />
-      // El registro ya no es pestaña (5 oct 2026): sus errores se ven donde ocurren; el rastro fino queda detrás de un enlace.
-      : vista === 'registro' ? <><div className={w.registroVolver}><button className={w.enlace} onClick={() => elegir('maquina')}>{tr('← Volver a Computadora')}</button></div><Registro /></>
-      : !data ? <Cargando error={lectura.error} />
-      : detalle != null ? <DetalleTerminal id={detalle} onVolver={() => setDetalle(null)} /> : interna != null ? <DetalleInterna id={interna} onVolver={() => setInterna(null)} /> : <AgentesTaller data={data} onAbrir={setDetalle} onAbrirInterna={setInterna} />}
-    {(vista === 'terminales' || (vista === 'maquina' && !esEdicionCliente())) && detalle == null && <Pie leidoEn={lectura.leidoEn} error={lectura.error} data={data} />}
-  </div>
+      : vista === 'registro' ? <Registro />
+      : !lista ? <Cargando error={lectura.error} />
+      : <AgentesTaller key={seleccion} data={lista} local={local} n={n} demo={demo} onAbrir={setDetalle} onAbrirInterna={setInterna} />}
+    {!demo && (vista === 'terminales' || (vista === 'maquina' && !esEdicionCliente())) && detalle == null && <Pie leidoEn={lectura.leidoEn} error={lectura.error} data={data} />}
+  </div></RegresoTaller.Provider>
 }

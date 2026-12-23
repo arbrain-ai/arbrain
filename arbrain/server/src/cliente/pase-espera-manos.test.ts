@@ -19,6 +19,8 @@ describe('guardia: el pase abre exactamente esto', () => {
       exactas: [
         'GET /health', 'GET /manos/estado', 'GET /manos/interruptor', 'GET /schedule',
         'POST /confirmaciones/consumir', 'POST /confirmaciones/encolar', 'POST /confirmaciones/pedir',
+        // Google desde el chat (18 dic 2026): solo la lectura; el resto de /google/* sigue cerrado (google/agente.test.ts).
+        'POST /google/agente',
         'POST /manos/apps/pedir', 'POST /manos/turno', 'POST /schedule',
       ],
       patrones: ['GET ^\\/confirmaciones\\/cf_[0-9a-f]{12}$', 'GET ^\\/manos\\/apps\\/pa_[0-9a-f]{12}$'],

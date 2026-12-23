@@ -28,6 +28,8 @@ describe('dieta de contexto de la Cabina', () => {
       const tabla = claude.filas.map(f => `${f.nombre}=${f.total}`).join(' ')
       expect(claude.total, `total ${claude.total}: ${tabla}`).toBeLessThanOrEqual(TOPE_CABINA)
       expect(codex.total).toBeLessThanOrEqual(TOPE_CABINA)
+      // así nace un hilo del chat de Codex: con `avisar` en delegar
+      expect(medirHerramientas(t.cabinaDynamicTools(true)).total).toBeLessThanOrEqual(TOPE_CABINA)
     })
 
     it(`${edicion}: ninguna descripción ni campo trae una fecha fija que se vence`, async () => {

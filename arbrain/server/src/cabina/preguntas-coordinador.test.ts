@@ -2,11 +2,11 @@ import Database from 'better-sqlite3'
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatJournal } from '../chat-runtime/journal.js'
 import { Despertadores, dispararVencidos } from '../chat-runtime/despertadores.js'
-import { decidirPregunta, revisarSubagentes, type Observacion, type PuertoAviso } from './aviso-subagentes.js'
-import { anotar, dialogoAbierto, enviarSeguimiento, leerAnuncio, leerRegistro, mutarRegistro, podarRegistro, rescatar, rescatarHuerfanos, type Lanzamiento, type PuertoSeguimiento, type Subagente } from './cuerpo.js'
+import { bloquePreguntas, preguntasPendientes, revisarSubagentes, type Observacion, type PuertoAviso } from './aviso-subagentes.js'
+import { adoptar, anotar, dialogoAbierto, enviarSeguimiento, leerAnuncio, leerRegistro, mutarRegistro, podarRegistro, rescatar, rescatarHuerfanos, type Lanzamiento, type PuertoSeguimiento, type Subagente } from './cuerpo.js'
 
 const origen = { owner: 'daniel', account: 'default', conversationId: 'planeacion-mensual' }
 const T0 = Date.parse('2026-10-05T23:00:00Z')
@@ -136,75 +136,206 @@ describe('diálogos del subagente', () => {
   })
 })
 
-describe('ruta de preguntas: primero el coordinador, Daniel solo si nadie responde', () => {
+describe('ruta de preguntas: siempre a Levy, nunca sola a la persona', () => {
+  const MIN = 60_000
   const dialogo: Observacion = { vivo: true, trabajando: true, ultimaActividad: T0, ultimaRespuesta: null, pregunta: null, dialogo: { pregunta: '¿Qué técnica uso?', opciones: ['Quadtree', 'Rejilla'] } }
-  const ESCALA = 10 * 60_000
+  const caja = (pregunta: string, ultimaActividad = T0): Observacion => ({ vivo: true, trabajando: false, ultimaActividad, ultimaRespuesta: `Medí 18 fps. ${pregunta}`, pregunta })
+  const trabaja: Observacion = { vivo: true, trabajando: true, ultimaActividad: null, ultimaRespuesta: null, pregunta: null }
+  const sinPantalla = (id: number, extra: Partial<Subagente> = {}) => sub(id, { motor: undefined, modo: 'sin-pantalla', turno: 1, ...extra })
 
-  it('un diálogo nuevo despierta a la conversación de origen con la pregunta textual, sin tocar a Daniel', () => {
-    const d = decidirPregunta(sub(1), dialogo, T0, { origenExiste: true, escalaMs: ESCALA })
-    expect(d.dueno).toBeUndefined()
-    expect(d.coordinador).toMatch(/DETENIDO EN UN DIÁLOGO[\s\S]*¿Qué técnica uso\? · Opciones: 1\. Quadtree · 2\. Rejilla[\s\S]*retomar \{agenteId:1, texto:"<número/)
-    expect(d.cambio?.pregunta).toMatchObject({ tipo: 'dialogo', desde: T0 })
+  let registro: Subagente[], obs: Observacion, avisos: { a: string; texto: string }[], conversaciones: Set<string>
+  let red: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    obs = dialogo; avisos = []; conversaciones = new Set([origen.conversationId])
+    red = vi.fn(async () => { throw new Error('sin red en las pruebas') })
+    vi.stubGlobal('fetch', red)
+  })
+  // Pase lo que pase, el vigía no toca la campana ni el teléfono de nadie.
+  afterEach(() => { expect(red).not.toHaveBeenCalled(); vi.unstubAllGlobals() })
+  const puerto = (extra: Partial<PuertoAviso> = {}): PuertoAviso => ({
+    // cada pasada lee el registro del disco: lo que no se guardó, no existe
+    registro: async () => JSON.parse(JSON.stringify(registro)), observar: async () => obs,
+    anotar: async (s, c) => { registro = JSON.parse(JSON.stringify(registro.map(x => x.id === s.id ? { ...x, ...c } : x))) },
+    avisar: (o, texto) => { avisos.push({ a: o.conversationId, texto }) }, origenExiste: o => conversaciones.has(o.conversationId), ...extra,
+  })
+  const pasada = (en = T0, extra?: Partial<PuertoAviso>) => revisarSubagentes(puerto(extra), en)
+
+  it('origen válido: un diálogo despierta a su conversación con la pregunta textual y cómo contestarla', async () => {
+    registro = [sub(1)]
+    expect(await pasada()).toBe(1)
+    expect(avisos[0].a).toBe('planeacion-mensual')
+    expect(avisos[0].texto).toMatch(/DETENIDO EN UN DIÁLOGO[\s\S]*¿Qué técnica uso\? · Opciones: 1\. Quadtree · 2\. Rejilla[\s\S]*retomar \{agenteId:1, texto:"<número/)
+    expect(registro[0].pregunta).toMatchObject({ tipo: 'dialogo', desde: T0, avisada: T0 })
   })
 
-  it('sube a Daniel a los N minutos si sigue sin respuesta, una sola vez', () => {
-    const conPregunta = sub(1, decidirPregunta(sub(1), dialogo, T0, { origenExiste: true, escalaMs: ESCALA }).cambio)
-    expect(decidirPregunta(conPregunta, dialogo, T0 + ESCALA - 1, { origenExiste: true, escalaMs: ESCALA })).toEqual({})
-    const e = decidirPregunta(conPregunta, dialogo, T0 + ESCALA, { origenExiste: true, escalaMs: ESCALA })
-    expect(e.dueno?.motivo).toBe('Levy no la atendió en 10 min')
-    expect(e.cambio?.escalado).toBeTruthy()
-    expect(decidirPregunta({ ...conPregunta, ...e.cambio }, dialogo, T0 + 2 * ESCALA, { origenExiste: true, escalaMs: ESCALA })).toEqual({})
+  it('sin contestar sigue abierta y es de Levy: ni el tiempo ni un reinicio la suben ni la repiten', async () => {
+    registro = [sub(1), sinPantalla(2)]
+    obs = caja('¿Sigo?')
+    expect(await pasada(T0 + MIN)).toBe(2)
+    for (const s of registro) expect(s.pregunta).toMatchObject({ texto: '¿Sigo?', avisada: T0 + MIN })
+    for (const en of [T0 + 5 * MIN, T0 + 11 * MIN, T0 + 26 * 60 * MIN]) expect(await pasada(en)).toBe(0)
+    for (const s of registro) { expect(s.pregunta?.desde).toBe(T0 + MIN); expect(s).not.toHaveProperty('escalado') }
+    for (const { texto } of avisos) { expect(texto).toMatch(/pregunta para ti \(no para /); expect(texto).not.toMatch(/sube a|Espera tu decisión/) }
   })
 
-  it('sube de inmediato si la conversación de origen ya no existe o no se conoce', () => {
-    expect(decidirPregunta(sub(1), dialogo, T0, { origenExiste: false, escalaMs: ESCALA }).dueno?.motivo).toMatch(/ya no existe/)
-    expect(decidirPregunta(sub(1, { avisarA: undefined }), dialogo, T0, { origenExiste: true, escalaMs: ESCALA }).dueno?.motivo).toMatch(/No se sabe/)
+  it('un permiso, sea diálogo o pregunta, viaja con su límite: Levy no lo da por la persona', async () => {
+    registro = [sub(1), sub(2)]
+    const observar: PuertoAviso['observar'] = async s => s.id === 1 ? { ...dialogo, dialogo: { pregunta: 'Do you want to proceed with rm -r build?', opciones: ['Yes', "Yes, and don't ask again", 'No'] } } : caja('¿Autorizas que suelte el candado?')
+    expect(await pasada(T0 + MIN, { observar })).toBe(2)
+    for (const { texto } of avisos) expect(texto).toMatch(/Si la decisión es de .+, pregúntasela aquí[\s\S]*Un permiso que .+ no ha dado no lo des tú/)
+  })
+
+  it('en silencio calla su cierre, no lo que lo detiene: la pregunta llega una vez y lo demás sigue callado', async () => {
+    registro = [sinPantalla(1, { avisarA: { ...origen, sinAviso: true } })]
+    obs = caja('¿Uso la ruta corta?')
+    expect(await pasada()).toBe(1)
+    expect(avisos[0].texto).toMatch(/QUIETO CON UNA PREGUNTA PARA TI[\s\S]*«¿Uso la ruta corta\?»[\s\S]*Lo lanzaste sin aviso/)
+    expect(await pasada(T0 + MIN)).toBe(0)
+    // Levy contestó y terminó: sin pregunta, sin aviso
+    obs = trabaja
+    expect(await pasada(T0 + 2 * MIN)).toBe(0)
+    expect(registro[0]).not.toHaveProperty('pregunta')
+    obs = { ...caja(''), pregunta: null, ultimaActividad: T0 + 3 * MIN }
+    expect(await pasada(T0 + 4 * MIN)).toBe(0)
+    expect(avisos).toHaveLength(1)
+  })
+
+  describe('huérfano', () => {
+    it('sin conversación que lo atienda queda a la vista con su motivo, sin avisar a nadie ni atribuírsela a la persona', async () => {
+      registro = [sinPantalla(1, { avisarA: undefined }), sinPantalla(2, { avisarA: { ...origen, conversationId: 'borrada' } })]
+      obs = caja('¿Publico el borrador?')
+      expect(await pasada()).toBe(0)
+      expect(await pasada(T0 + 60 * MIN)).toBe(0)
+      expect(avisos).toEqual([])
+      expect(registro.map(s => [s.pregunta?.texto, s.pregunta?.avisada, s.sinCoordinador])).toEqual([
+        ['¿Publico el borrador?', null, 'No se sabe qué conversación de Levy lo lanzó'],
+        ['¿Publico el borrador?', null, 'La conversación de Levy que lo lanzó ya no existe'],
+      ])
+      for (const s of registro) expect(s).not.toHaveProperty('escalado')
+    })
+
+    it('si se sabe de dónde salió, la recibe quien conduce hoy esa conversación, una vez y sin repetir lo ya terminado', async () => {
+      const db = new Database(':memory:'), journal = new ChatJournal(db, () => T0)
+      const turno = (turnId: string, account: string) => journal.accept({ owner: 'daniel', account, conversationId: 'sala-1', turnId }, { message: turnId, source: 'desktop', overrides: { model: null, effort: null, fast: false, ultracode: false } })
+      turno('viejo', 'default'); turno('nuevo', 'yt'); journal.claim({ owner: 'daniel', account: 'yt', conversationId: 'sala-1', turnId: 'nuevo' }, 'w'); journal.bindNative({ owner: 'daniel', account: 'yt', conversationId: 'sala-1', turnId: 'nuevo' }, 'hilo-1', 'n-1')
+      expect(journal.conduce('sdk:sala-1')).toEqual({ owner: 'daniel', account: 'yt', conversationId: 'sala-1', hilo: 'hilo-1' })
+      expect(journal.conduce('otra')).toBeNull()
+      registro = [sinPantalla(1, { avisarA: undefined, origen: null })]
+      obs = caja('¿Sigo?')
+      expect(await pasada()).toBe(0)
+      registro[0].origen = 'sala-1'; conversaciones.add('sala-1')
+      const recuperar: PuertoAviso['recuperar'] = s => { const c = s.origen ? journal.conduce(s.origen) : null; return c && { owner: c.owner, account: c.account, conversationId: c.conversationId } }
+      expect(await pasada(T0 + MIN, { recuperar })).toBe(1)
+      expect(avisos).toEqual([{ a: 'sala-1', texto: expect.stringMatching(/QUIETO CON UNA PREGUNTA PARA TI[\s\S]*¿Sigo\?/) }])
+      expect(registro[0]).toMatchObject({ avisarA: { owner: 'daniel', account: 'yt', conversationId: 'sala-1' }, avisadoHasta: T0, pregunta: { desde: T0, avisada: T0 + MIN } })
+      expect(registro[0]).not.toHaveProperty('sinCoordinador')
+      expect(await pasada(T0 + 2 * MIN, { recuperar })).toBe(0)
+      db.close()
+    })
+
+    it('quien lo retoma se queda con él; el que ya tiene conversación no cambia de manos', () => {
+      const quien = { owner: 'daniel', account: 'yt', conversationId: 'sala-2', hiloCodex: 'h' }
+      expect(adoptar(sub(1, { avisarA: undefined, sinCoordinador: 'x' }), quien)).toEqual({ avisarA: quien, origen: 'sala-2', sinCoordinador: undefined })
+      expect(adoptar(sub(1, { sinCoordinador: 'La conversación…' }), quien)).toMatchObject({ avisarA: quien })
+      expect(adoptar(sub(1), quien)).toEqual({})
+      expect(adoptar(sub(1, { avisarA: { ...origen, sinAviso: true } }), quien)).toEqual({})
+      expect(adoptar(sub(1, { avisarA: undefined }))).toEqual({}) // la persona, desde el Taller
+    })
   })
 
   it('un rescatado no repite su «terminó» viejo, pero su pregunta abierta sí llega a Levy (una vez)', async () => {
-    const registro: Subagente[] = [sub(100091, { avisadoHasta: T0 })]
-    const avisos: string[] = []
-    const quietoConPregunta: Observacion = { vivo: true, trabajando: false, ultimaActividad: T0 - 60_000, ultimaRespuesta: 'Medí: 18 fps. ¿Sigo con el culling?', pregunta: '¿Sigo con el culling?' }
-    const p: PuertoAviso = { registro: async () => registro, observar: async () => quietoConPregunta, anotar: async (s, c) => { Object.assign(registro.find(x => x.id === s.id)!, c) }, avisar: (_o, t) => { avisos.push(t) }, origenExiste: () => true }
-    expect(await revisarSubagentes(p, T0 + 60_000)).toBe(1)
-    expect(avisos[0]).toMatch(/QUIETO CON UNA PREGUNTA PARA TI[\s\S]*«¿Sigo con el culling\?»/)
-    expect(await revisarSubagentes(p, T0 + 120_000)).toBe(0)
+    registro = [sub(100091, { avisadoHasta: T0 })]
+    obs = caja('¿Sigo con el culling?', T0 - MIN)
+    expect(await pasada(T0 + MIN)).toBe(1)
+    expect(avisos[0].texto).toMatch(/QUIETO CON UNA PREGUNTA PARA TI[\s\S]*«¿Sigo con el culling\?»/)
+    expect(await pasada(T0 + 2 * MIN)).toBe(0)
   })
 
-  it('cuando Levy contesta (la pregunta desaparece) se borran la marca y la escalada', () => {
-    const s = sub(1, { pregunta: { tipo: 'dialogo', texto: 'x', firma: 'f', desde: T0 }, escalado: 'ya' })
-    expect(decidirPregunta(s, { ...dialogo, dialogo: null, trabajando: true }, T0 + 1, { origenExiste: true }).cambio).toEqual({ pregunta: undefined, escalado: undefined, escaladoPor: undefined })
+  it('una pregunta que ningún cierre va a llevar se avisa sola: el encargo nunca se confirmó, pero él pregunta', async () => {
+    registro = [sub(1, { entrega: 'falló' })]
+    obs = caja('¿Qué carpeta es?')
+    expect(await pasada(T0 + MIN)).toBe(1)
+    expect(await pasada(T0 + 2 * MIN)).toBe(0)
+    expect(avisos[0].texto).toContain('¿Qué carpeta es?')
   })
 
-  it('de punta a punta: la pregunta llega como turno a «Planeación mensual» y a Daniel solo tras el plazo', async () => {
+  it('si el servidor muere entre avisar y anotar, la dice otra vez antes que perderla', async () => {
+    registro = [sinPantalla(1, { avisarA: { ...origen, sinAviso: true } })]
+    obs = caja('¿Sigo?')
+    await pasada(T0, { anotar: async () => { throw new Error('murió') }, alFallar: () => {} })
+    expect(registro[0]).not.toHaveProperty('pregunta')
+    expect(await pasada(T0 + MIN)).toBe(1)
+    expect(await pasada(T0 + 2 * MIN)).toBe(0)
+  })
+
+  it.each<[string, Partial<Subagente>, Partial<Observacion>]>([
+    ['Levy contestó y sigue', {}, {}],
+    ['Levy la contestó y lo detuvo', {}, { trabajando: false, detenido: true }],
+    ['venía sin conversación', { avisarA: undefined, sinCoordinador: 'No se sabe qué conversación de Levy lo lanzó' }, {}],
+    ['la versión anterior la había subido', { escalado: 'ayer', escaladoPor: 'Levy no la atendió en 10 min' }, {}],
+  ])('resuelta: %s, y no queda nada pendiente', async (_caso, extra, cambio) => {
+    registro = [sinPantalla(1, { pregunta: { tipo: 'pregunta', texto: '¿Sigo?', firma: 'pregunta:¿Sigo?', desde: T0, avisada: T0 }, ...extra })]
+    obs = { ...trabaja, ...cambio }
+    expect(await pasada(T0 + MIN)).toBe(0)
+    for (const k of ['pregunta', 'sinCoordinador', 'escalado', 'escaladoPor']) expect(registro[0]).not.toHaveProperty(k)
+  })
+
+  it('lo que Levy detuvo no lo despierta aunque haya quedado en una pregunta', async () => {
+    registro = [sinPantalla(1)]
+    obs = { ...caja('¿Sigo?'), detenido: true }
+    expect(await pasada(T0 + MIN)).toBe(0)
+    expect(avisos).toEqual([])
+  })
+
+  it.each([['Levy no la atendió en 10 min', 0], ['No se sabe qué conversación de Levy lo lanzó', 1], ['Se lanzó sin aviso a su conversación', 1]])
+  ('una abierta que la versión anterior subió («%s») vuelve a ser de Levy sin repetírsela', async (escaladoPor, veces) => {
+    registro = [sinPantalla(1, { avisadoHasta: T0, pregunta: { tipo: 'pregunta', texto: '¿Sigo?', firma: 'pregunta:¿Sigo?', desde: T0 }, escalado: 'ayer', escaladoPor })]
+    obs = caja('¿Sigo?')
+    expect(await pasada(T0 + 60 * MIN)).toBe(veces)
+    expect(await pasada(T0 + 61 * MIN)).toBe(0)
+    expect(registro[0]).not.toHaveProperty('escalado')
+    expect(registro[0].pregunta).toMatchObject({ desde: T0, avisada: expect.any(Number) })
+  })
+
+  it('de punta a punta: la pregunta llega como turno a «Planeación mensual» y ahí se queda', async () => {
     const db = new Database(':memory:')
     let ahora = T0
     const clock = () => ahora
     const journal = new ChatJournal(db, clock), despertadores = new Despertadores(db, clock)
     journal.accept({ ...origen, turnId: 'previo' }, { message: 'lanza el lienzo', source: 'desktop', overrides: { model: 'claude-opus-5-5', effort: null, fast: false, ultracode: false } })
-    const registro: Subagente[] = [sub(100091)]
-    const aDaniel: string[] = []
-    process.env.ARBRAIN_PREGUNTA_ESCALA_MIN = '10'
-    const p: PuertoAviso = {
-      registro: async () => registro,
-      observar: async () => dialogo,
-      anotar: async (s, c) => { Object.assign(registro.find(x => x.id === s.id)!, c) },
-      avisar: (o, texto) => { despertadores.avisar(o, texto) },
-      origenExiste: o => !!journal.latest(o.owner, o.account, o.conversationId),
-      escalar: (_s, texto) => { aDaniel.push(texto) },
-    }
-    expect(await revisarSubagentes(p, ahora)).toBe(1)
+    registro = [sub(100091)]
+    const p = { avisar: (o: typeof origen, texto: string) => { despertadores.avisar(o, texto) }, origenExiste: (o: typeof origen) => !!journal.latest(o.owner, o.account, o.conversationId) }
+    expect(await pasada(ahora, p)).toBe(1)
     ahora += 1
     expect(dispararVencidos(despertadores, journal, { info: () => {}, warn: () => {} })).toBe(1)
     const turno = journal.latest(origen.owner, origen.account, origen.conversationId)!
     expect((turno.input as { message: string }).message).toMatch(/^\[Aviso del motor s-[0-9a-f]{8} · un subagente que lanzaste desde esta conversación te pregunta algo\][\s\S]*¿Qué técnica uso\?/)
-    expect(aDaniel).toEqual([])
-    expect(await revisarSubagentes(p, T0 + 5 * 60_000)).toBe(0)
-    expect(aDaniel).toEqual([])
-    await revisarSubagentes(p, T0 + 10 * 60_000)
-    expect(aDaniel).toHaveLength(1)
-    expect(aDaniel[0]).toMatch(/Levy no la atendió en 10 min/)
-    expect(registro[0].escalado).toBeTruthy()
-    delete process.env.ARBRAIN_PREGUNTA_ESCALA_MIN
+    for (const en of [5, 10, 600]) expect(await pasada(T0 + en * MIN, p)).toBe(0)
+    expect(registro[0].pregunta).toMatchObject({ texto: expect.stringContaining('¿Qué técnica uso?') })
+    db.close()
+  })
+
+  describe('recordatorio en el turno siguiente', () => {
+    const abierta = (id: number, extra: Partial<Subagente> = {}) => sinPantalla(id, { pregunta: { tipo: 'pregunta', texto: `¿Sigo con ${id}?`, firma: `f${id}`, desde: T0, avisada: T0 }, ...extra })
+    const ids = (l: Subagente[]) => l.map(s => s.id)
+    it('solo lo que Levy no contestó en minutos, solo en su conversación y para su dueño', () => {
+      const l = [abierta(1), abierta(2, { avisarA: { ...origen, conversationId: 'otra' } }), abierta(3, { avisarA: { ...origen, owner: 'otra-persona' } }), abierta(4, { cerrado: 'ya' }), sinPantalla(5), abierta(6, { avisarA: { ...origen, conversationId: 'sdk:planeacion-mensual' } })]
+      expect(ids(preguntasPendientes(l, origen, T0 + 9 * MIN))).toEqual([])
+      expect(ids(preguntasPendientes(l, origen, T0 + 10 * MIN))).toEqual([1, 6])
+      expect(ids(preguntasPendientes(l, origen, T0 + 10 * MIN, true))).toEqual([1, 6])
+    })
+    it('las que nadie coordina las recibe quien estrena conversación, no las que ya están en curso', () => {
+      const l = [abierta(1, { avisarA: undefined, sinCoordinador: 'No se sabe…' })]
+      expect(ids(preguntasPendientes(l, { owner: 'daniel', conversationId: 'nueva' }, T0, true))).toEqual([1])
+      expect(ids(preguntasPendientes(l, { owner: 'daniel', conversationId: 'vieja' }, T0 + 60 * MIN))).toEqual([])
+    })
+    it('dice cuál, desde cuándo y cómo se cierra; sin nada pendiente no dice nada', () => {
+      expect(bloquePreguntas([], T0)).toBeNull()
+      const t = bloquePreguntas([abierta(1), abierta(2, { sinCoordinador: 'x' })], T0 + 3 * 60 * MIN)!
+      expect(t).toMatch(/«s1» \(agenteId 1\), hace 3 h: «¿Sigo con 1\?»/)
+      expect(t).toMatch(/«s2» \(agenteId 2\), hace 3 h, sin conversación que lo atienda/)
+      expect(t).toMatch(/contéstalas con retomar[\s\S]*Un permiso que no ha dado no lo des tú/)
+      expect(bloquePreguntas(Array.from({ length: 11 }, (_, i) => abierta(i + 1)), T0)).toMatch(/Y 3 más en el Taller/)
+    })
   })
 })

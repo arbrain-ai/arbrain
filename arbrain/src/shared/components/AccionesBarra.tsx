@@ -20,7 +20,7 @@ export function AccionesBarra({ onNavegar, tactil = false }: { onNavegar?: () =>
   const libraryOpen = useLayoutStore((s) => s.libraryOpen)
   const nombre = profile?.full_name?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || ''
   // Sin nombre dado, el perfil local se llama «Tú» (NOMBRE_SIN_DAR): en inglés se pinta «You».
-  const inicial = ((nombre && tr(nombre)) || 'D').charAt(0).toUpperCase()
+  const inicial = ((nombre && tr(nombre)) || (esEdicionCliente() ? tr('Tú') : 'D')).charAt(0).toUpperCase()
   const enAjustes = useAjustes((s) => s.abierto)
   const perfil = (
     <>

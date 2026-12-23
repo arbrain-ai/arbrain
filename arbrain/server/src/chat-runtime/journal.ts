@@ -1,9 +1,14 @@
 import { DUENO, DUENO_M } from '../dueno.js'
+import { Relevos } from './relevo-codex.js'
+import { SemillasAcp } from './semilla-acp.js'
+import { etiquetaDespertador } from './despertadores.js'
 import Database from 'better-sqlite3'
 import { createHash } from 'node:crypto'
 import { tr } from '../i18n/tr.js'
 
 export interface TurnIdentity { owner: string; account: string; conversationId: string; turnId: string }
+/** Campo opcional de /chat/active: solo viaja cuando el turno espera algo que no es una respuesta de la persona. */
+export type WaitReason = 'esperando_tareas' | 'en_fila_turno'
 export type TurnStatus = 'queued' | 'dispatching' | 'running' | 'waiting' | 'uncertain' | 'completed' | 'failed' | 'interrupted'
 export interface TurnRecord extends TurnIdentity {
   status: TurnStatus
@@ -41,10 +46,10 @@ const whereScope = 'turn_id = ? AND owner = ? AND account = ? AND conversation_i
  * de Levy (aviso de fondo). Caso del 5 oct: un mensaje humano quedó 3º en fila detrás
  * de dos avisos del motor y esperó 6 min. Desde entonces lo humano va primero (ver `queued`). */
 export function esTurnoSintetico(input: unknown): boolean {
-  const i = input as { despertador?: unknown; spontaneous?: unknown } | null
-  return !!i && typeof i === 'object' && (i.despertador != null || i.spontaneous != null)
+  const i = input as { relevo?: unknown; despertador?: unknown; spontaneous?: unknown } | null
+  return !!i && typeof i === 'object' && (i.relevo != null || i.despertador != null || i.spontaneous != null)
 }
-const sintetico = (alias: string) => `(json_extract(${alias}.input_json, '$.despertador') IS NOT NULL OR json_extract(${alias}.input_json, '$.spontaneous') IS NOT NULL)`
+const sintetico = (alias: string) => `(json_extract(${alias}.input_json, '$.relevo') IS NOT NULL OR json_extract(${alias}.input_json, '$.despertador') IS NOT NULL OR json_extract(${alias}.input_json, '$.spontaneous') IS NOT NULL)`
 const PREFIJO_REENCOLADO = `[Retomo: este aviso se pausó para atender primero a ${DUENO}]\n`
 
 /** El aviso que cedió su lugar a Daniel vuelve a la fila como turno sintético nuevo, sin perder nada. */
@@ -70,11 +75,28 @@ export function reencolarAviso(turn: Pick<TurnRecord, 'turnId' | 'input' | 'crea
 /** Qué hay delante de un turno en fila: lo dice la UI en lugar de una espera muda. */
 export interface FilaDelante { mensajes: number; avisos: number; pregunta: boolean; cediendo: boolean }
 
+/** Edición (22 dic 2026): a qué turno sustituye el mensaje de este turno. Viaja en toda entrega y en el reenganche,
+ *  también si el turno falla o se detiene: sin él, la web no sabría de qué mensaje es versión. */
+export function edicionDe(input: unknown): { editTurnId?: string } {
+  const id = (input as { editTurnId?: unknown } | null | undefined)?.editTurnId
+  return typeof id === 'string' && id.trim() ? { editTurnId: id } : {}
+}
+
+/** Quién escribió este turno, para una entrega que no pasa por `executeChatJob` (murió el proceso, se rechazó antes de
+ *  empezar): sin él, la web pintaría el aviso de un subagente como un mensaje de la persona. */
+export function origenDe(input: unknown): { origen?: { tipo: 'despertador'; etiqueta: string; despertadorId: string } } {
+  const d = (input as { despertador?: { id: string; texto: string; tipo?: string } } | null | undefined)?.despertador
+  return d ? { origen: { tipo: 'despertador', etiqueta: etiquetaDespertador(d), despertadorId: d.id } } : {}
+}
+
 /** Durable acceptance, execution ownership, replay and completion delivery.
  * Uses a supplied connection so production can share its existing transaction/storage boundary.
  * Construction only adds namespaced tables; never rewrites existing conversations.
  */
 export class ChatJournal {
+  readonly relevos: Relevos
+  /** Historial con que nace una copia de Antigravity (chat-fork.ts lo guarda, chat-job.ts lo entrega). */
+  readonly semillas: SemillasAcp
   constructor(private db: Database.Database, private clock: () => number = Date.now) {
     db.pragma('foreign_keys = ON')
     db.pragma('busy_timeout = 5000')
@@ -131,6 +153,8 @@ export class ChatJournal {
         delivered_at INTEGER
       );
     `)
+    this.relevos = new Relevos(db, this, clock)
+    this.semillas = new SemillasAcp(db)
   }
 
   accept(id: TurnIdentity, input: unknown): { created: boolean; turn: TurnRecord } {
@@ -149,10 +173,37 @@ export class ChatJournal {
         return { created: false, turn: this.decode(existing) }
       }
       if (cancellation) throw new JournalCancelled('Turn was cancelled before acceptance')
+      this.reemplazarEnFila(id, input)
       this.db.prepare(`INSERT INTO chat_runtime_turns (turn_id, owner, account, conversation_id, fingerprint, input_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)`)
         .run(...scope(id), hash, JSON.stringify(input), now, now)
+      if (!esTurnoSintetico(input)) this.relevos.invalidar(id, true, input)
       return { created: true, turn: this.get(id)! }
     }).immediate()
+  }
+
+  /** Editar un mensaje que aún espera en la fila: su versión nueva lo reemplaza en la MISMA transacción que la acepta,
+   * para que ningún worker alcance a correr las dos. Uno que ya arrancó no se toca: la edición espera su turno. */
+  private reemplazarEnFila(id: TurnIdentity, input: unknown): void {
+    const i = input as { editTurnId?: unknown; editOriginalText?: unknown } | null
+    if (!i || typeof i !== 'object' || typeof i.editTurnId !== 'string' || !i.editTurnId || i.editTurnId === id.turnId) return
+    const original = this.get({ ...id, turnId: i.editTurnId })
+    if (original?.status !== 'queued' || esTurnoSintetico(original.input)) return
+    const mensaje = (original.input as { message?: unknown }).message
+    if (typeof i.editOriginalText === 'string' && (typeof mensaje !== 'string' || mensaje.trim() !== i.editOriginalText.trim())) return
+    this.requestCancellation(original)
+  }
+
+  /** El turno más cercano (por orden de llegada) que sí entró a un hilo del motor. `soloConfirmados`: exige el id nativo
+   * del turno; sin él también vale uno completado que solo guardó su hilo (Claude en Live no confirma el uuid). */
+  vecinoNativo(id: TurnIdentity, lado: 'antes' | 'despues', o: { hilo?: string; soloConfirmados?: boolean } = {}): TurnRecord | null {
+    const row = this.db.prepare(`SELECT t.* FROM chat_runtime_turns t WHERE t.owner = ? AND t.account = ? AND t.conversation_id = ?
+      AND t.rowid ${lado === 'antes' ? '<' : '>'} (SELECT rowid FROM chat_runtime_turns WHERE ${whereScope})
+      AND t.status IN ('completed','failed','interrupted') AND t.native_thread_id IS NOT NULL
+      AND (t.native_turn_id IS NOT NULL ${o.soloConfirmados ? '' : "OR t.status = 'completed'"})
+      ${o.hilo ? 'AND t.native_thread_id = ?' : ''}
+      ORDER BY t.rowid ${lado === 'antes' ? 'DESC' : 'ASC'} LIMIT 1`)
+      .get(id.owner, id.account, id.conversationId, ...scope(id), ...(o.hilo ? [o.hilo] : [])) as Record<string, unknown> | undefined
+    return row ? this.decode(row) : null
   }
 
   /** Turno sintético (respuesta espontánea de Levy o despertador), ya reclamado por quien tiene el
@@ -221,7 +272,7 @@ export class ChatJournal {
       const text = partial ? `${partial}\n\n_(${error})_` : ''
       const snapshot = { status: 'interrupted', text, error }
       const payload = { chatSessionId: turn.conversationId, turnId: turn.turnId, ownerId: turn.owner, account: turn.account,
-        userMessage: input.message, assistantMessage: text, source: input.source, terminalStatus: 'interrupted', error, runtimeSnapshot: snapshot }
+        userMessage: input.message, assistantMessage: text, ...edicionDe(input), ...origenDe(input), source: input.source, terminalStatus: 'interrupted', error, runtimeSnapshot: snapshot }
       this.complete(id, payload, snapshot, 'interrupted', true)
       closed.push(row.turn_id)
     }
@@ -230,13 +281,17 @@ export class ChatJournal {
 
   /** Texto visible que el modelo ya emitió en este turno, según el journal (no el snapshot, que va por lotes). */
   partialText(id: TurnIdentity): string {
-    const rows = this.db.prepare(`SELECT event_json FROM chat_runtime_events WHERE turn_id = ? AND json_extract(event_json, '$.type') IN ('text_delta','result') ORDER BY cursor`)
+    const rows = this.db.prepare(`SELECT event_json FROM chat_runtime_events WHERE turn_id = ? AND json_extract(event_json, '$.type') IN ('text_delta','result','tool_start','thinking_delta') ORDER BY cursor`)
       .all(id.turnId) as Array<{ event_json: string }>
-    let text = ''
+    let text = '', bloqueNuevo = false
     for (const row of rows) {
       const event = JSON.parse(row.event_json) as { type: string; text?: string }
       if (event.type === 'result' && typeof event.text === 'string') text = event.text
-      else if (event.type === 'text_delta' && typeof event.text === 'string') text += event.text
+      else if (event.type === 'text_delta' && typeof event.text === 'string') {
+        // Un bloque de texto nuevo tras una herramienta o tras pensar es su propio párrafo (15 dic 2026, web: rastro · anotarTexto).
+        if (bloqueNuevo && text && !/\n\s*\n\s*$/.test(text) && !/^\s*\n\s*\n/.test(event.text)) text += '\n\n'
+        text += event.text; bloqueNuevo = false
+      } else if (event.type === 'tool_start' || event.type === 'thinking_delta') bloqueNuevo = true
     }
     return text.trim()
   }
@@ -254,11 +309,12 @@ export class ChatJournal {
       }
       this.db.prepare('INSERT OR IGNORE INTO chat_runtime_cancellations (turn_id, owner, account, conversation_id, created_at) VALUES (?, ?, ?, ?, ?)').run(...scope(id), this.clock())
       const turn = this.get(id)
+      this.relevos.invalidar(id)
       if (turn?.status !== 'queued') return { turn, cursor: null }
       const input = turn.input as Record<string, unknown>
       const snapshot = { status: 'interrupted', text: '', error: null }
       const payload = { chatSessionId: turn.conversationId, turnId: turn.turnId, ownerId: turn.owner, account: turn.account,
-        userMessage: input.message, assistantMessage: '', source: input.source, terminalStatus: 'interrupted', runtimeSnapshot: snapshot }
+        userMessage: input.message, assistantMessage: '', ...edicionDe(input), source: input.source, terminalStatus: 'interrupted', runtimeSnapshot: snapshot }
       const cursor = this.complete(id, payload, snapshot, 'interrupted', true)
       return { turn: this.get(id), cursor }
     }).immediate()
@@ -274,9 +330,77 @@ export class ChatJournal {
       AND status IN ('dispatching','running','waiting','uncertain') LIMIT 1`).get(id.owner, id.account, id.conversationId, id.turnId)
   }
 
+  // ── Avisos que vuelven a Codex (despertadores.ts) ──
+  // El estado y el hilo de un turno viven detrás de su snapshot, que puede pesar megas: estas consultas miran los últimos
+  // turnos, nunca la conversación entera.
+  /** ¿Queda algo por correr en la conversación, en fila o en ejecución? Un aviso espera a que esté libre. */
+  ocupada(c: Omit<TurnIdentity, 'turnId'>): boolean {
+    return this.waitsBehindAnother({ ...c, turnId: '' }) || !!this.db.prepare(`SELECT 1 FROM chat_runtime_turns INDEXED BY chat_runtime_queue WHERE status = 'queued' AND owner = ? AND account = ? AND conversation_id = ? LIMIT 1`)
+      .get(c.owner, c.account, c.conversationId)
+  }
+
+  /** ¿Este hilo nativo ya corrió un turno de ESTA conversación? Distingue al sucesor legítimo (una edición, /continuar) de
+   * una sesión que llegó por fuera. */
+  hiloPropio(c: Omit<TurnIdentity, 'turnId'>, hilo: string): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? AND native_thread_id = ? AND native_turn_id IS NOT NULL ORDER BY rowid DESC LIMIT 1`)
+      .get(c.owner, c.account, c.conversationId, hilo)
+  }
+
+  /** Quién conduce hoy una conversación de la que solo se guardó el id: dueño, cuenta y último hilo nativo. */
+  conduce(conversacion: string): { owner: string; account: string; conversationId: string; hilo: string | null } | null {
+    const id = conversacion.replace(/^sdk:/, '')
+    const t = this.db.prepare(`SELECT owner, account, conversation_id AS conversationId FROM chat_runtime_turns WHERE rowid = (SELECT MAX(rowid) FROM chat_runtime_turns WHERE conversation_id IN (?, ?))`)
+      .get(id, `sdk:${id}`) as { owner: string; account: string; conversationId: string } | undefined
+    if (!t) return null
+    const h = this.db.prepare(`SELECT native_thread_id AS hilo FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? AND native_thread_id IS NOT NULL ORDER BY rowid DESC LIMIT 1`)
+      .get(t.owner, t.account, t.conversationId) as { hilo: string } | undefined
+    return { ...t, hilo: h?.hilo ?? null }
+  }
+
+  /** Avisos de subagentes atendidos desde el último mensaje de la persona, hasta `tope`: el largo de la cadena que nadie supervisa. */
+  avisosSeguidos(c: Omit<TurnIdentity, 'turnId'>, tope: number): number {
+    const ultimos = this.db.prepare(`SELECT t.status AS estado, ${sintetico('t')} AS solo, json_extract(t.input_json, '$.despertador.tipo') AS tipo FROM chat_runtime_turns t
+      WHERE t.owner = ? AND t.account = ? AND t.conversation_id = ? ORDER BY t.rowid DESC LIMIT ?`)
+    let n = 0
+    for (const t of ultimos.iterate(c.owner, c.account, c.conversationId, tope * 3) as Iterable<{ estado: string; solo: number; tipo: string | null }>) {
+      if (!t.solo) break
+      if (t.tipo === 'subagente' && t.estado === 'completed' && ++n >= tope) break
+    }
+    return n
+  }
+
+  /** Cerró sin que el motor recibiera el mensaje: repetirlo no duplica nada. Un rechazo (`failed`) lo prueba; una caída, solo
+   * si murió antes de pedir el turno nativo. Ante la duda, false. */
+  noLlegoAlMotor(id: TurnIdentity): boolean {
+    const t = this.get(id)
+    if (!t || t.nativeTurnId || !['failed', 'interrupted'].includes(t.status)) return false
+    const señales = this.db.prepare(`SELECT json_extract(event_json, '$.type') AS tipo, json_extract(event_json, '$.status') AS estado FROM chat_runtime_events
+      WHERE turn_id = ? AND json_extract(event_json, '$.type') IN ('execution_uncertain', 'status')`).all(t.turnId) as Array<{ tipo: string; estado: string | null }>
+    return !señales.some(s => s.tipo === 'execution_uncertain' || (t.status === 'interrupted' && s.estado === 'requesting'))
+  }
+
+  /** El turno en el que siguió un aviso que cedió su lugar a la persona. */
+  reencoladoDe(t: TurnIdentity): string | null {
+    return (this.db.prepare(`SELECT turn_id FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? AND rowid > (SELECT rowid FROM chat_runtime_turns WHERE turn_id = ?)
+      AND json_extract(input_json, '$.reencolado.de') = ? LIMIT 1`).get(t.owner, t.account, t.conversationId, t.turnId, t.turnId) as { turn_id: string } | undefined)?.turn_id ?? null
+  }
+
+  /** ¿Alguno de sus últimos turnos se completó después de `desde`? Tras un fallo del motor, es la prueba de que ya volvió. */
+  completoDesde(c: Omit<TurnIdentity, 'turnId'>, desde: number): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM (SELECT status, updated_at FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? ORDER BY rowid DESC LIMIT 5) WHERE status = 'completed' AND updated_at > ? LIMIT 1`)
+      .get(c.owner, c.account, c.conversationId, desde)
+  }
+
   latest(owner: string, account: string, conversationId: string): TurnRecord | null {
     const row = this.db.prepare(`SELECT * FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? ORDER BY CASE WHEN status IN ('running','dispatching','waiting','uncertain') THEN 0 ELSE 1 END, created_at DESC, rowid DESC LIMIT 1`).get(owner, account, conversationId) as Record<string, unknown> | undefined
     return row ? this.decode(row) : null
+  }
+
+  /** Turnos ya terminados de la conversación, del más nuevo al más viejo (F4, 15 dic 2026): de aquí salen la medición
+   * previa de `/compact`, el cierre del lazo de su verificación y la conversación original para la continuidad. */
+  finished(owner: string, account: string, conversationId: string, limit = 50): TurnRecord[] {
+    const rows = this.db.prepare(`SELECT * FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? AND status IN ('completed','failed','interrupted') ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(owner, account, conversationId, Math.max(1, Math.min(500, limit))) as Record<string, unknown>[]
+    return rows.map(row => this.decode(row))
   }
 
   /** Conversaciones del dueño con un turno sin terminar (1 oct 2026), para el semáforo del sidebar:
@@ -286,18 +410,35 @@ export class ChatJournal {
    * `maxAgeMs`: un turno que lleva horas «en curso» es un zombi que nadie ha cerrado (medido: 33
    * turnos failed/interrupted quedaron abiertos hasta 12 días antes de que el reaper los cerrara; el
    * más largo que terminó bien duró 55 min). El semáforo no debe pulsar por él. */
-  activeTurns(owner: string, maxAgeMs = 3 * 60 * 60_000): Array<{ account: string; conversationId: string; turnId: string; status: TurnStatus; createdAt: number; updatedAt: number }> {
+  activeTurns(owner: string, maxAgeMs = 3 * 60 * 60_000, visibles = false): Array<{ account: string; conversationId: string; turnId: string; status: TurnStatus; createdAt: number; updatedAt: number; waitReason?: WaitReason }> {
     const rows = this.db.prepare(`SELECT turn_id, account, conversation_id, status, created_at, updated_at FROM chat_runtime_turns
       WHERE owner = ? AND created_at >= ? AND status IN ('queued','dispatching','running','waiting','uncertain')
+      ${visibles ? "AND json_extract(input_json, '$.relevo.fase') IS NOT 'compactar'" : ''}
       ORDER BY CASE WHEN status = 'queued' THEN 1 ELSE 0 END, created_at DESC, rowid DESC LIMIT 500`).all(owner, this.clock() - maxAgeMs) as Array<Record<string, unknown>>
     const seen = new Set<string>(), out = []
     for (const row of rows) {
       const key = `${row.account}\u0000${row.conversation_id}`
       if (seen.has(key)) continue
       seen.add(key)
-      out.push({ account: String(row.account), conversationId: String(row.conversation_id), turnId: String(row.turn_id), status: row.status as TurnStatus, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at) })
+      const id: TurnIdentity = { owner, account: String(row.account), conversationId: String(row.conversation_id), turnId: String(row.turn_id) }
+      const status = row.status as TurnStatus, waitReason = this.waitReason(id, status)
+      out.push({ account: id.account, conversationId: id.conversationId, turnId: id.turnId, status, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at), ...(waitReason ? { waitReason } : {}) })
     }
     return out
+  }
+
+  /** Por qué un turno aceptado aún no avanza (contrato de /chat/active, 22 dic 2026). `esperando_tareas`: su último
+   * evento durable es ese aviso del pool; el journal lo sabe aunque el turno corra en otro proceso (el corredor).
+   * `en_fila_turno`: hay algo delante en su conversación. `waiting` (una pregunta) no lleva razón: te toca a ti. */
+  private waitReason(id: TurnIdentity, status: TurnStatus): WaitReason | undefined {
+    if (status === 'queued') {
+      const fila = this.filaDelante(id)
+      return fila && (fila.mensajes || fila.avisos || fila.pregunta || fila.cediendo) ? 'en_fila_turno' : undefined
+    }
+    if (status !== 'running') return undefined
+    const last = this.db.prepare(`SELECT json_extract(event_json, '$.type') AS type, json_extract(event_json, '$.status') AS status
+      FROM chat_runtime_events WHERE turn_id = ? ORDER BY cursor DESC LIMIT 1`).get(id.turnId) as { type: unknown; status: unknown } | undefined
+    return last?.type === 'status' && last.status === 'esperando_tareas' ? 'esperando_tareas' : undefined
   }
 
   /** Turnos esperando una respuesta (AskUserQuestion) de cualquier dueño, recientes (24 nov 2026): el aviso del sistema
@@ -373,6 +514,7 @@ export class ChatJournal {
       if (!row) return null
       const cedido = this.decode(row)
       this.db.prepare('INSERT OR IGNORE INTO chat_runtime_cancellations (turn_id, owner, account, conversation_id, created_at) VALUES (?, ?, ?, ?, ?)').run(...scope(cedido), this.clock())
+      if ((cedido.input as { relevo?: unknown }).relevo) return null
       const { turn: reencolado } = this.accept({ owner: cedido.owner, account: cedido.account, conversationId: cedido.conversationId, turnId: newTurnId() }, reencolarAviso(cedido))
       return { cedido, reencolado }
     }).immediate()
@@ -412,7 +554,7 @@ export class ChatJournal {
       if (turn.status !== 'queued') return false
       const active = this.db.prepare(`SELECT turn_id FROM chat_runtime_turns WHERE owner = ? AND account = ? AND conversation_id = ? AND status IN ('dispatching','running','waiting','uncertain')`)
         .get(id.owner, id.account, id.conversationId)
-      if (active) return false
+      if (active || ((turn.input as {relevo?: unknown})?.relevo && this.humanoEsperando(id))) return false
       this.db.prepare(`UPDATE chat_runtime_turns SET status = 'dispatching', worker_id = ?, updated_at = ? WHERE ${whereScope}`)
         .run(workerId, this.clock(), ...scope(id))
       return true
@@ -484,14 +626,20 @@ export class ChatJournal {
   complete(id: TurnIdentity, payload: unknown, snapshot: unknown, status: 'completed' | 'failed' | 'interrupted' = 'completed', withCursor = false): number {
     return this.db.transaction(() => {
       const existing = this.db.prepare('SELECT payload_json FROM chat_runtime_delivery WHERE turn_id = ?').get(id.turnId) as { payload_json: string } | undefined
-      this.require(id)
+      const input = this.require(id).input as { relevo?: { fase: string }; despertador?: { hiloCodex?: string; ultimo?: true } }
       if (existing) {
         if (existing.payload_json !== JSON.stringify(payload)) throw new JournalConflict('Completion payload is immutable')
         return (this.db.prepare("SELECT cursor FROM chat_runtime_events WHERE turn_id = ? AND source_key = 'terminal'").get(id.turnId) as { cursor: number }).cursor
       }
       const cursor = this.append(id, 'terminal', { type: 'terminal', status }, snapshot, withCursor)
       this.transition(id, status)
-      this.db.prepare('INSERT INTO chat_runtime_delivery (turn_id, payload_json, due_at) VALUES (?, ?, ?)').run(id.turnId, JSON.stringify(payload), this.clock())
+      // Las fases internas nunca publican una burbuja, un push ni un error en nombre de la persona. Tampoco el aviso de un
+      // subagente que cedió, que se detuvo o que no llegó al motor y se va a reintentar (despertadores.ts). Si el motor sí lo
+      // recibió, o era su último intento, se enseña: un resultado no se pierde callado.
+      const aviso = status !== 'completed' && input?.despertador?.hiloCodex ? input.despertador : undefined
+      const privado = aviso && (this.cancellationRequested(id) || (!aviso.ultimo && this.noLlegoAlMotor(id)))
+        || input?.relevo && (input.relevo.fase === 'compactar' || status !== 'completed' || this.cancellationRequested(id))
+      this.db.prepare('INSERT INTO chat_runtime_delivery (turn_id, payload_json, due_at, delivered_at) VALUES (?, ?, ?, ?)').run(id.turnId, JSON.stringify(payload), this.clock(), privado ? this.clock() : null)
       return cursor
     }).immediate()
   }

@@ -90,8 +90,10 @@ export class AcpConexion {
     hijo.on('close', codigo => this.caer(new AcpError(`Antigravity salió (código ${codigo ?? 'señal'}).`)))
   }
 
-  static lanzar(bin: string, opciones: { cwd: string; env?: NodeJS.ProcessEnv; args?: string[] }): AcpConexion {
-    const hijo = spawn(bin, ['acp', ...(opciones.args ?? [])], { cwd: opciones.cwd, env: opciones.env ?? entornoAgy(), stdio: ['pipe', 'pipe', 'pipe'] })
+  /** `prefijo`: el comando que contiene al CLI (Seatbelt en la edición cliente, cliente/guardia-antigravity.ts). */
+  static lanzar(bin: string, opciones: { cwd: string; env?: NodeJS.ProcessEnv; args?: string[]; prefijo?: string[] }): AcpConexion {
+    const [cmd, ...previos] = [...(opciones.prefijo ?? []), bin]
+    const hijo = spawn(cmd, [...previos, 'acp', ...(opciones.args ?? [])], { cwd: opciones.cwd, env: opciones.env ?? entornoAgy(), stdio: ['pipe', 'pipe', 'pipe'] })
     return new AcpConexion(hijo)
   }
 

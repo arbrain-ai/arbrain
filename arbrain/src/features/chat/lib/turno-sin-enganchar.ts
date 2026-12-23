@@ -1,4 +1,4 @@
-import type { TurnoActivo } from './turnos-activos'
+import { esEspera, type TurnoActivo } from './turnos-activos'
 
 // Turno vivo que esta pantalla todavía no sigue (5 nov 2026). Daniel: «tarda en cargar el tiempo pensando, a veces no
 // lo veo». El journal ya sabe que Levy trabaja (por eso el punto del sidebar está amarillo) mientras /api/chat/live
@@ -10,6 +10,6 @@ export function turnoSinEnganchar({ estado, siguiendo, ultimo }: {
   siguiendo: boolean
   ultimo: { role: string; streaming?: boolean } | undefined
 }): boolean {
-  if (estado !== 'working' || siguiendo) return false
+  if ((estado !== 'working' && !esEspera(estado)) || siguiendo) return false
   return !ultimo || ultimo.role === 'user' || !!ultimo.streaming
 }

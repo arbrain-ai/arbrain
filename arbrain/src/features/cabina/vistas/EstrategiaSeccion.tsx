@@ -4,10 +4,10 @@ import { VistaEstrategia } from './Estrategia'
 import e from './equipo.module.css'
 import n from './negocio-seccion.module.css'
 
-export function EstrategiaSeccion() {
+export function EstrategiaSeccion({ comparar, decada }: { comparar: boolean; decada: boolean }) {
   return <main className={e.pagina}>
     <div className={`${e.paginaScroll} ${n.scroll}`}>
-      <VistaEstrategia grande />
+      <VistaEstrategia grande ruta={{ comparar, decada }} />
     </div>
   </main>
 }

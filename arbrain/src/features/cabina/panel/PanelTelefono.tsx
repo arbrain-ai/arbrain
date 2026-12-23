@@ -20,7 +20,7 @@ import { usePanelFijadas } from './fijadas'
 import { clavesTelefono, verPestanaEnTelefono } from './telefono-pestanas'
 import { idDeEnlace, leerVista } from './artefacto-enlace'
 import { nombreDeClave } from './nombre-pestana'
-import { IconoVista, OpcionesPanel } from './Secciones'
+import { IconoPestana, OpcionesPanel } from './Secciones'
 import { TALLER } from './pestanas-fuera'
 import s from './panel-telefono.module.css'
 
@@ -80,7 +80,7 @@ export function PanelTelefono() {
         const f = fijadas.find(x => x.id === c)
         return <li key={c}>
           <button className={s.fila} onClick={() => verPestanaEnTelefono(c)}>
-            <span className={s.icono}>{c === TALLER ? <Hammer size={16} aria-hidden /> : f ? <IconoVista vista={f.input.vista} size={16} /> : null}</span>
+            <span className={s.icono}>{c === TALLER ? <Hammer size={16} aria-hidden /> : f ? <IconoPestana input={f.input} size={16} /> : null}</span>
             <span className={s.nombre}>{nombreDeClave(c, fijadas)}</span>
             <ChevronRight size={16} aria-hidden className={s.flecha} />
           </button>

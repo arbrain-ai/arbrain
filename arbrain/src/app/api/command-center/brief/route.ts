@@ -1,3 +1,7 @@
+import { planningOwner } from '@/lib/planning/server'
+import { raizCerebro } from '@/lib/raiz-cerebro'
+import { modoPrivado } from '@/features/negocio/privado-servidor'
+import { altasPorVideo, cortePolar } from '@/features/negocio/altas-video'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createSFClient } from '@/lib/supabase/sf-client'
@@ -41,6 +45,7 @@ interface OwnerSnapshot {
   sales_leads_total?: number | null
   sales_leads_critical?: number | null
   sales_leads_high?: number | null
+  top_video_cutoff?: string | null
   top_video_title_30d?: string | null
   top_video_payments_30d?: number | null
   top_video_revenue_cents_30d?: number | null
@@ -74,17 +79,6 @@ interface ConversationRow {
       bug_reported?: boolean | string | null
     } | null
   } | null
-}
-
-interface AttributionRow {
-  video_id?: string | null
-  funnel_payments?: number | null
-  funnel_revenue_cents?: number | null
-}
-
-interface VideoTitleRow {
-  video_id?: string | null
-  title?: string | null
 }
 
 interface MLResponse {
@@ -270,7 +264,6 @@ async function fetchOwnerSnapshotDirect(): Promise<SourceResult<MLResponse>> {
       active30dRes,
       leadsRes,
       conversationsRes,
-      attributionRes,
     ] = await Promise.all([
       sf
         .from('daily_business_metrics')
@@ -333,12 +326,6 @@ async function fetchOwnerSnapshotDirect(): Promise<SourceResult<MLResponse>> {
         .gt('user_message_count', 0)
         .not('classification', 'is', null)
         .limit(500),
-      sf
-        .from('daily_video_attribution')
-        .select('video_id, funnel_payments, funnel_revenue_cents')
-        .gte('date', thirtyDaysAgo.toISOString().slice(0, 10))
-        .gt('funnel_payments', 0)
-        .limit(1000),
     ])
 
     const errors = [
@@ -353,7 +340,6 @@ async function fetchOwnerSnapshotDirect(): Promise<SourceResult<MLResponse>> {
       active30dRes.error,
       leadsRes.error,
       conversationsRes.error,
-      attributionRes.error,
     ].filter(Boolean)
 
     if (errors.length) {
@@ -396,31 +382,13 @@ async function fetchOwnerSnapshotDirect(): Promise<SourceResult<MLResponse>> {
       sales_leads_high: 0,
     })
 
-    const attribution = (attributionRes.data ?? []) as AttributionRow[]
-    const attributionByVideo = new Map<string, { payments: number; revenue: number }>()
-    for (const row of attribution) {
-      if (!row.video_id) continue
-      const existing = attributionByVideo.get(row.video_id) ?? { payments: 0, revenue: 0 }
-      existing.payments += positive(row.funnel_payments)
-      existing.revenue += positive(row.funnel_revenue_cents)
-      attributionByVideo.set(row.video_id, existing)
-    }
-    const topAttribution = Array.from(attributionByVideo.entries())
-      .sort((a, b) => b[1].revenue - a[1].revenue)[0] ?? null
-
-    let topVideoTitle: string | null = null
-    if (topAttribution?.[0]) {
-      const { data: videoTitle } = await sf
-        .from('youtube_videos')
-        .select('video_id, title')
-        .eq('video_id', topAttribution[0])
-        .limit(1)
-        .single()
-      topVideoTitle = ((videoTitle as VideoTitleRow | null)?.title ?? null)
-    }
-
     const latestMetric = latestMetricRes.data as DailyMetricRow | null
     const funnelVisits30d = pageViewsRes.count ?? 0
+    // El informe admite administradores. Solo el dueño en privado ve la atribución.
+    const privado = await planningOwner().then(() => modoPrivado()).catch(() => false)
+    const corte = privado ? await cortePolar(raizCerebro()) : null
+    const altas = corte && altasPorVideo(corte, 30)
+    const top = altas?.videos[0]
     const ownerSnapshot: OwnerSnapshot = {
       metric_date: latestMetric?.date ?? null,
       mrr_cents: toNumber(latestMetric?.mrr_cents),
@@ -443,9 +411,10 @@ async function fetchOwnerSnapshotDirect(): Promise<SourceResult<MLResponse>> {
       active_30d: active30dRes.count ?? 0,
       flagged_interventions_48h: ((conversationsRes.data ?? []) as ConversationRow[]).filter(isFlaggedConversation).length,
       ...salesLeadStats,
-      top_video_title_30d: topVideoTitle,
-      top_video_payments_30d: topAttribution?.[1].payments ?? 0,
-      top_video_revenue_cents_30d: topAttribution?.[1].revenue ?? 0,
+      top_video_title_30d: top?.title ?? null,
+      top_video_payments_30d: top?.total_payments ?? null,
+      top_video_revenue_cents_30d: top?.total_revenue_cents ?? null,
+      top_video_cutoff: altas?.finExclusivo ?? null,
     }
 
     return {
@@ -587,6 +556,7 @@ function buildOwner(ml: SourceResult<MLResponse>, polar: SourceResult<PolarRespo
     active1d: toNumber(active?.active_1d),
     active7d: toNumber(snap?.active_7d) ?? toNumber(active?.active_7d),
     active30d: toNumber(snap?.active_30d) ?? toNumber(active?.active_30d),
+    topVideoCutoff: snap?.top_video_cutoff ?? null,
     topVideoTitle30d: snap?.top_video_title_30d ?? null,
     topVideoRevenueCents30d: toNumber(snap?.top_video_revenue_cents_30d),
     topVideoPayments30d: toNumber(snap?.top_video_payments_30d),

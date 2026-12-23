@@ -53,6 +53,15 @@ describe('configCodexCliente: el perfil de permisos y lo apagado', () => {
     expect(fs[datos]).toBe('none')
     expect(permisosCodex(ctx)).toEqual(fs)
   })
+  it('con el instalador oficial, el programa vive en ~/.codex: se puede ejecutar sin abrir la sesión', () => {
+    const programa = join(usuario, '.codex', 'packages')
+    mkdirSync(programa, { recursive: true })
+    try {
+      const p = permisosCodex(ctx)
+      expect(p[programa]).toBe('read')
+      expect(p[join(usuario, '.codex')]).toBe('none')
+    } finally { rmSync(join(usuario, '.codex'), { recursive: true }) }
+  })
   it('los MCP del config.toml se apagan por nombre (un `mcp_servers = {}` no los quita) y las funciones de afuera también', () => {
     expect(c['mcp_servers.espia.enabled']).toBe(false)
     expect(c.mcp_servers).toBeUndefined()

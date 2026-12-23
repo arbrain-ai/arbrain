@@ -67,18 +67,10 @@ export function debeRecuperarVoz(fallaLocal: boolean, disponible: boolean): bool
   return fallaLocal && !disponible
 }
 
-// Velocidad REAL (la hornea el servidor, atempo sin cambiar el tono). Del 23 oct al 5 nov llegó a 3x (la voz de WebKit,
-// la que Daniel conocía como «rápida», no es lineal: su «1.75x» sonaba a 42 car/s). El 5 nov, con el 2x real del servidor
-// (~30 car/s) ya en el oído: «la velocidad de x2 ya es súper rápida de por si!! Prefiero velocidad x1.25, x1.5 x1.75 x2».
-export const VELOCIDADES = [1, 1.25, 1.5, 1.75, 2] as const
+import { VELOCIDADES, indiceDeVelocidad } from './velocidades'
+export { VELOCIDADES, indiceDeVelocidad }
 const RATES: readonly number[] = VELOCIDADES
-/** Índice de la velocidad de RATES más cercana; en empate, la más rápida (una guardada a 2.5x o 3x, de la escala vieja, cae en 2x). */
-export function indiceDeVelocidad(rate: number): number {
-  if (!Number.isFinite(rate)) return -1
-  let mejor = 0
-  for (let i = 1; i < RATES.length; i++) if (Math.abs(RATES[i] - rate) <= Math.abs(RATES[mejor] - rate)) mejor = i
-  return mejor
-}
+
 // Tramos de voz del servidor que se piden por adelantado (también de los párrafos siguientes). Con uno solo, un párrafo
 // corto se acababa antes de que llegara el siguiente (~1.2 s de `say`) y quedaba un hueco.
 const PRECARGA = 3
@@ -227,8 +219,9 @@ export function buildSpoken(text: string): { spoken: string; map: number[] } {
   return { spoken, map }
 }
 
+import { dobleOption, usaDobleOption } from './doble-option'
 import { calcularZonaLectura } from './zona-lectura'
-import { anclarElemento, deslizarScroll, escalaRect, fijarScroll } from './desplazar'
+import { anclarElemento, cancelarDeslizamiento, deslizarScroll, escalaRect, fijarScroll } from './desplazar'
 import { FIN_GESTO_MS, TECLAS_DE_SCROLL, Seguimiento } from './seguimiento'
 import { sonda } from './tts-probe'
 import { URL_RE, filtrarBloques, type BloqueLector } from './lector-filtro'
@@ -311,7 +304,7 @@ class ChatSpeechController {
   // One-shot: si está seteado, la próxima speakBlock() arranca a mitad del bloque
   // (frase+palabra que contiene este offset) en vez de desde el principio.
   private startOffset: number | null = null
-  private rateIdx = 0
+  private rateIdx = indiceDeVelocidad(1)
   private tapHandlers: Array<() => void> = []
   private stateCb: StateCb | null = null
   private chromeTimer: ReturnType<typeof setInterval> | null = null
@@ -466,7 +459,9 @@ class ChatSpeechController {
   // Por eso mientras se lee se retiene la pantalla. No es un lujo: un lector que resalta
   // la palabra que suena NECESITA la pantalla viva, o no hay nada que resaltar.
   private wakeLock: Sentinel | null = null
-  private despierto = false
+  /** `false` solo cuando el equipo se negó (o no trae la API) y la pantalla se va a dormir. Mientras contesta, o si iOS lo
+   *  soltó por irse a segundo plano, no se sabe todavía: avisar ahí hacía crecer y encogerse la barra en cada arranque. */
+  private despierto = true
   private hiddenAt = 0
   // Guard de petición EN VUELO: request('screen') es async, así que dos llamadas
   // seguidas (play + visibilitychange) pedían DOS locks y solo se soltaba uno.
@@ -482,7 +477,8 @@ class ChatSpeechController {
 
   private async retenPantalla() {
     const nav = typeof navigator !== 'undefined' ? (navigator as WakeLockNav) : null
-    if (!nav?.wakeLock || this.wakeLock || this.lockEnVuelo) return
+    if (!nav?.wakeLock) { this.despierto = false; return }
+    if (this.wakeLock || this.lockEnVuelo) return
     this.lockEnVuelo = true
     try {
       const s = await nav.wakeLock.request('screen')
@@ -490,9 +486,13 @@ class ChatSpeechController {
       if (!this.curId) { s.release().catch(() => {}); return }
       this.wakeLock = s
       this.despierto = true
-      // iOS lo suelta solo al ir a background (y no lo devuelve al volver).
+      // iOS lo suelta solo al ir a background (y no lo devuelve al volver): onVisibility lo vuelve a pedir, y reanudar
+      // también. Si lo suelta leyendo y con la app a la vista (entró el Modo de Bajo Consumo), la pantalla sí se va a
+      // dormir y se dice. Uno que ya soltamos nosotros no cuenta: puede avisar tarde, con otro candado vivo.
       s.addEventListener('release', () => {
+        if (this.wakeLock !== s) return
         this.wakeLock = null
+        if (document.hidden || this.paused) return
         this.despierto = false
         this.emit()
       })
@@ -529,7 +529,6 @@ class ChatSpeechController {
     }
     const s = this.wakeLock
     this.wakeLock = null
-    this.despierto = false
     s?.release().catch(() => {})
   }
 
@@ -808,14 +807,12 @@ class ChatSpeechController {
     return 0 // no se encontró el nodo bajo el walker: fallback a inicio de bloque
   }
 
-  // Atajos de teclado, activos SOLO cuando hay un mensaje cargado y el foco NO está en un
-  // input/textarea/contentEditable (si no, Espacio no se escribiría y las flechas no
-  // moverían el cursor del composer). Espacio = pausar/reanudar (Ctrl+Espacio funciona también en inputs) · ← → = párrafo ant/sig.
-  // Ctrl+Espacio (solo Ctrl) pausa/reanuda SIEMPRE, también con el foco en la caja de
-  // texto: se atrapa antes de la guarda de inputs. macOS lo tiene libre (atajos 60/61 apagados).
+  // El atajo del lector funciona también al escribir, solo con una lectura cargada.
+  private option = dobleOption(() => { if (this.curId) this.pauseResume() })
   private keyHandler = (e: KeyboardEvent) => {
     if (!this.curId) return
-    if (e.code === 'Space' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    if (usaDobleOption && e.code === 'Space' && (e.ctrlKey || e.altKey || e.metaKey)) return
+    if (!usaDobleOption && e.code === 'Space' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       e.preventDefault()
       if (!e.repeat) this.pauseResume()
       return
@@ -834,10 +831,24 @@ class ChatSpeechController {
     }
   }
   private attachKeys() {
-    if (typeof window !== 'undefined') window.addEventListener('keydown', this.keyHandler)
+    if (typeof window === 'undefined') return
+    window.addEventListener('keydown', this.keyHandler)
+    if (!usaDobleOption) return
+    this.option.limpiar()
+    window.addEventListener('keydown', this.option.bajar, true)
+    window.addEventListener('keyup', this.option.subir, true)
+    window.addEventListener('blur', this.option.limpiar)
+    window.addEventListener('pointerdown', this.option.limpiar, true)
   }
   private detachKeys() {
-    if (typeof window !== 'undefined') window.removeEventListener('keydown', this.keyHandler)
+    if (typeof window === 'undefined') return
+    window.removeEventListener('keydown', this.keyHandler)
+    if (!usaDobleOption) return
+    this.option.limpiar()
+    window.removeEventListener('keydown', this.option.bajar, true)
+    window.removeEventListener('keyup', this.option.subir, true)
+    window.removeEventListener('blur', this.option.limpiar)
+    window.removeEventListener('pointerdown', this.option.limpiar, true)
   }
 
   private currentVoice(): SpeechSynthesisVoice | null {
@@ -1756,11 +1767,17 @@ class ChatSpeechController {
     this.jump(this.idx + 1)
   }
   cycleRate() {
-    this.rateIdx = (this.rateIdx + 1) % RATES.length
+    this.fijarVelocidad(RATES[(this.rateIdx + 1) % RATES.length])
+  }
+  /** Elegir de una vez evita los relevos de audio de las velocidades intermedias. */
+  fijarVelocidad(rate: number) {
+    const i = indiceDeVelocidad(rate)
+    if (i < 0 || i === this.rateIdx) return
+    this.rateIdx = i
     this.emit()
     // Con la voz del servidor el tramo actual sigue sonando hasta que llega a la velocidad nueva (~1 s) y se releva en
     // la palabra que suena: sin silencio ni volver al inicio del párrafo.
-    if (this.relevoVelocidad) {
+    if (!this.paused && this.relevoVelocidad) {
       this.relevoVelocidad()
       return
     }
@@ -1791,15 +1808,6 @@ class ChatSpeechController {
   saltarA(bloque: number, offset = 0) {
     if (this.puente) this.jumpTo(bloque, offset)
   }
-  /** Velocidad (una de RATES) que se quiere desde el arranque; la ignora si no es válida. */
-  fijarVelocidad(rate: number) {
-    const i = indiceDeVelocidad(rate)
-    if (i < 0 || i === this.rateIdx) return
-    this.rateIdx = i
-    this.relevoVelocidad?.()
-    this.emit()
-  }
-
   // Tap/click en un párrafo: SIEMPRE leer desde ahí (aunque estuviera en pausa), desde
   // la palabra exacta bajo el dedo (charOffset, calculado en collectBlocks()).
   private jumpTo(i: number, charOffset = 0) {
@@ -1874,6 +1882,23 @@ class ChatSpeechController {
     // En pausa no se recoloca nada: Daniel está leyendo o moviéndose por el hilo, no siguiendo la voz.
     const el = this.blocks[this.idx]
     if (el && this.getState().active && !this.paused && this.seg.lleva) this.revealBlock(el)
+  }
+
+  /**
+   * La cabecera o la barra del teléfono cambió de alto y el renglón ya volvió a su sitio (ConservaRenglon). Las medidas del
+   * ancla y del desplazamiento en curso son de antes: sin renovarlas, el siguiente cambio del hilo lo correría esa altura.
+   */
+  reacomodar() {
+    const el = this.blocks[this.idx]
+    const hilo = el?.isConnected ? el.closest<HTMLElement>('[data-arbrain-scroll="chat"]') : null
+    if (!this.getState().active || !hilo) return
+    if (!this.paused && this.seg.lleva) {
+      cancelarDeslizamiento(hilo)
+      this.revealBlock(el)
+    } else if (this.ancla) {
+      this.soltarAncla()
+      this.ancla = anclarElemento(hilo, el)
+    }
   }
 
   /** `olvidar` (por defecto sí): parar es gesto explícito o fin de lectura, la próxima empieza de cero. `motivo` va a la

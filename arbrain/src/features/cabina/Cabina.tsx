@@ -15,7 +15,7 @@ import { Component, createContext, startTransition, useCallback, useContext, use
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowUpRight, BookOpen, ChartSpline, Compass, Bookmark, BookmarkCheck, CalendarDays, Clapperboard, Gauge, Inbox, Loader2, Maximize2, Target, TerminalSquare, Wallet, Shapes, X, Navigation, ChevronRight, Pin, PinOff, FileText, Repeat, Server, BrainCircuit, Network, Sun, Activity, GraduationCap, FolderTree, UsersRound, House, Dog, History, Film, Puzzle, Earth, Trophy } from 'lucide-react'
+import { ArrowUpRight, ChartSpline, ChessKnight, Store, Bookmark, BookmarkCheck, CalendarDays, Clapperboard, Gauge, Inbox, Loader2, Maximize2, Target, TerminalSquare, Wallet, Shapes, X, Navigation, ChevronRight, Pin, PinOff, FileText, Repeat, Server, BrainCircuit, Network, Sun, Activity, GraduationCap, FolderTree, UsersRound, House, Dog, History, Film, Puzzle, Earth, Trophy } from 'lucide-react'
 import type { ChatMessage } from '@/features/chat/hooks/useChat'
 import { type Invocacion, type MostrarInput, type AbrirInput, invocacionesDe, vistasDelHilo, rutaDe, seccionDe, resumen, NOMBRE, abrirEsVivo, abrirEjecutado, hoyCivil, tituloPeriodo, nombreDocumento } from './model'
 import { lecturaEnCache } from './datos'
@@ -38,6 +38,7 @@ import { VistaFinanzas, URL_FINANZAS, resumenFinanzas } from './vistas/Finanzas'
 import { VistaRutinasViva } from '@/features/rutinas/RutinasViva'
 import { ContentWorkspace } from '@/features/clarity/ContentWorkspace'
 import { VistaContenido, URL_CONTENIDO, resumenContenido } from './vistas/Contenido'
+import { Explorable } from '@/features/chat/components/Explorar'
 import { VistaDocumento } from './vistas/Documento'
 import { VistaSalud, URL_SALUD, resumenSalud } from './vistas/Salud'
 import { VistaMasterclass } from './vistas/Masterclass'
@@ -100,7 +101,7 @@ export function CabinaProvider({ messages, children, sinOptimizar }: { messages:
   return <CabinaCtx.Provider value={value}>{children}</CabinaCtx.Provider>
 }
 
-export const ICONO = { calendario: CalendarDays, objetivos: Target, centro: Gauge, lienzo: Shapes, reporte: Inbox, negocio: BookOpen, estrategia: Compass, bi: ChartSpline, trabajos: TerminalSquare, finanzas: Wallet, contenido: Clapperboard, rutinas: Repeat, servidores: Server, memoria: BrainCircuit, equipo: Network, documento: FileText, diario: Sun, salud: Activity, masterclass: GraduationCap, explorador: FolderTree, cohorte: UsersRound, casa: House, perro: Dog, historia: History, editor: Film, extensiones: Puzzle, mundo: Earth, marcador: Trophy }
+export const ICONO = { calendario: CalendarDays, objetivos: Target, centro: Gauge, lienzo: Shapes, reporte: Inbox, negocio: Store, estrategia: ChessKnight, bi: ChartSpline, trabajos: TerminalSquare, finanzas: Wallet, contenido: Clapperboard, rutinas: Repeat, servidores: Server, memoria: BrainCircuit, equipo: Network, documento: FileText, diario: Sun, salud: Activity, masterclass: GraduationCap, explorador: FolderTree, cohorte: UsersRound, casa: House, perro: Dog, historia: History, editor: Film, extensiones: Puzzle, mundo: Earth, marcador: Trophy }
 
 /** Una vista que falla se queda en SU tarjeta: nunca tumba el hilo. */
 class Aislada extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -458,7 +459,9 @@ function VistaViva({ inv, streaming }: { inv: Extract<Invocacion, { verbo: 'most
     {input.enfoque && <p className={`${s.enfoque} ${l.serif}`}>{input.enfoque}</p>}
     <div className={s.cuerpo}>
       <div ref={alto.sosten}><div ref={alto.contenido}>
-        {visible ? <Cuerpo input={input} /> : <div className={s.dormida} style={{ minHeight: alto.alto() || 160 }} />}
+        {visible ? (input.vista === 'documento'
+          ? <Explorable titulo={titulo(input)}><Cuerpo input={input} /></Explorable>
+          : <Cuerpo input={input} />) : <div className={s.dormida} style={{ minHeight: alto.alto() || 160 }} />}
       </div></div>
     </div>
     {ampliada && <Panel input={input} onClose={cerrar} />}

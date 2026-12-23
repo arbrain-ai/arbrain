@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { pantallaCompletaDisponible, verEnPantallaCompleta } from '@/features/cabina/panel/PantallaCompleta'
-import { Layers, Maximize2, Mountain, Waves, Landmark, MapPin, Type, Droplets, Route, Play, Pause } from 'lucide-react'
+import { Layers, Maximize2, Mountain, Waves, Landmark, MapPin, Type, Droplets, Route, Play, Pause, X } from 'lucide-react'
 import type { Map as MapaML, MapGeoJSONFeature, GeoJSONSource } from 'maplibre-gl'
 import {
   CAPAS, NOMBRE_CAPA, registrarMapa, marcarActivo, recordarCamara, camaraRecordada, aplicarOrden, estadoMapa, describirEstado, vueloDe, volarYEsperar,
@@ -21,7 +21,12 @@ import {
 } from './control'
 import { usePartida } from './ModoPartida'
 import { zoomPara } from './lugares'
-import { leerManifiesto, leerGeo, leerJson, absoluta, urlHistoria, faltantes, atribuciones, type Manifiesto } from './datos'
+import { leerManifiesto, leerGeo, leerJson, absoluta, urlHistoria, urlTramo, faltantes, atribuciones, type Manifiesto } from './datos'
+import { tramas } from './tramas'
+import {
+  escalaTiempo, marcasDe, ERAS, eraDe, textoAnio, textoTramo, tramoLargoDe, rangoTotal, esLargo, siguienteCambio, anteriorCambio, imanar, relatoLargo,
+  regimenDe, COSTURA, WESTFALIA, type IndiceLargo, type Rangos, type TramoLargo,
+} from './tiempo'
 import { paisesDe, ciudadesDe, fisicosDe, lugaresDe, clavePais, nombreEs, nombreCorto, type Pais, type Ciudad, type Fisico } from './lugares'
 import { ORDEN, CAPAS_DE, capaDe, fuentesDe, fuenteDeCapa, estiloBase, escalones, luces, exageracion, reticula, degradadoLeyenda, posLeyenda, AQUI, type IdCapa } from './estilo'
 import { TINTAS, seVeEn, cieloDe, llavesDePintura, colorearPaises, expresionAcuarela } from './pieles'
@@ -32,7 +37,7 @@ import { instalarGlobalidad, instalarCobertura, pedirTeselas, ajustarPlano, anim
 import { instalarTexturasQuietas } from './texturas'
 import { instalarMarPlano } from './terreno'
 import { relatoDe, distintoDeHoy, type IndiceHistoria } from './relato'
-import { tr, trNodos } from '@/shared/i18n'
+import { tr, trNodos, trMarca } from '@/shared/i18n'
 import s from './mundo.module.css'
 
 // En desarrollo, el control queda a mano en la consola y para las capturas (window.__mundo.aplicarOrden({ que: 'leer' })).
@@ -50,6 +55,12 @@ const POLL_MS = 15_000
 const CENTRO_INICIAL = { lon: -32, lat: 18 }
 
 type Info = { x: number; y: number; nombre: string; otro: string | null; detalle: string | null; nota?: string | null }
+/** La ficha de una entidad de la historia larga (al tocarla): lo que dice la fuente y de dónde sale. */
+type Ficha = { props: Record<string, unknown> }
+/** Lo que MapLibre devuelve de las propiedades anidadas (listas, objetos) llega como texto JSON: se lee de vuelta. */
+const leerLista = (v: unknown): unknown[] => { if (Array.isArray(v)) return v; if (typeof v === 'string' && v.startsWith('[')) { try { const j = JSON.parse(v); return Array.isArray(j) ? j : [] } catch { return [] } } return [] }
+const NOMBRE_FORMA: Record<string, string> = { estado: trMarca('Estado'), confederacion: trMarca('Confederación'), tributario: trMarca('Provincia tributaria'), zona_influencia: trMarca('Zona de influencia'), cultura: trMarca('Cultura (sin Estado)') }
+const NOMBRE_CONFIANZA: Record<string, string> = { firme: trMarca('firme'), aproximada: trMarca('aproximada'), especulativa: trMarca('especulativa') }
 const compactoDe = (donde: 'seccion' | 'panel') => donde === 'panel'
 /** El protocolo del grabado a trazos se registra una sola vez por página (MapLibre lo guarda global). */
 let protocoloHachura = false
@@ -93,6 +104,9 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
   const [inclinado, setInclinado] = useState(false)
   // El relato del tiempo (relato.ts): el índice de la historia, lo distinto del año a la vista y si el play corre.
   const [indice, setIndice] = useState<IndiceHistoria | null>(null)
+  // La historia larga (17 dic 2026): el índice de tramos de Cliopatria (1000 a. C. a 1885) y la ficha de lo que se tocó.
+  const [indiceLargo, setIndiceLargo] = useState<IndiceLargo | null>(null)
+  const [ficha, setFicha] = useState<Ficha | null>(null)
   const [distintosAnio, setDistintosAnio] = useState<{ anio: number; paises: Pais[] } | null>(null)
   const [anioCargado, setAnioCargado] = useState<number | null>(null)
   const [tocando, setTocando] = useState(false)
@@ -126,6 +140,11 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     luzSuave: false,
     /** La piel a la vista (pieles.ts). */
     piel: 'noche' as Piel,
+    /** Historia larga: los rangos de las dos fuentes y el tramo cargado (null en CShapes y en hoy). */
+    rangos: { largo: null, corto: null } as Rangos,
+    tramo: null as TramoLargo | null,
+    /** La URL ya puesta en la fuente `historia` (dos años del mismo tramo no la recargan). */
+    urlCargada: null as string | null,
   })
   // Mientras llega el año siguiente se queda el último año cargado (no los países de hoy): en el play no parpadean los nombres.
   const paisesActuales = () => vivo.current.anio != null && vivo.current.anioCargado != null ? vivo.current.paisesAnio : vivo.current.paisesHoy
@@ -153,6 +172,15 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     void leerJson<IndiceHistoria>(absoluta(urlIndice)).then(i => { if (vigente && i && typeof i === 'object' && i.anios) setIndice(i) })
     return () => { vigente = false }
   }, [urlIndice])
+  const urlIndiceLargo = manifiesto?.historia_larga?.indice
+  useEffect(() => {
+    if (!urlIndiceLargo) return
+    let vigente = true
+    void leerJson<IndiceLargo>(absoluta(urlIndiceLargo)).then(i => { if (vigente && i && Array.isArray(i.tramos) && i.tramos.length) setIndiceLargo(i) })
+    return () => { vigente = false }
+  }, [urlIndiceLargo])
+  const rangos: Rangos = useMemo(() => ({ largo: indiceLargo, corto: manifiesto?.historia?.rango ?? null }), [indiceLargo, manifiesto?.historia?.rango])
+  vivo.current.rangos = rangos
   // «Expandir» y volver abren donde estabas: también el año y el modo, aunque la cámara no se haya movido.
   useEffect(() => {
     const m = mapa.current
@@ -217,7 +245,8 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     const hist = st.anio != null && st.anioCargado != null
     if (st.candidatos.version !== st.version) st.candidatos = { version: st.version, lista: ordenarCandidatos(sinRepetidos([
       ...candidatosPaises(paisesActuales(), st.iluminados, hist ? st.distintos : undefined),
-      ...(st.capas.ciudades ? candidatosCiudades(st.ciudades) : []),
+      // Las ciudades son de hoy (Natural Earth): en la historia larga no se rotulan (Londres o Nairobi en 334 a. C. serían anacronismo).
+      ...(st.capas.ciudades && !(hist && st.tramo) ? candidatosCiudades(st.ciudades) : []),
       ...(st.capas.fisico ? candidatosFisicos(st.fisicos) : []),
       candidatoAqui(AQUI, textoAqui()),
     ])) }
@@ -356,6 +385,8 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
         if (destruido) return
         instalarGlobalidad(m, globalidad.current)
         instalarCobertura(m, globalidad.current)
+        // Las tramas de la historia larga (punteado de la tierra sin Estado, raya de lo reclamado), una por piel.
+        for (const { nombre, imagen } of tramas()) try { if (!m.hasImage(nombre)) m.addImage(nombre, imagen, { pixelRatio: 2 }) } catch (e) { console.warn('[mundo] trama', nombre, e) }
         // La retícula no depende de los datos: aun sin manifiesto el globo se lee como globo.
         try { if (!m.getSource('reticula')) { m.addSource('reticula', { type: 'geojson', data: reticula() }); m.addLayer(capaDe('reticula', vivo.current.piel)) } } catch (e) { console.warn('[mundo] retícula', e) }
         m.triggerRepaint()
@@ -418,7 +449,13 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
         const capa = vivo.current.anio != null ? 'historia-luz' : 'paises-luz'
         if (!m.getLayer(capa)) return
         const f = m.queryRenderedFeatures(ev.point, { layers: [capa] })[0] as MapGeoJSONFeature | undefined
-        if (!f || f.id == null) { quitarHover(); setInfo(null); m.getCanvas().style.cursor = ''; return }
+        if (!f || f.id == null) {
+          quitarHover(); m.getCanvas().style.cursor = ''
+          // La tierra sin Estado también se explica al pasar: no es vacío, es lo que la fuente no registra.
+          const sin = vivo.current.anio != null && m.getLayer('historia-sin-estado') ? m.queryRenderedFeatures(ev.point, { layers: ['historia-sin-estado'] })[0] : undefined
+          setInfo(sin ? { x: ev.point.x, y: ev.point.y, nombre: tr('Pueblos sin Estado o sin dato'), otro: null, detalle: tr('Cliopatria no registra un Estado aquí en este tramo'), nota: null } : null)
+          return
+        }
         if (!hover || hover.id !== f.id || hover.fuente !== f.source) {
           quitarHover(); hover = { fuente: f.source, id: f.id }
           m.setFeatureState({ source: f.source, id: f.id }, { hover: true })
@@ -429,9 +466,13 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
         const nombre = epoca ?? nombreEs(p)
         const en = epoca && nombreCorto(nombreEs(p)) !== epoca ? nombreEs(p) : typeof p.nombre_en === 'string' && p.nombre_en !== nombre ? p.nombre_en : null
         const desde = p.desde != null ? String(p.desde).slice(0, 4) : null, hasta = p.hasta != null ? String(p.hasta).slice(0, 4) : null
-        const detalle = vivo.current.anio != null ? [p.tipo === 'dependencia' ? tr('dependencia') : null, desde || hasta ? `${desde ?? '…'}–${hasta && !/^(9999|2999)/.test(hasta) ? hasta : tr('hoy')}` : null].filter(Boolean).join(' · ') || null : null
+        // Historia larga: años astronómicos (números) y, en la reconstruida, su confianza.
+        const larga = typeof p.desde === 'number' && typeof p.hasta === 'number'
+        const detalle = vivo.current.anio == null ? null : larga
+          ? [p.clase === 'reconstruida' ? tr('reconstruido · confianza {c}', { c: tr(NOMBRE_CONFIANZA[String(p.confianza)] ?? String(p.confianza)) }) : null, textoTramo(p.desde as number, p.hasta as number)].filter(Boolean).join(' · ')
+          : [p.tipo === 'dependencia' ? tr('dependencia') : null, desde || hasta ? `${desde ?? '…'}–${hasta && !/^(9999|2999)/.test(hasta) ? hasta : tr('hoy')}` : null].filter(Boolean).join(' · ') || null
         m.getCanvas().style.cursor = 'pointer'
-        setInfo({ x: ev.point.x, y: ev.point.y, nombre, otro: en, detalle, nota: vivo.current.anio != null && typeof p.nota_epoca === 'string' ? p.nota_epoca : null })
+        setInfo({ x: ev.point.x, y: ev.point.y, nombre, otro: en, detalle, nota: vivo.current.anio != null && typeof p.nota_epoca === 'string' ? p.nota_epoca : larga && typeof p.sujeto_a === 'string' && p.sujeto_a ? (p.sujecion_nominal ? tr('sujeto en lo nominal a {x}', { x: p.sujeto_a }) : tr('sujeto a {x}', { x: p.sujeto_a })) : null })
       })
       m.on('mouseout', () => { quitarHover(); setInfo(null) })
       // Un clic enciende ese país (y otro clic en el mismo lo apaga). La cámara no se mueve sola.
@@ -440,8 +481,12 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
         const capa = vivo.current.anio != null ? 'historia-luz' : 'paises-luz'
         if (!m.getLayer(capa)) return
         const f = m.queryRenderedFeatures(ev.point, { layers: [capa] })[0]
-        if (!f) { setIluminados([]); setNota(null); return }
-        const clave = clavePais((f.properties ?? {}) as Record<string, unknown>)
+        if (!f) { setIluminados([]); setNota(null); setFicha(null); return }
+        const props = (f.properties ?? {}) as Record<string, unknown>
+        // Historia larga: tocar una entidad abre su ficha con fuentes (y la enciende, como siempre).
+        if (typeof props.clase === 'string') setFicha(prev => prev && prev.props.nombre_es === props.nombre_es && prev.props.desde === props.desde ? null : { props })
+        else setFicha(null)
+        const clave = clavePais(props)
         setIluminados(prev => prev.length === 1 && prev[0] === clave ? [] : [clave]); setNota(null)
       })
       m.on('mousedown', () => { if (registro.current) marcarActivo(registro.current) })
@@ -519,6 +564,11 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     ver('historia-distinto-borde', st.capas.fronteras && hist)
     ver('papel-tinte-paises', st.capas.fronteras && !hist)
     ver('papel-tinte-historia', st.capas.fronteras && hist)
+    // Historia larga: la textura sin Estado, la trama de lo reclamado y la capa reconstruida van con el año; sus líneas, con «Fronteras».
+    for (const id of ['historia-sin-estado', 'historia-trama', 'reconstruida-relleno', 'reconstruida-borde-firme', 'reconstruida-borde-aproximada', 'reconstruida-borde-especulativa'] as IdCapa[]) ver(id, hist)
+    for (const id of ['historia-fronteras-difusa', 'historia-fronteras-larga', 'historia-reclamo-borde'] as IdCapa[]) ver(id, st.capas.fronteras && hist)
+    // Los puntos de las ciudades de hoy tampoco van en la historia larga.
+    if (hist && st.tramo) ver('ciudades', false)
     m.triggerRepaint()
   }, [])
 
@@ -634,6 +684,8 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
   useEffect(() => { vivo.current.iluminados = new Set(iluminados); vivo.current.version++; aplicarLuz() }, [iluminados, aplicarLuz])
 
   // ── El año: las fronteras de esa época (o las de hoy) ──
+  // Antes de 1886, el tramo de la historia larga que contiene el año (Cliopatria + reconstruida); desde 1886, CShapes por año.
+  const [tramoCargado, setTramoCargado] = useState<TramoLargo | null>(null)
   const esperaAnio = useRef<{ anio: number | null; resolver: () => void }[]>([])
   useEffect(() => {
     vivo.current.anio = anio; vivo.current.version++
@@ -641,41 +693,53 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     const resolver = () => { const pend = esperaAnio.current.filter(e => e.anio === anio); esperaAnio.current = esperaAnio.current.filter(e => e.anio !== anio); pend.forEach(e => e.resolver()) }
     if (!m || !listo) return
     aplicarVisibilidad(); aplicarLuz()
-    if (anio == null || !manifiesto?.historia) { resolver(); m.triggerRepaint(); return }
-    const url = urlHistoria(manifiesto, anio)
+    if (anio == null || !(manifiesto?.historia || manifiesto?.historia_larga)) { vivo.current.tramo = null; setTramoCargado(null); aplicarVisibilidad(); resolver(); m.triggerRepaint(); return }
+    const corta0 = manifiesto.historia?.rango[0] ?? COSTURA
+    const quiereLarga = !!manifiesto.historia_larga && anio < corta0
+    // La historia larga necesita su índice para saber qué archivo vale ese año: si no ha llegado, el efecto vuelve con él.
+    if (quiereLarga && !indiceLargo) return
+    const tramo = quiereLarga ? tramoLargoDe(indiceLargo, anio) ?? indiceLargo!.tramos[0] : null
+    const url = tramo ? urlTramo(manifiesto, tramo.desde) : urlHistoria(manifiesto, anio)
     const fuente = m.getSource('historia') as GeoJSONSource | undefined
     if (!url || !fuente) { resolver(); return }
     let vigente = true
-    fuente.setData(absoluta(url))
-    const previo = vivo.current.anioCargado
+    const previo = vivo.current.anioCargado, tramoPrevio = vivo.current.tramo
+    const mismo = vivo.current.urlCargada === url
+    if (!mismo) fuente.setData(absoluta(url))
+    vivo.current.urlCargada = url
     void leerGeo(absoluta(url)).then(geo => {
       if (!vigente) return
       const paises = paisesDe(geo)
-      // Lo que no es como hoy (el dato manda; si no lo trae, la regla de relato.ts contra los países de hoy).
+      // Lo que no es como hoy (el dato manda; si no lo trae, la regla de relato.ts contra los países de hoy). En la historia
+      // larga el dato dice otra cosa: lo que aparece o cambia de frontera en ese tramo.
       const hoyPorIso = new Map(vivo.current.paisesHoy.filter(p => p.iso3).map(p => [p.iso3!, p]))
       const distintos = paises.filter(p => distintoDeHoy(p, hoyPorIso))
-      vivo.current.paisesAnio = paises; vivo.current.anioCargado = anio; vivo.current.distintos = new Set(distintos.map(p => p.clave)); vivo.current.version++
-      aplicarTinte()
+      vivo.current.paisesAnio = paises; vivo.current.anioCargado = anio; vivo.current.tramo = tramo; vivo.current.distintos = new Set(distintos.map(p => p.clave)); vivo.current.version++
+      aplicarTinte(); aplicarVisibilidad()
       caja.current?.setAttribute('data-anio-cargado', String(anio))
-      setDistintosAnio({ anio, paises: distintos }); setAnioCargado(anio)
+      setDistintosAnio({ anio, paises: distintos }); setAnioCargado(anio); setTramoCargado(tramo)
       // Qué se ve del año nuevo: cuando el mapa ya lo pintó.
       m.once('idle', () => medirVista.current())
       aplicarLuz()
-      // Un paso de un año (el play, o la flecha): lo que cambió ese año destella.
-      if (previo != null && Math.abs(anio - previo) <= 2) {
-        const nombres = new Set(relatoDe(indiceRef.current, anio).cambiaron)
+      // Un paso (el play, o la flecha): lo que cambió destella. En la historia larga, un paso es el tramo siguiente.
+      const iT = tramo && indiceLargo ? indiceLargo.tramos.indexOf(tramo) : -1, iP = tramoPrevio && indiceLargo ? indiceLargo.tramos.indexOf(tramoPrevio) : -1
+      const paso = tramo ? !mismo && iP >= 0 && iT === iP + 1 : previo != null && Math.abs(anio - previo) <= 2
+      if (paso) {
+        const nombres = new Set(tramo ? relatoLargo(tramo).cambiaron : relatoDe(indiceRef.current, anio).cambiaron)
         destellar(paises.filter(p => nombres.has(p.nombre)).map(p => p.clave))
       }
-      // El play adelanta lo que sigue (un año pesa ~1 MB: llega antes de que lo pida).
+      // El play adelanta lo que sigue (un año o un tramo pesa ~1 MB: llega antes de que lo pida).
+      if (tramo && indiceLargo) for (const t of indiceLargo.tramos.slice(iT + 1, iT + 3)) { const u = urlTramo(manifiesto!, t.desde); if (u) void leerGeo(absoluta(u)) }
       const rango = manifiesto?.historia?.rango
-      if (rango) for (const sig of [anio + 1, anio + 2]) if (sig <= rango[1]) { const u = urlHistoria(manifiesto!, sig); if (u) void leerGeo(absoluta(u)) }
+      if (!tramo && rango) for (const sig of [anio + 1, anio + 2]) if (sig <= rango[1]) { const u = urlHistoria(manifiesto!, sig); if (u) void leerGeo(absoluta(u)) }
       m.triggerRepaint()
       m.once('idle', resolver)
-      setTimeout(resolver, 2500)
+      setTimeout(resolver, mismo ? 200 : 2500)
     })
     return () => { vigente = false }
-  }, [anio, listo, manifiesto, aplicarVisibilidad, aplicarLuz, destellar, aplicarTinte])
-
+  }, [anio, listo, manifiesto, indiceLargo, aplicarVisibilidad, aplicarLuz, destellar, aplicarTinte])
+  // La ficha es de una fila de un tramo: al cambiar de tramo (o salir de la historia larga) se cierra.
+  useEffect(() => { setFicha(null) }, [tramoCargado?.desde, tramoCargado == null])
 
   // ── 2D ↔ 3D: el globo se desenrolla en el mapa (y al revés) ──
   const animacion = useRef<{ parar: () => void } | null>(null)
@@ -830,6 +894,7 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
       const nombres = new Map(paisesActuales().map(p => [p.clave, p.nombre]))
       return {
         donde, modo: st.modo, anio: st.anio, piel: st.piel,
+        tramo: st.anio == null ? null : st.tramo ? { desde: st.tramo.desde, hasta: st.tramo.hasta, fuente: 'Cliopatria (Seshat)' } : { desde: st.anio, hasta: st.anio, fuente: 'CShapes 2.0' },
         centro: { lon: +(c?.lng ?? 0).toFixed(3), lat: +(c?.lat ?? 0).toFixed(3) }, zoom: +(m?.getZoom() ?? 0).toFixed(2),
         inclinacion: Math.round(m?.getPitch() ?? 0), rumbo: Math.round(m?.getBearing() ?? 0),
         capas: { ...st.capas }, iluminados: [...st.iluminados].map(k => nombres.get(k) ?? k), visibles: { paises, ciudades },
@@ -838,7 +903,7 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     }
     const montado: MapaMontado = {
       donde,
-      rango: () => vivo.current.manifiesto?.historia?.rango ?? null,
+      rango: () => rangoTotal(vivo.current.rangos),
       lugares: () => lugaresDe(paisesActuales(), vivo.current.ciudades, vivo.current.fisicos, Math.min(lienzoMapa.current?.clientWidth ?? 520, lienzoMapa.current?.clientHeight ?? 520)),
       volar: (destino) => {
         const m = mapa.current
@@ -878,6 +943,17 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
   const transitandoRef = useRef(false)
   useEffect(() => { transitandoRef.current = transitando }, [transitando])
 
+  // La regla del tiempo se compacta por ancho, no solo en el panel (17 dic 2026): en el teléfono la sección mide ~390 px
+  // y las etiquetas de 1000 a. C., 1 d. C. y 500 d. C. se encimaban.
+  const [reglaAngosta, setReglaAngosta] = useState(false)
+  useEffect(() => {
+    const c = caja.current
+    if (!c || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => setReglaAngosta((e?.contentRect.width ?? c.clientWidth) < 600))
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
+
   // El encuadre y las zonas sin nombres se miden al montar, al cambiar de tamaño y cuando cambia lo que se pinta encima.
   useEffect(() => {
     const c = caja.current
@@ -892,23 +968,25 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     return () => ro.disconnect()
   }, [listo, manifiesto != null, aplicarEncuadre, medirVetadas]) // eslint-disable-line react-hooks/exhaustive-deps
   // Lo que cambia la forma de lo que va encima (no en cada render: el tooltip se mueve con el ratón).
-  const formaEncima = `${anio}|${iluminados.join(',')}|${nota ?? ''}|${verCapas}|${verFuentes}|${verPieles}|${piel}|${modo}|${inclinado}|${listo}|${manifiesto ? faltantes(manifiesto).length : -1}|${juego.forma}`
+  const formaEncima = `${anio}|${tramoCargado?.desde ?? ''}|${ficha ? 1 : 0}|${iluminados.join(',')}|${nota ?? ''}|${verCapas}|${verFuentes}|${verPieles}|${piel}|${modo}|${inclinado}|${listo}|${manifiesto ? faltantes(manifiesto).length : -1}|${juego.forma}`
   useLayoutEffect(() => { medirVetadas() }, [formaEncima, medirVetadas])
 
   // ── Lo que se ve encima del mapa ──
   const falta = faltantes(manifiesto)
-  const fuentesVisibles = atribuciones(manifiesto, anio != null, piel === 'satelite' && manifiesto?.satelite ? 'satelite' : 'noche')
+  // La historia larga a la vista: el tramo del año (si la historia larga lo pinta) y su régimen visual.
+  const tramoVista = anio != null && esLargo(anio, rangos) ? tramoLargoDe(indiceLargo, anio) : null
+  const fuentesVisibles = atribuciones(manifiesto, anio == null ? false : tramoVista ? 'larga' : 'corta', piel === 'satelite' && manifiesto?.satelite ? 'satelite' : 'noche', (tramoVista?.reconstruidas ?? 0) > 0)
   const sinFoto = piel === 'satelite' && !!manifiesto && !manifiesto.satelite
   // La muestra de la piel satélite es una tesela real de la foto (Europa y África, nivel 2).
   const muestraSatelite = manifiesto?.satelite ? absoluta(manifiesto.satelite.teselas).replace('{z}', '2').replace('{x}', '2').replace('{y}', '1') : null
-  const rango = manifiesto?.historia?.rango ?? null
+  const rango = rangoTotal(rangos)
   const nombresLuz = iluminados.map(k => paisesActuales().find(p => p.clave === k)?.corto ?? k)
   const compacto = donde === 'panel'
   const Titulo = compacto ? 'h2' : 'h1'
   // Lo iluminado se dice una vez: si Levy dejó una nota, la nota (los nombres ya brillan en el mapa); si no, los nombres.
   const lineaLuz = nota ?? (nombresLuz.length > 4 ? tr('{lista} y {n} más', { lista: nombresLuz.slice(0, 4).join(' · '), n: nombresLuz.length - 4 }) : nombresLuz.join(' · '))
   // El relato del año (relato.ts): el titular-veredicto contra hoy y, en el play, lo que cambió ESE año.
-  const relato = anio != null ? relatoDe(indice, anio, { distintos: distintosAnio?.anio === anio ? distintosAnio.paises : [], aLaVista }) : null
+  const relato = anio == null ? null : tramoVista ? relatoLargo(tramoVista, aLaVista) : relatoDe(indice, anio, { distintos: distintosAnio?.anio === anio ? distintosAnio.paises : [], aLaVista })
   // La nota de la época (guerra, corrección de frontera) del país a la vista más cercano al centro que la tenga.
   const notaEpoca = anio != null && anioCargado === anio && !compactoDe(donde) ? notaCerca : null
   const enPlay = tocando && anio != null
@@ -918,11 +996,14 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
   // El play se detiene más en los años en que algo nace, se independiza o desaparece.
   // Más tiempo cuanto más pasó (para leer el titular y ver el destello): de 0.87 s con un cambio grande a 1.75 s con cinco.
   const pausa = useCallback((a: number) => {
+    // En la historia larga cada paso es un tramo (años o décadas): se queda un poco más para leer qué cambió.
+    const tl = esLargo(a, rangos) ? tramoLargoDe(indiceLargo, a) : null
+    if (tl) { const c = tl.cambios_desde_el_anterior; const n = (c?.aparecen?.length ?? 0) + (c?.desaparecen?.length ?? 0); return 900 + 180 * Math.min(5, n) }
     const c = indice?.anios?.[String(a)]?.cambios_desde_el_anterior
     if (!c) return 220
     const grandes = (['independencia', 'aparecen', 'desaparecen', 'pierde_independencia'] as const).reduce((n, k) => n + (c[k]?.length ?? 0), 0)
     return grandes ? 650 + 220 * Math.min(5, grandes) : 450
-  }, [indice])
+  }, [indice, indiceLargo, rangos])
 
   const enPartida = juego.activa
   const ep = juego.partida ? juegoRef.current.estado() : null
@@ -930,21 +1011,33 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
     data-anio={anio ?? 'hoy'} data-partida={juego.partida?.id} data-paso={ep ? `${ep.turno}-${ep.paso}` : undefined}
     style={alto ? { height: alto } : undefined} onPointerDown={() => { if (registro.current) marcarActivo(registro.current) }}>
     <canvas ref={halo} className={s.halo} aria-hidden />
-    <div ref={lienzoMapa} className={s.mapa} role="application" aria-label={anio == null ? tr('Globo de la Tierra con las fronteras de hoy') : tr('Globo de la Tierra con las fronteras de {anio}', { anio })} />
+    <div ref={lienzoMapa} className={s.mapa} role="application" aria-label={anio == null ? tr('Globo de la Tierra con las fronteras de hoy') : tr('Globo de la Tierra con las fronteras de {anio}', { anio: textoAnio(anio) })} />
     <canvas ref={volumen} className={s.volumen} aria-hidden />
     <canvas ref={encima} className={s.encima} aria-hidden />
     {juego.ui.pines}
 
     {/* Cabecera: dónde estás en el tiempo (en una partida, su reloj: ModoPartida.tsx). */}
     {enPartida ? juego.ui.cabecera : <header className={s.cabecera}>
-      <p className={s.ceja} data-veta>{tr('Mundo')} · <b>{anio == null ? tr('hoy') : anio}</b>{modo === '2d' ? ` · ${tr('plano')}` : ''}</p>
-      <Titulo className={s.titulo} data-veta data-encuadre-arriba>{anio == null ? trNodos('La Tierra, {hoy}', { hoy: <em>{tr('hoy')}</em> }) : trNodos('El mundo en {anio}', { anio: <em>{anio}</em> })}</Titulo>
+      <p className={s.ceja} data-veta>{tr('Mundo')} · <b>{anio == null ? tr('hoy') : textoAnio(anio)}</b>
+        {modo === '2d' ? ` · ${tr('plano')}` : ''}</p>
+      <Titulo className={s.titulo} data-veta data-encuadre-arriba>{anio == null ? trNodos('La Tierra, {hoy}', { hoy: <em>{tr('hoy')}</em> }) : trNodos('El mundo en {anio}', { anio: <em>{textoAnio(anio)}</em> })}</Titulo>
       {veredicto && <p key={veredicto} className={s.veredicto} data-veta data-play={enPlay || undefined} aria-live={enPlay ? 'polite' : undefined}>{veredicto}</p>}
-      {!compacto && anio != null && <p className={s.vigencia} data-veta title={relato?.cuentaLarga ?? undefined}>
-        {tr('Fronteras vigentes el 1 de julio de {anio}', { anio })}{relato?.cuenta ? <> · {relato.cuenta}</> : null}</p>}
+      {!compacto && anio != null && tramoVista && <p className={s.vigencia} data-veta data-regimen={regimenDe(anio)} title={relato?.cuentaLarga ?? undefined}>
+        <b>{tramoVista.desde === tramoVista.hasta ? tr('Mapa válido solo en {tramo}', { tramo: textoAnio(tramoVista.desde) }) : tr('Mapa válido de {tramo}', { tramo: textoTramo(tramoVista.desde, tramoVista.hasta) })}</b>
+        {' · '}{regimenDe(anio) === 'difuso' ? tr('fronteras difusas: antes de 1648 eran zonas, no líneas') : tr('después de Westfalia (1648), líneas nítidas')}
+        {' · '}{tr('Cliopatria; desde 1886, CShapes')}</p>}
+      {/* En el panel, el tramo de validez en una línea corta bajo el titular. */}
+      {compacto && anio != null && tramoVista && <p className={s.vigencia} data-veta data-regimen={regimenDe(anio)}>
+        <b>{tramoVista.desde === tramoVista.hasta ? tr('Mapa válido solo en {tramo}', { tramo: textoAnio(tramoVista.desde) }) : tr('Mapa válido de {tramo}', { tramo: textoTramo(tramoVista.desde, tramoVista.hasta) })}</b>
+        {' · '}{regimenDe(anio) === 'difuso' ? tr('fronteras difusas') : tr('líneas nítidas')}</p>}
+      {!compacto && anio != null && !tramoVista && <p className={s.vigencia} data-veta title={relato?.cuentaLarga ?? undefined}>
+        {tr('Fronteras vigentes el 1 de julio de {anio}', { anio })}{relato?.cuenta ? <> · {relato.cuenta}</> : null}
+        {manifiesto?.historia_larga && anio < COSTURA + 4 ? <> · <b>{tr('desde 1886 cambia la fuente (CShapes)')}</b></> : null}</p>}
       {notaEpoca && !enPlay && <p className={s.notaEpoca} data-veta>{notaEpoca}</p>}
       {lineaLuz && iluminados.length > 0 && <p className={s.luz} data-veta title={nota ? nombresLuz.join(' · ') : undefined}><i aria-hidden />{lineaLuz}</p>}
-      {destacados.length > 0 && <p className={s.oro} data-veta title={destacados.join(' · ')}><i aria-hidden /><b>{tr('En oro, lo que no es como hoy:')}</b> {destacados.join(' · ')}</p>}
+      {destacados.length > 0 && <p className={s.oro} data-veta title={destacados.join(' · ')}><i aria-hidden /><b>{tramoVista ? tr('En oro, lo que cambió en este tramo:') : tr('En oro, lo que no es como hoy:')}</b> {destacados.join(' · ')}</p>}
+      {/* Cómo leer la historia larga: la tierra sin Estado, lo sujeto a otro, las uniones y lo reconstruido (lo que trae el tramo). */}
+      {tramoVista && <LeyendaLarga tramo={tramoVista} compacto={compacto} />}
     </header>}
 
     {/* Herramientas: 2D/3D, capas y Expandir (en el panel). */}
@@ -998,7 +1091,9 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
 
     {/* El tiempo. */}
     {enPartida ? juego.ui.abajo
-      : <LineaTiempo rango={rango} anio={anio} compacto={compacto} onAnio={setAnio} tocando={tocando} setTocando={setTocando} cargado={anio == null || anioCargado === anio} pausa={pausa} />}
+      : <LineaTiempo rango={rango} rangos={rangos} anio={anio} compacto={compacto || reglaAngosta} onAnio={setAnio} tocando={tocando} setTocando={setTocando} cargado={anio == null || anioCargado === anio} pausa={pausa} />}
+
+    {ficha && !enPartida && <FichaEntidad ficha={ficha} compacto={compacto} onCerrar={() => setFicha(null)} />}
 
     {/* La fuente, siempre a la vista. */}
     <footer className={s.fuentes} aria-label={tr('Fuentes de los datos')}>
@@ -1007,7 +1102,7 @@ export function Globo({ donde, inicio, alto }: { donde: 'seccion' | 'panel'; ini
       </button> : <span data-veta>{leido ? tr('Sin datos todavía') : tr('Leyendo los datos…')}</span>}
     </footer>
     {verFuentes && fuentesVisibles.length > 0 && <div className={s.fuentesLista} role="dialog" aria-label={tr('Fuentes y licencias')} data-veta>
-      {fuentesVisibles.map(f => <p key={f.id}><a href={f.url} target="_blank" rel="noreferrer">{f.texto}</a>{f.licencia && <small>{f.licencia}</small>}</p>)}
+      {fuentesVisibles.map(f => <p key={f.id}>{/^https?:\/\//.test(f.url) ? <a href={f.url} target="_blank" rel="noreferrer">{f.texto}</a> : <b>{f.texto}</b>}{f.licencia && <small>{f.licencia}</small>}</p>)}
     </div>}
 
     {/* Lo que falta, dicho con honestidad. */}
@@ -1291,56 +1386,152 @@ function pintarGloboPapel(hx: CanvasRenderingContext2D, vx: CanvasRenderingConte
 }
 
 /**
- * La línea del tiempo: del primer año con datos al último, y «Hoy» al final. Arrastrar o flechas. El play avanza un año
- * cuando el anterior ya se pintó, y se detiene más en los años en que algo nace, se independiza o desaparece (`pausa`).
+ * La línea del tiempo (17 dic 2026, mundo de 3000 años): de 1000 a. C. a hoy en una escala POR TRAMOS (lo reciente tiene más
+ * espacio: tiempo.ts › escalaTiempo), con accesos por era, imán a los años donde cambia el dato y la costura de 1886 a la
+ * vista (ahí cambia la fuente). El play va de cambio en cambio (nunca inventa años intermedios); desde 1886, año con año.
+ * Teclado: ← → al cambio anterior o siguiente, Re Pág/Av Pág ±100 años, Inicio y Fin.
  */
-function LineaTiempo({ rango, anio, compacto, onAnio, tocando, setTocando, cargado, pausa }: {
-  rango: readonly [number, number] | null; anio: number | null; compacto: boolean; onAnio: (a: number | null) => void
+function LineaTiempo({ rango, rangos, anio, compacto, onAnio, tocando, setTocando, cargado, pausa }: {
+  rango: readonly [number, number] | null; rangos: Rangos; anio: number | null; compacto: boolean; onAnio: (a: number | null) => void
   tocando: boolean; setTocando: (v: boolean | ((v: boolean) => boolean)) => void; cargado: boolean; pausa: (anio: number) => number
 }) {
   const [arrastre, setArrastre] = useState<number | null>(null)
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Reproducir: el mundo cambia de fronteras año con año (desde el año a la vista, o desde el principio si está en hoy).
+  const arrastrando = useRef(false)
+  const escala = useMemo(() => rango ? escalaTiempo(rango[0], rango[1] + 1) : null, [rango?.[0], rango?.[1]]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Reproducir: de cambio en cambio (desde el año a la vista, o desde el principio si está en hoy).
   useEffect(() => {
     if (!tocando || !rango || !cargado) return
     const id = setTimeout(() => {
-      const actual = anio ?? rango[1] + 1
-      const sig = actual >= rango[1] ? null : actual + 1
+      const sig = anio == null ? rango[0] : siguienteCambio(anio, rangos)
       onAnio(sig)
       if (sig == null) setTocando(false)
     }, anio == null ? 0 : pausa(anio))
     return () => clearTimeout(id)
-  }, [tocando, anio, rango, onAnio, cargado, pausa, setTocando])
-  if (!rango) return <div className={s.tiempo} data-vacio data-veta data-encuadre-abajo>
+  }, [tocando, anio, rango, rangos, onAnio, cargado, pausa, setTocando])
+  if (!rango || !escala) return <div className={s.tiempo} data-vacio data-veta data-encuadre-abajo>
     <span className={s.tiempoEtiqueta}>{tr('Fronteras de hoy')}</span>
     <span className={s.tiempoNota}>{tr('La historia llega con los datos.')}</span>
   </div>
   const [desde, hasta] = rango
   const HOY = hasta + 1
+  const largo = desde < (rangos.corto?.[0] ?? COSTURA)
   const valor = arrastre ?? anio ?? HOY
-  const pos = (v: number) => `${((v - desde) / (HOY - desde)) * 100}%`
-  const decadas: number[] = []
-  const paso = compacto ? 25 : 10
-  for (let d = Math.ceil(desde / paso) * paso; d <= hasta; d += paso) decadas.push(d)
-  const fijar = (v: number) => {
+  const pct = (v: number) => `${escala.pos(v) * 100}%`
+  const marcas = marcasDe(escala, compacto)
+  const fijar = (v: number, ya = false) => {
     setArrastre(v)
     if (t.current) clearTimeout(t.current)
-    t.current = setTimeout(() => { setArrastre(null); onAnio(v >= HOY ? null : v) }, 140)
+    t.current = setTimeout(() => { setArrastre(null); onAnio(v >= HOY ? null : v) }, ya ? 0 : 140)
   }
-  return <div className={s.tiempo} data-hoy={valor >= HOY || undefined} data-tocando={tocando || undefined} data-veta data-encuadre-abajo>
-    <button type="button" className={s.tiempoPlay} aria-pressed={tocando} aria-label={tocando ? tr('Pausar el recorrido del tiempo') : tr('Recorrer las fronteras año con año')}
+  const era = eraDe(valor >= HOY ? null : valor)
+  const tecla = (e: React.KeyboardEvent) => {
+    const a = anio
+    let v: number | null | undefined
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') v = a == null ? undefined : siguienteCambio(a, rangos)
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') v = anteriorCambio(a, rangos)
+    else if (e.key === 'PageUp') v = Math.min(HOY, (a ?? HOY) + 100)
+    else if (e.key === 'PageDown') v = Math.max(desde, (a ?? HOY) - 100)
+    else if (e.key === 'Home') v = desde
+    else if (e.key === 'End') v = null
+    else return
+    e.preventDefault(); setTocando(false)
+    if (v !== undefined) fijar(v ?? HOY, true)
+  }
+  const costura = rangos.corto?.[0] ?? COSTURA
+  // Arrastre propio con puntero (17 dic 2026): en iOS el range nativo invisible solo se mueve si el dedo cae en su
+  // pulgar nativo, que no coincide con el punto dibujado. La pista entera recibe el dedo (o el ratón): tocar salta,
+  // arrastrar recorre, y el año se imanta a los cambios como con el teclado. El input queda para teclado y lectores.
+  const anioDePuntero = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const p = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)))
+    const v = escala.anio(p)
+    return v >= HOY ? HOY : imanar(v, rangos, escala)
+  }
+  const bajar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    arrastrando.current = true
+    setTocando(false)
+    fijar(anioDePuntero(e))
+  }
+  const mover = (e: React.PointerEvent<HTMLDivElement>) => { if (arrastrando.current) fijar(anioDePuntero(e)) }
+  const soltar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!arrastrando.current) return
+    arrastrando.current = false
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    fijar(anioDePuntero(e), true)
+  }
+  return <div className={s.tiempo} data-hoy={valor >= HOY || undefined} data-tocando={tocando || undefined} data-largo={largo || undefined} data-veta data-encuadre-abajo>
+    {/* Accesos por era: cada uno salta al principio de su edad; la de ahora va encendida. */}
+    {largo && <div className={s.tiempoEras} role="group" aria-label={tr('Eras')}>
+      {ERAS.filter(e => e.desde >= desde || (e.hasta ?? HOY) >= desde).map(e => <button key={e.id} type="button" aria-pressed={era.id === e.id} title={tr(e.dicho)}
+        onClick={() => { setTocando(false); fijar(Math.max(desde, e.desde), true) }}>{tr(compacto ? e.corto : e.nombre)}</button>)}
+    </div>}
+    <button type="button" className={s.tiempoPlay} aria-pressed={tocando} aria-label={tocando ? tr('Pausar el recorrido del tiempo') : tr('Recorrer las fronteras de cambio en cambio')}
       title={tocando ? tr('Pausar') : tr('Recorrer el tiempo')} onClick={() => { if (!tocando && (anio == null || anio >= hasta)) onAnio(desde); setTocando(v => !v) }}>
       {tocando ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
     </button>
-    <div className={s.tiempoPista}>
+    <div className={s.tiempoPista} data-testid="tiempo-pista" onPointerDown={bajar} onPointerMove={mover} onPointerUp={soltar}
+      onPointerCancel={() => { arrastrando.current = false }}>
       <div className={s.tiempoRiel} aria-hidden>
-        {decadas.map(d => <span key={d} className={s.tiempoMarca} style={{ left: pos(d) }}><small>{d}</small></span>)}
+        {/* El régimen en la regla: antes de 1648, la pista misma se difumina (fronteras que eran zonas). */}
+        {largo && <span className={s.tiempoDifuso} style={{ left: 0, width: pct(Math.min(WESTFALIA, HOY)) }} />}
+        {marcas.map(m => <span key={m.anio} className={s.tiempoMarca} data-tipo={m.tipo} data-borde={escala.pos(m.anio) < 0.04 || undefined} style={{ left: pct(m.anio) }}
+          title={m.tipo === 'costura' ? tr('1886: cambia la fuente (Cliopatria → CShapes)') : m.tipo === 'westfalia' ? tr('1648, Paz de Westfalia: de aquí en adelante, fronteras nítidas') : undefined}><small>{m.texto}</small></span>)}
+        {largo && !marcas.some(m => m.tipo === 'costura') && <span className={s.tiempoMarca} data-tipo="costura" style={{ left: pct(costura) }} />}
         <span className={s.tiempoMarca} data-hoy style={{ left: '100%' }}><small>{tr('Hoy')}</small></span>
-        <span className={s.tiempoLleno} style={{ width: pos(Math.min(valor, HOY)) }} />
-        <span className={s.tiempoPunto} style={{ left: pos(Math.min(valor, HOY)) }}><b>{valor >= HOY ? tr('Hoy') : valor}</b></span>
+        <span className={s.tiempoLleno} style={{ width: pct(Math.min(valor, HOY)) }} />
+        <span className={s.tiempoPunto} style={{ left: pct(Math.min(valor, HOY)) }}><b>{valor >= HOY ? tr('Hoy') : textoAnio(valor)}</b></span>
       </div>
-      <input type="range" min={desde} max={HOY} step={1} value={valor} aria-label={tr('Año de las fronteras')} aria-valuetext={valor >= HOY ? tr('Hoy') : String(valor)}
-        onChange={e => { setTocando(false); fijar(Number(e.target.value)) }} className={s.tiempoEntrada} />
+      <input type="range" min={0} max={1000} step={1} value={Math.round(escala.pos(Math.min(valor, HOY)) * 1000)} aria-label={tr('Año de las fronteras')}
+        aria-valuetext={valor >= HOY ? tr('Hoy') : textoAnio(valor)} onKeyDown={tecla}
+        onChange={e => { setTocando(false); const v = escala.anio(Number(e.target.value) / 1000); fijar(v >= HOY ? HOY : imanar(v, rangos, escala)) }} className={s.tiempoEntrada} />
     </div>
   </div>
+}
+
+/** Cómo leer la historia larga, en una línea: la tierra sin Estado, lo reclamado y lo reconstruido (lo que este tramo trae). */
+function LeyendaLarga({ tramo, compacto }: { tramo: TramoLargo; compacto: boolean }) {
+  return <p className={s.leyendaLarga} data-veta role="note" aria-label={tr('Cómo leer este mapa')}>
+    <span><i data-muestra="sin-estado" aria-hidden />{compacto ? tr('sin Estado o sin dato') : tr('pueblos sin Estado o sin dato')}</span>
+    {(tramo.sujetas ?? 0) > 0 && <span><i data-muestra="reclamo" aria-hidden />{compacto ? tr('sujeto a otro') : tr('sujeto a otro (reclamado, no controlado)')}</span>}
+    {(tramo.uniones ?? 0) > 0 && <span><i data-muestra="union" aria-hidden />{tr('unión o alianza')}</span>}
+    {(tramo.reconstruidas ?? 0) > 0 && <span><i data-muestra="reconstruida" aria-hidden />{tr('reconstruido por Arbrain · fuentes en la ficha')}</span>}
+  </p>
+}
+
+/** La ficha de una entidad tocada: nombres, tramo, forma y confianza (si es reconstruida) y sus fuentes con enlace. */
+function FichaEntidad({ ficha, compacto, onCerrar }: { ficha: Ficha; compacto: boolean; onCerrar: () => void }) {
+  const p = ficha.props
+  const txt = (k: string) => typeof p[k] === 'string' && (p[k] as string).trim() ? (p[k] as string).trim() : null
+  const reconstruida = p.clase === 'reconstruida'
+  const desde = typeof p.desde === 'number' ? p.desde : null, hasta = typeof p.hasta === 'number' ? p.hasta : null
+  const original = reconstruida ? txt('nombre') : txt('nombre_en')
+  const fuentes: { cita: string; url: string }[] = reconstruida
+    ? leerLista(p.fuentes).map(f => f as { cita?: unknown; url?: unknown }).filter(f => typeof f?.url === 'string').map(f => ({ cita: String(f.cita ?? f.url), url: String(f.url) }))
+    : [
+        { cita: tr('Cliopatria v0.2.2 (Seshat Global History Databank) · CC BY 4.0'), url: 'https://github.com/Seshat-Global-History-Databank/cliopatria' },
+        ...(txt('wikipedia') ? [{ cita: tr('Wikipedia: {pagina}', { pagina: txt('wikipedia')! }), url: `https://en.wikipedia.org/wiki/${encodeURIComponent(txt('wikipedia')!.replace(/ /g, '_'))}` }] : []),
+        ...(txt('wikidata') ? [{ cita: tr('Wikidata {id} (nombre en español)', { id: txt('wikidata')! }), url: `https://www.wikidata.org/wiki/${txt('wikidata')}` }] : []),
+        ...(txt('seshat') && !txt('seshat')!.includes(';') ? [{ cita: tr('Seshat: {id}', { id: txt('seshat')! }), url: `https://seshat-db.com/core/polity/${txt('seshat')}` }] : []),
+      ]
+  const correcciones = leerLista(p.correcciones).filter((x): x is string => typeof x === 'string')
+  return <aside className={s.ficha} data-veta data-compacto={compacto || undefined} data-reconstruida={reconstruida || undefined} role="dialog" aria-label={tr('Ficha de {nombre}', { nombre: txt('nombre_es') ?? '' })}>
+    <button type="button" className={s.fichaCerrar} onClick={onCerrar} aria-label={tr('Cerrar la ficha')}><X size={13} aria-hidden /></button>
+    <p className={s.fichaCeja}>{reconstruida ? tr('Reconstruido por Arbrain') : tr('Cliopatria (Seshat)')}</p>
+    <h3 className={s.fichaNombre}>{txt('nombre_es')}</h3>
+    {original && original !== txt('nombre_es') && <p className={s.fichaOriginal}>{original}</p>}
+    <p className={s.fichaDatos}>
+      {desde != null && hasta != null && <span>{textoTramo(desde, hasta)}</span>}
+      {reconstruida && txt('forma') && <span>{tr(NOMBRE_FORMA[txt('forma')!] ?? txt('forma')!)}</span>}
+      {reconstruida && txt('confianza') && <span data-confianza={txt('confianza')}>{tr('confianza {c}', { c: tr(NOMBRE_CONFIANZA[txt('confianza')!] ?? txt('confianza')!) })}</span>}
+      {!reconstruida && txt('sujeto_a') && <span>{p.sujecion_nominal ? tr('sujeto en lo nominal a {x}', { x: txt('sujeto_a')! }) : tr('sujeto a {x}', { x: txt('sujeto_a')! })}</span>}
+      {!reconstruida && txt('miembro_de') && txt('miembro_de') !== txt('nombre_es') && <span>{tr('en el conjunto «{x}»', { x: txt('miembro_de')! })}</span>}
+    </p>
+    {reconstruida && txt('notas') && <p className={s.fichaNotas}>{txt('notas')}</p>}
+    {correcciones.length > 0 && <p className={s.fichaNotas}>{tr('Con una corrección declarada sobre la fuente ({ids}); fuentes en arbrain/scripts/mundo/correcciones.mjs.', { ids: correcciones.join(', ') })}</p>}
+    {fuentes.length > 0 && <ul className={s.fichaFuentes}>{fuentes.map(f => <li key={f.url}><a href={f.url} target="_blank" rel="noreferrer">{f.cita}</a></li>)}</ul>}
+  </aside>
 }

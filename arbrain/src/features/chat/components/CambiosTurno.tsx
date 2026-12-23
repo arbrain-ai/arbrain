@@ -55,7 +55,7 @@ function Dialogo({ vista, ediciones, cuando, ocupado, onConfirmar, onCancelar }:
       <div ref={caja} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titulo} className={s.dialogo}>
         <header className={s.dialogoCab}>
           <div>
-            <p className={s.ceja}>{tr('Deshacer desde aquí')}</p>
+            <p className={s.ceja}>{tr('Deshacer cambios desde aquí')}</p>
             <h2 id={titulo} className={s.titulo}>{!n ? tr('No hay nada que deshacer') : trn(n, '¿Volver este archivo a como estaba?', '¿Volver estos {n} archivos a como estaban?')}</h2>
           </div>
           <button type="button" className={s.cerrar} onClick={onCancelar} disabled={ocupado} aria-label={tr('Cerrar')}><X size={15} /></button>
@@ -85,13 +85,15 @@ function Dialogo({ vista, ediciones, cuando, ocupado, onConfirmar, onCancelar }:
   )
 }
 
-export function CambiosTurno({ msg }: { msg: ChatMessage }) {
+export function CambiosTurno({ msg, pedido = 0 }: { msg: ChatMessage; /** Sube con cada toque de «Deshacer cambios desde aquí» al pie: abre los cambios y su revisión. */ pedido?: number }) {
   const ediciones = useMemo(() => edicionesDelTurno(msg), [msg])
   const archivos = useMemo(() => porArchivo(ediciones), [ediciones])
   const [abierto, setAbierto] = useState(false)
   const [estado, setEstado] = useState<Estado>({ fase: 'quieto' })
   const api = useDeshacerApi()
   const id = useId()
+  const revisar = useRef<() => void>(() => {})
+  useEffect(() => { if (pedido) revisar.current() }, [pedido])
   if (!ediciones.length) return null
   const turnId = msg.metadata?.turnId
   const puedeDeshacer = !msg.streaming && !!turnId && archivosTocados(ediciones).length > 0
@@ -103,6 +105,11 @@ export function CambiosTurno({ msg }: { msg: ChatMessage }) {
       const vista = await api.vista(turnId)
       setEstado(vista.ok ? { fase: 'confirmar', vista } : { fase: 'error', texto: vista.error ?? tr('No se pudo preparar el deshacer.') })
     } catch { setEstado({ fase: 'error', texto: tr('No pude hablar con el servidor de Levy. No se tocó nada.') }) }
+  }
+  // Solo desde un estado quieto: con una vuelta en curso o ya hecha, se enseña cómo quedó y su «Rehacer».
+  revisar.current = () => {
+    setAbierto(true)
+    if (puedeDeshacer && (estado.fase === 'quieto' || estado.fase === 'rehecho' || estado.fase === 'error')) void pedirVista()
   }
   const confirmar = async (vista: VistaDeshacer) => {
     if (!turnId) return
@@ -142,7 +149,7 @@ export function CambiosTurno({ msg }: { msg: ChatMessage }) {
         <div className={s.pie} data-pie-turno>
           {puedeDeshacer && quieto && <button type="button" className={s.secundario} onClick={pedirVista} disabled={estado.fase === 'cargando'} data-deshacer-abrir>
             {estado.fase === 'cargando' ? <Loader2 size={13} className={s.gira} aria-hidden /> : <Undo2 size={13} aria-hidden />}
-            {tr('Deshacer desde aquí')}
+            {tr('Deshacer cambios desde aquí')}
           </button>}
           {puedeDeshacer && estado.fase === 'rehecho' && <span className={s.ayuda} role="status">{tr('Rehecho: tus archivos quedaron como antes de deshacer.')}</span>}
           {(estado.fase === 'deshecho' || estado.fase === 'rehaciendo') && <>

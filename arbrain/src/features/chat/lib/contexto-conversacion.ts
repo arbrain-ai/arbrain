@@ -1,15 +1,12 @@
-/**
- * El contexto de UNA conversación para la barra de escribir (2 oct 2026, pedido de Daniel): modelo,
- * tokens y % de la ventana viven junto al selector de modelo y esfuerzo, no debajo de cada respuesta.
- * Fuente: el evento `usage` del ÚLTIMO turno del asistente que lo trae (lo que reportó el motor). Un turno
- * en curso todavía no lo trae: el indicador conserva el anterior y se actualiza al terminar.
- * Sin fuente real, el dato no aparece. Formato único con el panel: shared/lib/uso-modelo.
- *
- * Lógica pura: tests/chat/contexto-conversacion.test.ts.
- */
-import { lineaUso, tokensCortos, usoDeTurno, type UsoModelo } from '../../../shared/lib/uso-modelo'
+/** Una lectura por hilo. El último turno puede seguir escribiendo cuando
+ * Codex mide la ventana. Una compactación confirmada corta la búsqueda aun
+ * sin cambio de hilo y aun si no hay una cifra nueva. */
+import { tr } from '@/shared/i18n'
+import type { CompactMeta } from '../hooks/useChat'
+import { tokensCortos, ventanaCorta } from '../../../shared/lib/uso-modelo'
 
 interface UsoCrudo {
+  engine?: string
   costUsd?: number
   inputTokens?: number
   outputTokens?: number
@@ -20,11 +17,15 @@ interface UsoCrudo {
   effort?: string | null
 }
 
-interface MensajeConUso { role: string; streaming?: boolean; usage?: UsoCrudo }
+interface MensajeConUso {
+  role: string; status?: string | null; streaming?: boolean; usage?: UsoCrudo
+  compact?: CompactMeta; nativeSessionId?: string
+  error?: boolean; diagnostic?: string; terminalStatus?: string
+}
 
 export interface ContextoConversacion {
-  uso: UsoModelo
-  /** «Opus 5.5 · alto · 4 K tokens · 8 % de 1M» (la misma línea del panel). */
+  estado: 'medido' | 'estimado' | 'pendiente'
+  /** Solo la ventana. El acumulado de llamadas del turno no mide el contexto. */
   linea: string
   /** % exacto de la ventana (0-100), null si el motor no dijo la ventana. */
   pct: number | null
@@ -34,18 +35,44 @@ export interface ContextoConversacion {
 
 const numero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** Mensajes en orden cronológico; devuelve null si ningún turno terminado trae dato. */
+function lectura({ contextUsed: usado, contextTotal: ventana }: UsoCrudo, estimado = false): ContextoConversacion | null {
+  if (!numero(ventana) || ventana <= 0 || !numero(usado) || usado <= 0) return null
+  const pct = Math.min(100, (usado / ventana) * 100)
+  const linea = tr('{pct} de {ventana}', { pct: textoPct(pct), ventana: ventanaCorta(ventana) })
+  return { pct, usado, ventana, estado: estimado ? 'estimado' : 'medido',
+    linea: estimado ? tr('Estimación de Codex · {lectura}', { lectura: linea }) : linea }
+}
+
+const pendiente = (): ContextoConversacion => ({
+  linea: tr('Medición de contexto pendiente'), estado: 'pendiente',
+  pct: null, usado: null, ventana: null,
+})
+
+/** En orden de turno. Una respuesta sin conteo no cancela una alerta real. */
 export function contextoDeConversacion(mensajes: readonly MensajeConUso[]): ContextoConversacion | null {
+  let hilo: string | undefined
   for (let i = mensajes.length - 1; i >= 0; i--) {
     const m = mensajes[i]
-    if (m.role !== 'assistant' || m.streaming || !m.usage) continue
-    const uso = usoDeTurno(m.usage)
-    const linea = lineaUso(uso)
-    if (!linea) continue
-    const ventana = numero(m.usage.contextTotal) && m.usage.contextTotal > 0 ? m.usage.contextTotal : null
-    const usado = numero(m.usage.contextUsed) && m.usage.contextUsed >= 0 ? m.usage.contextUsed : null
-    const pct = ventana && usado != null ? Math.min(100, (usado / ventana) * 100) : null
-    return { uso, linea, pct, usado, ventana }
+    if (m.role !== 'assistant') continue
+    const id = m.nativeSessionId ?? m.compact?.nativeSessionId
+    if (hilo && id && id !== hilo) return pendiente()
+    hilo ??= id
+
+    // Al aceptar la operación, el porcentaje anterior ya no describe el trabajo
+    // en curso. El evento compact posterior puede traer una estimación útil.
+    if (m.streaming && m.status === 'compacting' && !m.compact) return pendiente()
+    const u = m.usage
+    if (u && (!m.streaming || u.engine === 'codex' || m.compact)) {
+      const actual = lectura(u)
+      if (actual) return actual
+    }
+    if (m.compact) {
+      // Un error tras la frontera invalida la estimación, nunca una lectura real posterior.
+      if (m.error || m.diagnostic || ['failed', 'uncertain', 'interrupted'].includes(m.terminalStatus ?? '')) return pendiente()
+      const { tokensAfter, contextTotal, estimated, nativeSessionId } = m.compact
+      if (hilo && nativeSessionId && hilo !== nativeSessionId) return pendiente()
+      return lectura({ contextUsed: tokensAfter, contextTotal }, estimated) ?? pendiente()
+    }
   }
   return null
 }

@@ -1,15 +1,17 @@
 'use client'
 
 // RADAR — el espejo del contenido (rediseño 11 jul 2026, doctrina AI-first).
-// Responde DOS preguntas del dueño: ¿cómo rinde mi contenido (en SQL, no views)?
+// Responde DOS preguntas del dueño: ¿cómo rinde mi contenido (en altas atribuidas)?
 // y ¿qué se mueve afuera (competencia)? Cero botones de acción: las acciones
 // se piden hablando con Levy. Sin señal = "sin dato", nunca un placeholder.
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Target, Eye, MousePointerClick, ShoppingCart, RefreshCw, Loader2,
+  Target, RefreshCw, Loader2,
   TrendingUp, Lightbulb, Radar as RadarIcon,
 } from 'lucide-react'
+import { esEdicionCliente } from '@/lib/edicion'
+import { useDirecto, useModoDirecto } from '@/shared/stores/modo-directo-store'
 import { cacheSnapshot, getCachedSnapshot } from '@/lib/local-first'
 import { IntelFeed, VideoCard, OpportunityCard, type IntelData } from './intel-cards'
 
@@ -18,17 +20,21 @@ import { IntelFeed, VideoCard, OpportunityCard, type IntelData } from './intel-c
 interface VideoRow {
   video_id: string
   video_title: string
-  yt_views: number
+  yt_views: number | null
   retention_pct: number | null
-  link_clicks: number
-  funnel_payments: number
-  funnel_revenue_cents: number
+  link_clicks: number | null
+  funnel_payments: number | null
+  funnel_revenue_cents: number | null
+  legacy_verifications: number | null
+  legacy_revenue_cents: number | null
 }
 
 interface BusinessResp {
-  latestBilling?: { mrr_cents?: number; active_subs?: number; date?: string } | null
   topVideos?: VideoRow[]
+  attributionStatus?: string
+  videoCutoff?: string | null
   videosUpdatedAt?: string | null
+  latestBilling?: { mrr_cents?: number; active_subs?: number; date?: string } | null
   northStarCents?: number | null
   error?: string
 }
@@ -51,6 +57,13 @@ function relDate(iso: string | null | undefined): string | null {
 // ─── View ───────────────────────────────────────────────────────────────────
 
 export function RadarView() {
+  const directo = useDirecto()
+  const confirmado = useModoDirecto(s => s.confirmado && !s.error)
+  if (esEdicionCliente() || directo || !confirmado) return <p>Radar privado oculto.</p>
+  return <RadarPrivado />
+}
+
+function RadarPrivado() {
   const [biz, setBiz] = useState<BusinessResp | null>(null)
   const [intel, setIntel] = useState<IntelData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -75,9 +88,9 @@ export function RadarView() {
 
     if (bizResult.status === 'fulfilled') {
       setBiz(bizResult.value)
-      cacheSnapshot('dashboard', 'radar:business', bizResult.value).catch(() => {})
+      cacheSnapshot('dashboard', 'radar:business:polar', bizResult.value).catch(() => {})
     } else {
-      const cached = await getCachedSnapshot<BusinessResp>('radar:business').catch(() => null)
+      const cached = await getCachedSnapshot<BusinessResp>('radar:business:polar').catch(() => null)
       if (cached) setBiz(cached)
       else setError(String(bizResult.reason?.message ?? bizResult.reason))
     }
@@ -97,7 +110,7 @@ export function RadarView() {
     let active = true
     // Stale-while-revalidate: pinta snapshots cacheados al instante, refresca en background.
     Promise.all([
-      getCachedSnapshot<BusinessResp>('radar:business').catch(() => null),
+      getCachedSnapshot<BusinessResp>('radar:business:polar').catch(() => null),
       getCachedSnapshot<IntelData>('radar:intel').catch(() => null),
     ]).then(([b, i]) => {
       if (!active) return
@@ -109,16 +122,13 @@ export function RadarView() {
     return () => { active = false; clearInterval(interval) }
   }, [load])
 
+  const videos = [...(biz?.topVideos ?? [])].sort((a,b) => (b.funnel_payments ?? -1) - (a.funnel_payments ?? -1))
   const billing = biz?.latestBilling ?? null
-  const mrr = billing ? (billing.mrr_cents ?? 0) / 100 : null
+  const mrr = billing?.mrr_cents != null ? billing.mrr_cents / 100 : null
   const arr = mrr != null ? mrr * 12 : null
   const billingFreshness = relDate(billing?.date)
   const northStar = biz?.northStarCents != null ? biz.northStarCents / 100 : null
   const progress = northStar && mrr != null ? Math.min(1, mrr / northStar) : null
-  const videos = [...(biz?.topVideos ?? [])].sort((a, b) => b.funnel_payments - a.funnel_payments)
-  const totalSql = videos.reduce((s, v) => s + v.funnel_payments, 0)
-  const videosFreshness = relDate(biz?.videosUpdatedAt)
-
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 pt-6 pb-28 md:px-8">
@@ -127,7 +137,7 @@ export function RadarView() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Radar</h1>
             <p className="mt-1 text-sm text-muted">
-              Cómo rinde tu contenido (<span className="text-foreground/80">en SQL, no en views</span>) y qué se mueve afuera.
+              Altas atribuidas al contenido y señales de la competencia.
             </p>
           </div>
           <button
@@ -164,7 +174,7 @@ export function RadarView() {
             ) : null}
             {mrr != null && (
               <span className="ml-auto text-sm text-muted">
-                ARR {usd(arr ?? 0)} · {num(billing?.active_subs ?? 0)} subs
+                ARR {usd(arr ?? 0)} · {billing?.active_subs == null ? 'Sin dato' : num(billing.active_subs)} subs
                 {billingFreshness && billingFreshness !== 'hoy' && <span className="text-muted/70" title="Fecha del último snapshot de billing (polar-sync)"> · snapshot {billingFreshness}</span>}
               </span>
             )}
@@ -176,70 +186,32 @@ export function RadarView() {
           )}
         </div>
 
-        {/* Top videos por SQL */}
-        <div className="rounded-2xl border border-border-subtle bg-card">
-          <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3">
-            <h2 className="text-sm font-semibold text-foreground">Top videos por SQL</h2>
-            <span className="text-xs text-muted">
-              {totalSql} SQL en el top {videos.length}
-              {videosFreshness && <span className="ml-2 text-muted/70" title="Última actualización de datos YouTube">· datos {videosFreshness}</span>}
-            </span>
+        <section className="mb-4 rounded-2xl border border-border-subtle bg-card">
+          <header className="border-b border-border-subtle px-5 py-3">
+            <h2 className="text-sm font-semibold">Videos por altas atribuidas · Histórico</h2>
+            <p className="text-xs text-muted">{biz?.videoCutoff ? 'Polar USD · días cerrados antes del ' + biz.videoCutoff : 'Polar sin corte verificable'}.
+              {' '}Vistas y clics acumulados. SQL y conversión sin medición comparable.</p>
+          </header>
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead><tr>{['Video','Vistas','Retención','Clics','Altas','Retenido USD','Verificaciones antiguas'].map(t =>
+                <th key={t} className="px-3 py-2 first:text-left">{t}</th>)}</tr></thead>
+              <tbody>{videos.map(v => <tr key={v.video_id} className="border-t border-border-subtle">
+                <th className="px-3 py-2 text-left font-normal">{v.video_title}</th>
+                <td className="px-3">{v.yt_views == null ? 'Sin dato' : num(v.yt_views)}</td>
+                <td className="px-3">{v.retention_pct == null ? 'Sin dato' : v.retention_pct.toFixed(1) + '%'}</td>
+                <td className="px-3">{v.link_clicks == null ? 'Sin dato' : num(v.link_clicks)}</td>
+                <td className="px-3">{v.funnel_payments ?? 'Sin dato'}</td>
+                <td className="px-3">{v.funnel_revenue_cents == null ? 'Sin dato' : usd(v.funnel_revenue_cents / 100)}</td>
+                <td className="px-3 text-muted">{v.legacy_verifications ?? 'Sin dato'}</td>
+              </tr>)}</tbody>
+            </table>
           </div>
-
-          {loading && !biz ? (
-            <div className="flex items-center justify-center py-16 text-muted">
-              <Loader2 className="animate-spin" />
-            </div>
-          ) : (
-            <div className="divide-y divide-border-subtle">
-              <div className="hidden grid-cols-[1fr_repeat(5,5rem)] gap-2 px-5 py-2 text-[10px] uppercase tracking-wider text-muted md:grid">
-                <span>Video</span>
-                <span className="text-right">Views</span>
-                <span className="text-right">Retención</span>
-                <span className="text-right">Clicks</span>
-                <span className="text-right">SQL</span>
-                <span className="text-right">$ Rev</span>
-              </div>
-              {videos.map((v, i) => {
-                const conv = v.link_clicks > 0 ? v.funnel_payments / v.link_clicks : 0
-                const sqlPer1k = v.yt_views > 0 ? (v.funnel_payments / v.yt_views) * 1000 : 0
-                return (
-                  <div
-                    key={v.video_id}
-                    className="grid grid-cols-2 gap-2 px-5 py-3 md:grid-cols-[1fr_repeat(5,5rem)] md:items-center"
-                  >
-                    <div className="col-span-2 md:col-span-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted">{i + 1}</span>
-                        <span className="truncate text-sm text-foreground">{v.video_title}</span>
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-muted">
-                        {sqlPer1k.toFixed(2)} SQL / 1k views · conv {pct(conv)}
-                      </div>
-                    </div>
-                    <span className="text-right text-sm text-muted" title="YouTube views">
-                      <Eye size={11} className="mr-1 inline opacity-50" />{num(v.yt_views)}
-                    </span>
-                    <span className="text-right text-sm text-muted" title="Retención promedio (avg view %)">
-                      {v.retention_pct != null ? `${v.retention_pct.toFixed(0)}%` : <span className="text-muted/50">sin dato</span>}
-                    </span>
-                    <span className="text-right text-sm text-muted" title="Clicks al link del video">
-                      <MousePointerClick size={11} className="mr-1 inline opacity-50" />{num(v.link_clicks)}
-                    </span>
-                    <span className="text-right text-sm font-semibold text-foreground" title="Sales Qualified Leads (compras)">
-                      <ShoppingCart size={11} className="mr-1 inline opacity-50" />{v.funnel_payments}
-                    </span>
-                    <span className="text-right text-sm text-foreground/80">{usd(v.funnel_revenue_cents / 100)}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        <p className="mt-4 mb-8 text-xs text-muted">
-          El video con más views no siempre trae más SQL. Mira <span className="text-foreground/70">SQL / 1k views</span>:
-          ese es el contenido a reexplotar. Para profundizar: pídele a Levy &ldquo;analiza el rendimiento de mis videos&rdquo;.
+          {!videos.length && <p className="p-4 text-xs">{loading ? 'Leyendo histórico…' : 'Sin datos por video.'}</p>}
+          <p className="px-5 py-3 text-xs text-muted">Verificaciones de acceso anteriores al 7 sep 2026 · Señal obsoleta, excluida de altas e ingresos.</p>
+        </section>
+        <p className="mb-8 text-sm text-muted">
+          <a href="/bi" className="underline">Ver altas atribuidas por video en BI</a> · Polar confirma las altas. La cobertura es parcial.
         </p>
 
         {/* ── Afuera: intel de competencia ── */}
@@ -249,7 +221,7 @@ export function RadarView() {
           </span>
           <div>
             <h2 className="text-lg font-bold tracking-tight text-foreground leading-none">Afuera</h2>
-            <p className="text-[11px] text-muted mt-0.5">competencia en tiempo real · scan cada ~12h, enrich diario</p>
+            <p className="text-[11px] text-muted mt-0.5">Señales de la competencia</p>
           </div>
           {intel?.summary && (
             <div className="ml-auto flex items-center gap-4 text-[10px] text-muted/80 font-medium tabular-nums">
@@ -296,7 +268,7 @@ export function RadarView() {
                   className="flex w-full items-center gap-2 mb-2"
                 >
                   <Lightbulb size={13} className="text-primary" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">Oportunidades ML</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">Oportunidades ML · Histórico del modelo retirado</span>
                   <span className="text-[10px] text-muted/80 tabular-nums">{intel.opportunities.length}</span>
                   <div className="flex-1 h-px bg-card-hover" />
                   <span className="text-[10px] text-muted/60">{showOpps ? 'ocultar' : 'ver'}</span>
@@ -305,7 +277,7 @@ export function RadarView() {
                   <div className="space-y-2">
                     {intel.opportunities.slice(0, 12).map(video => <OpportunityCard key={video.id} video={video} />)}
                     <p className="text-[11px] text-muted px-1">
-                      Para convertir una oportunidad en idea o guión: dile a Levy &ldquo;conviérteme la oportunidad de [tema] en idea de video&rdquo;.
+                      Verifica la demanda reciente antes de elegir una idea. Las estimaciones de este archivo están obsoletas.
                     </p>
                   </div>
                 )}

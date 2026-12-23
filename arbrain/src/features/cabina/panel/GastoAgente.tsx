@@ -24,13 +24,14 @@ export function LineaConsumo({ t }: { t: Terminal }) {
 }
 
 /** Ficha: Modelo · Tokens · Contexto, cada uno solo si su fuente lo dice. */
-export function FichaConsumo({ t }: { t: Terminal }) {
+export function FichaConsumo({ t, soloContexto = false }: { t: Terminal; soloContexto?: boolean }) {
   const k = consumoDe(t)
   if (!k.modelo && k.tokens == null && k.ctxPct == null) return null
+  if (soloContexto && k.ctxPct == null) return null
   return <dl className={c.ficha} data-consumo>
-    {k.modelo && <div><dt>{tr('Modelo')}</dt><dd><span className={c.modelo}>{k.modelo}</span></dd></div>}
-    {k.esfuerzo && <div><dt>{tr('Esfuerzo')}</dt><dd>{nombreEsfuerzo(k.esfuerzo)}</dd></div>}
-    {k.tokens != null && <div><dt>{tr('Tokens consumidos')}</dt><dd>{k.tokens.toLocaleString(localeIntl())}</dd></div>}
+    {!soloContexto && k.modelo && <div><dt>{tr('Modelo')}</dt><dd><span className={c.modelo}>{k.modelo}</span></dd></div>}
+    {!soloContexto && k.esfuerzo && <div><dt>{tr('Esfuerzo')}</dt><dd>{nombreEsfuerzo(k.esfuerzo)}</dd></div>}
+    {!soloContexto && k.tokens != null && <div><dt>{tr('Tokens consumidos')}</dt><dd>{k.tokens.toLocaleString(localeIntl())}</dd></div>}
     {k.ctxPct != null && <div><dt>{tr('Contexto usado')}</dt><dd><Barra pct={k.ctxPct} />{k.ctxPct} %{k.ventana && <small>{tr('de {ventana}', { ventana: ventanaCorta(k.ventana) })}</small>}</dd></div>}
   </dl>
 }

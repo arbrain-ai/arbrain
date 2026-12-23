@@ -1,3 +1,5 @@
+import type { PuntoLectura } from '../features/chat/lib/punto-lectura'
+
 /**
  * Actualizar sin cortar (4 oct 2026, «quítame a mí del medio»).
  *
@@ -19,9 +21,14 @@ export const OCIO_PARA_APLICAR_MS = 120_000
 export const VIGENCIA_ESTADO_MS = 5 * 60_000
 export const CLAVE_ESTADO = 'arbrain:restaurar:v1'
 
+/** La última señal caduca por sí sola al cerrar una ventana, incluso si se cerró a la fuerza. */
+export const videoReciente = (marca: number, ahora: number) => marca > 0 && ahora >= marca && ahora - marca < OCIO_PARA_APLICAR_MS
+
 export interface SenalesSeguridad {
   /** Esta ventana tiene un stream de chat vivo (o un envío despachándose). */
   streamLocal: boolean
+  /** Hay un visor reproduciendo en esta u otra ventana. */
+  video?: boolean
   /** Turnos vivos de Daniel según el journal del daemon; null = no se pudo saber. */
   turnosServidor: number | null
   /** Subagentes / comandos en segundo plano vivos ligados a una conversación; null = sin lectura. */
@@ -32,11 +39,12 @@ export interface SenalesSeguridad {
   manual?: boolean
 }
 
-export type Veredicto = { seguro: true } | { seguro: false; razon: 'stream' | 'turno' | 'hijos' | 'uso' }
+export type Veredicto = { seguro: true } | { seguro: false; razon: 'stream' | 'turno' | 'hijos' | 'uso' | 'video' }
 
 export function momentoSeguro(s: SenalesSeguridad): Veredicto {
   // Pulsar «Reiniciar» a mano es una orden: el turno vive en el agent-server y la pantalla lo reengancha.
   if (s.manual) return { seguro: true }
+  if (s.video) return { seguro: false, razon: 'video' }
   if (s.streamLocal) return { seguro: false, razon: 'stream' }
   if ((s.turnosServidor ?? 0) > 0) return { seguro: false, razon: 'turno' }
   if ((s.hijosVivos ?? 0) > 0) return { seguro: false, razon: 'hijos' }
@@ -59,8 +67,8 @@ export interface EstadoUI {
   ruta: string
   /** Cuándo se guardó (ms). */
   ts: number
-  /** Scroll del hilo del chat: pegado al final, o a cuántos px del final. */
-  chat?: { alFinal: boolean; desdeAbajo: number }
+  /** Al recargar, la distancia al fondo solo es respaldo si no está la fila. */
+  chat?: { alFinal: boolean; desdeAbajo: number; punto?: PuntoLectura }
 }
 
 export function serializarEstado(e: EstadoUI): string {
@@ -76,6 +84,15 @@ export function leerEstado(raw: string | null, ahora = Date.now()): EstadoUI | n
     if (typeof v.ts !== 'number' || ahora - v.ts > VIGENCIA_ESTADO_MS || ahora < v.ts - 60_000) return null
     const chat = v.chat && typeof v.chat.desdeAbajo === 'number' && Number.isFinite(v.chat.desdeAbajo)
       ? { alFinal: !!v.chat.alFinal, desdeAbajo: Math.max(0, v.chat.desdeAbajo) } : undefined
+    const p = v.chat?.punto
+    if (chat && !chat.alFinal && p && typeof p.sesion === 'string' && typeof p.mensaje === 'string' && Number.isFinite(p.y)) {
+      const punto: PuntoLectura = { sesion: p.sesion, mensaje: p.mensaje, y: p.y }
+      if (p.bloque != null && Number.isInteger(p.bloque) && p.bloque >= 0 && Number.isFinite(p.yBloque)) {
+        punto.bloque = p.bloque
+        punto.yBloque = p.yBloque
+      }
+      return { ruta: v.ruta, ts: v.ts, chat: { ...chat, punto } }
+    }
     return { ruta: v.ruta, ts: v.ts, ...(chat ? { chat } : {}) }
   } catch { return null }
 }

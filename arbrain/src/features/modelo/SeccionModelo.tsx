@@ -1,4 +1,5 @@
 'use client'
+import { LogoArnes } from '@/shared/components/LogoArnes'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleDashed, KeyRound, Loader2, XCircle } from 'lucide-react'
 import { usePreferenciaMotor, type PreferenciaMotor } from './preferencia-store'
@@ -200,7 +201,7 @@ function FilaMotor({ motor }: { motor: EstadoMotor }) {
             <span className="text-[13px] font-semibold text-foreground">{tr(motor.titulo)}</span>
             <span className={`text-[11px] font-medium ${motor.disponible ? 'text-emerald-400' : 'text-gold'}`}>{tr(motor.etiqueta)}</span>
           </div>
-          <p className="mt-0.5 text-xs leading-snug text-muted">{tr(motor.detalle)}</p>
+          <p className="mt-0.5 text-xs leading-snug text-muted"><LogoArnes arnes={motor.arnes} tamano={14} className="mr-1" />{tr(motor.detalle)}</p>
           {motor.queFalta && (
             <p className="mt-2 rounded-lg border border-gold/30 bg-gold/10 px-3 py-2 text-xs leading-snug text-foreground/85" data-que-falta>
               <span className="font-semibold">{tr('Por qué está bloqueado:')} </span>{tr(motor.queFalta)}

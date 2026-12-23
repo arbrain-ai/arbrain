@@ -48,8 +48,9 @@ export function useGuardado(f: Fijada) {
   const [error, setError] = useState<string | null>(null)
   const entrada = data ? entradaDe(data.entradas, f) : undefined
   const guardada = optimista ?? (data ? !!entrada : !!f.guardada)
-  const alternar = async () => {
-    if (optimista !== null) return
+  /** Dice si quedó: el menú de la pestaña se cierra solo entonces (si falla, enseña la causa). */
+  const alternar = async (): Promise<boolean> => {
+    if (optimista !== null) return false
     const quiero = !guardada
     setOptimista(quiero); setError(null)
     try {
@@ -61,7 +62,8 @@ export function useGuardado(f: Fijada) {
       await releer(URL_ARCHIVERO)
       // La marca local decide si se cierra sola al cambiar de conversación: guardada, se queda.
       usePanelFijadas.getState().marcarGuardada(f.id, quiero)
-    } catch (e) { setError(e instanceof Error ? e.message : tr('No se pudo usar el archivero.')) }
+      return true
+    } catch (e) { setError(e instanceof Error ? e.message : tr('No se pudo usar el archivero.')); return false }
     finally { setOptimista(null) }
   }
   return { guardada, alternar, ocupado: optimista !== null, error }

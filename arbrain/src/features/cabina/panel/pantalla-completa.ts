@@ -79,9 +79,19 @@ export const scrollParaDistancia = (el: { scrollHeight: number; clientHeight: nu
  * las pestañas»; eligió que las pestañas suban a la franja de los botones de la ventana, como Chrome o Safari). En
  * pantalla completa la barra de título de macOS se vuelve transparente y sus tres botones bajan al centro de la tira.
  * Todo en puntos de pantalla (lo que da getBoundingClientRect bajo el zoom de la app).
+ * Las rutas sin cabecera propia conservan la barra del sistema al cerrar conversaciones.
  */
+export function filaDeVentana(o: {
+  movil: boolean; lienzo: boolean; enfoque: boolean; conversaciones: boolean; chat: boolean; biblioteca: boolean
+}) {
+  if (o.movil || o.lienzo) return null
+  if (o.enfoque) return 'panel'
+  if (o.conversaciones) return 'columna'
+  return o.chat && !o.biblioteca ? 'chat' : null
+}
+
 export const SEMAFOROS_X = 16
-/** Hueco a la izquierda de la cabecera fundida: los tres botones (16 + 2 × 20 + 14 ≈ 70) y aire antes de «Volver». */
+/** Hueco a la izquierda de la cabecera fundida: los tres botones (16 + 2 × 23 + 14 = 76) y aire antes de «Volver». */
 export const HUECO_SEMAFOROS = 84
 /** Centro vertical de la tira, que es donde van los botones; null si aún no hay cabecera medible. Redondeado a ¼ de punto
  *  para no repetir el pedido al shell por ruido de subpíxel. */
