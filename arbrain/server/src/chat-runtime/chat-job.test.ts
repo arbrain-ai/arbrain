@@ -58,6 +58,22 @@ describe('persisted chat envelope execution', () => {
     await executeChatJob(t.journal, t.record, () => {}, new AbortController().signal)
     expect(f.codex.mock.calls[0][9]).toEqual(codexSelection)
   })
+  it('Codex en la edición del alumno: la conversación viaja para la decisión tardía, y nada de delegar ni del relevo del dueño', async () => {
+    const codexSelection = { model: 'gpt-6-astra', effort: 'high', serviceTier: 'default' }
+    const turnoDe = async (edicion: string) => {
+      vi.stubEnv('ARBRAIN_EDICION', edicion); f.codex.mockClear()
+      db.close(); db = new Database(':memory:')
+      const t = turn('codex', { codexSelection })
+      await executeChatJob(t.journal, t.record, () => {}, new AbortController().signal)
+      return f.codex.mock.calls[0][12]
+    }
+    try {
+      expect(await turnoDe('cliente')).toEqual({ conversacion: { owner: 'owner', account: 'codex', conversationId: 'chat' } })
+      const original = await turnoDe('original')
+      expect(original).toMatchObject({ origen: { owner: 'owner', account: 'codex', conversationId: 'chat', turnoOrigen: 'turn' } })
+      expect(original).not.toHaveProperty('conversacion')
+    } finally { vi.unstubAllEnvs() }
+  })
   it('starts a fresh Claude process for first-message edits and journals late observations', async () => {
     f.getSession.mockReturnValue('old-claude-thread')
     f.rewind.mockResolvedValueOnce({ found: true, checkpointUuid: undefined })

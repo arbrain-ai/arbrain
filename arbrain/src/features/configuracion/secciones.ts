@@ -9,7 +9,7 @@ import { tr, trMarca, trMarcas } from '@/shared/i18n/tr'
 
 const CLIENTE = esEdicionCliente()
 
-export type IdSeccion = 'norte' | 'equipo' | 'clientes' | 'oferta' | 'embudo' | 'modelo' | 'apariencia' | 'cuenta' | 'avisos' | 'mac' | 'atajos' | 'panel' | 'llaves' | 'voz' | 'sinfiltro' | 'privacidad' | 'seguridad' | 'telefono' | 'maquinas' | 'autonomia' | 'directo' | 'idioma' | 'mejoras' | 'google'
+export type IdSeccion = 'norte' | 'equipo' | 'clientes' | 'oferta' | 'embudo' | 'modelo' | 'apariencia' | 'cuenta' | 'avisos' | 'mac' | 'atajos' | 'panel' | 'llaves' | 'voz' | 'sinfiltro' | 'privacidad' | 'seguridad' | 'telefono' | 'maquinas' | 'autonomia' | 'directo' | 'idioma' | 'mejoras' | 'google' | 'ayuda'
 
 export interface DefSeccion { id: IdSeccion; nombre: string; detalle: string; ajustes: string[] }
 export interface DefGrupo { id: string; titulo: string; secciones: IdSeccion[] }
@@ -51,6 +51,8 @@ const TODAS: ReadonlyArray<DefSeccion> = [
   // Sin Tailscale (3 nov 2026): QR, «Listo desde…» y la dirección privada por el relay de Arbrain (scripts/servidor/conectar.mjs).
   { id: 'telefono', nombre: trMarca('Teléfono'), detalle: trMarca('Tu Levy en tu celular: escanea el QR, sin instalar nada'), ajustes: trMarcas(['Teléfono', 'Tu cerebro en el teléfono', 'Tu Levy en el teléfono', 'Celular', 'iPhone', 'Android', 'Código QR', 'Escanear con tu teléfono', 'Dirección privada', 'Cerrar sesión en todos los teléfonos', 'Código para entrar', 'Pantalla de inicio', 'App en el teléfono', 'Tailscale']) },
   { id: 'maquinas', nombre: trMarca('Máquinas'), detalle: trMarca('Dónde corre tu Levy: esta computadora y tu servidor'), ajustes: trMarcas(['Máquinas', 'Esta computadora', 'Mi servidor', 'Otra computadora', 'Agregar otra máquina', 'Unir a mi cuenta', 'Abrir otra máquina']) },
+  // Ayuda del alumno (23 dic 2026): el manual interactivo de su cerebro y Levy como tutor (features/cabina/panel/manual-cerebro.ts).
+  { id: 'ayuda', nombre: trMarca('Ayuda'), detalle: trMarca('Cómo funciona tu cerebro: el manual interactivo y Levy como tutor'), ajustes: trMarcas(['Ayuda', 'Manual', 'Manual del cerebro', 'Manual interactivo', 'Cómo funciona', 'Tutor', 'Aprender', 'Ingeniería del contexto', 'Anatomía de un Cerebro Artificial']) },
   { id: 'privacidad', nombre: trMarca('Privacidad'), detalle: trMarca('Monitoreo del programa y documentos legales'), ajustes: trMarcas(['Monitoreo de cohorte', 'Compartir mi avance', 'Qué se envía', 'Aviso de privacidad', 'Términos de uso', 'Licencia']) },
 ]
 
@@ -68,7 +70,7 @@ const GRUPOS_ORIGINAL: ReadonlyArray<DefGrupo> = [
  */
 const GRUPOS_CLIENTE: ReadonlyArray<DefGrupo> = [
   { id: 'tu', titulo: trMarca('Tú'), secciones: ['llaves', 'idioma', 'voz', 'sinfiltro', 'telefono', 'maquinas', 'google', 'avisos', 'seguridad', 'privacidad', 'apariencia'] },
-  { id: 'arbrain', titulo: 'Arbrain', secciones: ['modelo', 'panel', 'atajos', 'mejoras'] },
+  { id: 'arbrain', titulo: 'Arbrain', secciones: ['ayuda', 'modelo', 'panel', 'atajos', 'mejoras'] },
   { id: 'computadora', titulo: trMarca('Esta computadora'), secciones: ['mac'] },
 ]
 
@@ -80,7 +82,7 @@ export const SECCIONES: ReadonlyArray<DefSeccion> = TODAS.filter((d) => GRUPOS.s
 export const SECCION_INICIAL: IdSeccion = CLIENTE ? 'llaves' : 'cuenta'
 
 /** Enlaces viejos que siguen vivos: `permisos` → Mac y sistema (en la edición cliente, Permisos y seguridad), `modelos` → Modelos, `notificaciones` → Notificaciones (id `avisos`). `labels` se fue al Board. */
-const ALIAS: Record<string, IdSeccion> = { notificaciones: 'avisos', permisos: CLIENTE ? 'seguridad' : 'mac', modelos: 'modelo', general: 'apariencia', teclado: 'atajos', 'en-directo': 'directo', stream: 'directo', language: 'idioma', lenguaje: 'idioma' }
+const ALIAS: Record<string, IdSeccion> = { notificaciones: 'avisos', permisos: CLIENTE ? 'seguridad' : 'mac', modelos: 'modelo', general: 'apariencia', teclado: 'atajos', 'en-directo': 'directo', stream: 'directo', language: 'idioma', lenguaje: 'idioma', help: 'ayuda', manual: 'ayuda' }
 
 export const defDe = (id: IdSeccion): DefSeccion => TODAS.find((s) => s.id === id)!
 

@@ -9060,5 +9060,22 @@
  "No se pudo leer Antigravity: {motivo}": "Could not read Antigravity: {motivo}",
  "Antigravity no respondió a tiempo (agy models).": "Antigravity did not respond in time (agy models).",
  "agy models falló: {motivo}": "agy models failed: {motivo}",
- "Pon tu llave de abliteration.ai en Ajustes › Sin filtro.": "Add your abliteration.ai key in Settings › Unfiltered."
+ "Pon tu llave de abliteration.ai en Ajustes › Sin filtro.": "Add your abliteration.ai key in Settings › Unfiltered.",
+ "Ayuda": "Help",
+ "Ayuda: cómo funciona tu cerebro": "Help: how your brain works",
+ "Cómo funciona tu cerebro: el manual interactivo y Levy como tutor": "How your brain works: the interactive manual, with Levy as your tutor",
+ "Manual": "Manual",
+ "Manual del cerebro": "Brain manual",
+ "Manual interactivo": "Interactive manual",
+ "Cómo funciona": "How it works",
+ "Tutor": "Tutor",
+ "Aprender": "Learn",
+ "Ingeniería del contexto": "Context engineering",
+ "Anatomía de un Cerebro Artificial": "Anatomy of an Artificial Brain",
+ "El manual de tu cerebro": "Your brain’s manual",
+ "Un manual que se toca: qué pasa entre tu mensaje y la respuesta de Levy, y cómo darle el contexto para que decida bien por ti. Es una simulación: funciona sin internet y no lee nada tuyo.": "A manual you can touch: what happens between your message and Levy’s answer, and how to give him the context to decide well for you. It’s a simulation: it works offline and reads nothing of yours. The manual is in Spanish; Levy guides you in English.",
+ "Abrir el manual": "Open the manual",
+ "Analiza cómo funciona mi cerebro artificial": "Analyze how my artificial brain works",
+ "Que Levy me lo enseñe": "Have Levy teach me",
+ "Con Levy partes de una decisión real tuya, una pregunta a la vez, y puedes saltar la que quieras. El botón te deja el mensaje escrito; tú lo envías. El manual también está en el libro junto a tu nombre, al pie de la barra izquierda.": "With Levy you start from a real decision of yours, one question at a time, and you can skip any of them. The button leaves the message written; you send it. The manual is also in the book next to your name, at the bottom of the left sidebar."
 }

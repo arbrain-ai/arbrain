@@ -98,6 +98,11 @@ jobs:
           test ! -d node_modules || { echo "::error::instaló dependencias aunque tenía el programa"; exit 1; }
           echo "Instalación con el programa ya compilado (${{ matrix.plat }}): $(( $(date +%s) - inicio )) s hasta corriendo y E2E" >> "$GITHUB_STEP_SUMMARY"
 
+      # Ninguna otra prueba usa la pieza del daemon que abre programas (cross-spawn). Va antes de subir: sin ella no hay paquete.
+      - name: Abrir programas con la pieza del paquete
+        shell: bash
+        run: node arbrain/empaquetado/ci/smoke/abre-programas.mjs "$RUNNER_TEMP/prueba/datos/programa/v$(cat VERSION)-${{ matrix.plat }}/daemon"
+
       - name: Subir el paquete
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -101,6 +101,9 @@ Levy usa tu computadora y la web por ti en macOS y Windows. Viene apagado y siem
 </tr>
 </table>
 
+**¿Quieres verlo por dentro?** Ya instalado, dile a Levy «analiza cómo funciona mi cerebro artificial». Abre su manual
+interactivo y te lo enseña con una decisión tuya, una pregunta a la vez.
+
 ## Instalar
 
 Funciona en macOS, Windows y Linux. **No tienes que instalar nada antes:** Claude Code se encarga de Git, Node y

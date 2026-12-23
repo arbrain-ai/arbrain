@@ -4,6 +4,25 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.35 · 23 dic 2026 · Levy te enseña cómo funciona tu cerebro
+
+**Qué trae**
+
+- **El manual interactivo de tu cerebro.** «Anatomía de un Cerebro Artificial» te deja tocar lo que pasa entre tu mensaje y
+  la respuesta de Levy: qué recuerda, de dónde saca tu agenda y hasta dónde llega su permiso. Trae el capítulo de
+  ingeniería del contexto, con cuatro modelos (persona, sistema, realidad y filosofía) y diez principios para practicar.
+  Funciona sin internet y no lee nada tuyo.
+- **Levy es tu tutor.** Dile «analiza cómo funciona mi cerebro artificial» o «¿cómo funcionas?». Abre el manual, revisa qué
+  sabe hoy de ti y qué le falta, y te enseña con una decisión real tuya, una pregunta a la vez. Puedes decir «salta» cuando
+  quieras. Tus respuestas no entran a tu memoria ni cambian tus permisos sin tu sí.
+- **Dónde está.** En el libro junto a tu nombre, al pie de la barra izquierda, y en Ajustes › Ayuda. La primera vez, Levy te
+  lo ofrece en el chat como novedad.
+- **Una pieza de seguridad para Windows.** Arbrain incluye `cross-spawn`, una pieza que abre programas. Su autor corrigió
+  tres avisos de seguridad que solo afectan a Windows, uno de ellos crítico. Esta versión trae la pieza corregida.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Al terminar, abre una conversación nueva y dile «analiza
+cómo funciona mi cerebro artificial».
+
 ## v0.2.34 · 23 dic 2026 · Más espacio para tu conversación y ChatGPT que sí responde
 
 **Qué trae**

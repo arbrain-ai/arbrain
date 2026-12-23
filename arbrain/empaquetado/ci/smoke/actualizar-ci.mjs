@@ -179,6 +179,16 @@ function loMioIntacto(etapa) {
   igual(git(A, 'status', '--porcelain', '-uall'), '', `${etapa}: git status limpio`)
   igual(git(A, 'branch', '--show-current'), 'mi-arbrain', `${etapa}: en mi-arbrain`)
 }
+/** v0.2.35: el manual del cerebro llega entero y la frase del alumno lleva a la guía con la que su Levy se lo enseña. */
+function elManualLlego(etapa) {
+  const rel = 'arbrain/cerebro/manuales/anatomia', lf = (t) => t.replace(/\r\n/g, '\n')
+  for (const ext of ['html', 'md']) verdad(existsSync(join(A, `${rel}.${ext}`)) && lf(readFileSync(join(A, `${rel}.${ext}`), 'utf8')) === lf(mostrar(CC, `${rel}.${ext}`)), `${etapa}: ${rel}.${ext} entero`)
+  for (const frase of ['analiza cómo funciona mi cerebro artificial', 'abre el manual del cerebro', '¿cómo funcionas?']) {
+    const r = cmd(PY, ['.claude/hooks/intent-context.py', frase], { cwd: A, env: { ...process.env, PYTHONUTF8: '1' } })
+    verdad(r.stdout.includes(`${rel}.md`) && !r.stdout.includes('RUTA AUSENTE'), `${etapa}: «${frase}» lleva a la guía del tutor`)
+  }
+  verdad(readFileSync(join(A, 'CLAUDE.md'), 'utf8').includes(`${rel}.md`), `${etapa}: el contrato de su Levy la nombra`)
+}
 const actualizar = (args, env = {}) => {
   const r = cmd(process.execPath, ['arbrain/scripts/actualizar.mjs', ...args], { cwd: A, ok: false, env: { ...process.env, ...env } })
   const s = (r.stdout || '') + (r.stderr || '')
@@ -247,6 +257,7 @@ igual(readFileSync(join(A, 'VERSION'), 'utf8').trim(), VC, `salto 1: VERSION ${V
 igual(actualizar(['estado']).k.VERSION_CORRIENDO, VC, `salto 1: el servidor corre la ${VC}`)
 verdad(git(A, 'branch', '--list', 'respaldo/*') !== '', 'salto 1: rama de respaldo')
 loMioIntacto('salto 1')
+elManualLlego('salto 1')
 
 // ── 4. Del candidato a la siguiente en un paso, desde un turno que muere ────────────────────────────────────────
 
@@ -314,9 +325,10 @@ igual(readFileSync(join(A, 'VERSION'), 'utf8').trim(), VS, `salto 2: VERSION ${V
 verdad(existsSync(join(A, REF_NUEVA)), 'salto 2: llegó lo del autor')
 verdad(readFileSync(join(A, '.claude/memory/project/pendiente.md'), 'utf8').includes('otra línea'), 'salto 2: la nota sin guardar quedó guardada')
 loMioIntacto('salto 2')
+elManualLlego('salto 2')
 igual(actualizar(['revisar']).k.ESTADO, 'AL_DIA', 'salto 2: ya al día')
 
 log('apago Arbrain')
-cmd(process.execPath, ['arbrain/scripts/servidor.mjs', 'detener'], { cwd: join(A, 'arbrain'), ok: false })
+cmd(process.execPath, ['scripts/servidor.mjs', 'detener'], { cwd: join(A, 'arbrain'), ok: false })
 copiarLogs()
 log(`TODO OK desde ${DESDE}${SERVIDOR ? ' (servidor sin main)' : ''}`)

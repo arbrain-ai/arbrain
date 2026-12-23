@@ -24,7 +24,7 @@ How it's written:
   only get the rest, as “What's new”.
 - \`<!-- mostrar: <destino> -->\` right below the title opens that panel when the chapter arrives. Destinations:
   \`calendario\`, \`calendario:semana\`, \`calendario:mes\`, \`tareas\`, \`taller\`, \`taller:rutinas\`, \`taller:memoria\`,
-  \`taller:maquina\`, \`ajustes\`, \`ajustes:llaves\`, \`ajustes:voz\`, \`ajustes:seguridad\`, \`ajustes:privacidad\`,
+  \`taller:maquina\`, \`manual\`, \`ajustes\`, \`ajustes:llaves\`, \`ajustes:voz\`, \`ajustes:seguridad\`, \`ajustes:privacidad\`,
   \`ajustes:telefono\`.
 - \`{{manuales}}\` is filled with the titles from the guides index; \`{{rutinas}}\`, with your real routines (Workshop ›
   Routines); \`{{nombre}}\`, with your first name.
@@ -105,6 +105,18 @@ The ones you have:
 {{manuales}}
 
 Ask me like this: “walk me through connecting my Google Calendar”.
+
+## anatomia · How your brain works
+<!-- mostrar: manual -->
+
+I just opened a manual you can touch. It shows what happens between your message and my answer: what I remember, where I
+get your schedule and how far my permission goes. It's a simulation: it doesn't read or change anything of yours. The
+manual is in Spanish; I'll guide you in English.
+
+Want me to teach it to you? Tell me **“analyze how my artificial brain works”**. We start with a real decision of yours,
+one question at a time, and you can skip any of them. That's how I learn to decide like you.
+
+Whenever you want it again, it's in **Help**: the book next to your name, at the bottom of the left sidebar.
 
 ## rutinas · Your routines
 <!-- mostrar: taller:rutinas -->

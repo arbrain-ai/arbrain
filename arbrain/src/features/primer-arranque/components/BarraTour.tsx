@@ -46,8 +46,12 @@ export function BarraTour({ sesionId, onMensaje, onEnCurso }: {
       if (!r.ok) throw new Error(j.error ?? tr('No pude seguir con el recorrido.'))
       setPlan(j.plan ?? null)
       if (j.mensaje) {
-        // Sin conversación abierta, el capítulo nació en una nueva: se abre ahí.
-        if (j.sesion && j.sesion !== sesionId) { window.location.replace(`/chat?session=${encodeURIComponent(j.sesion)}`); return }
+        // Sin conversación abierta, el capítulo nació en una nueva: se abre ahí, con su panel ya guardado (23 dic 2026: la única
+        // novedad de una versión no llega a tener «Muéstramelo», así que lo que dice que abrió tiene que estar abierto).
+        if (j.sesion && j.sesion !== sesionId) {
+          if (mostrarDestino(j.mensaje.metadata.mostrar)) await new Promise(r => setTimeout(r, 250))
+          window.location.replace(`/chat?session=${encodeURIComponent(j.sesion)}`); return
+        }
         onMensaje(j.mensaje)
         mostrarDestino(j.mensaje.metadata.mostrar)
       }

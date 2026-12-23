@@ -88,6 +88,8 @@ ROUTES = [
      ['.claude/skills/autoresearch/SKILL.md']),
     ('Sistema viable', ['sistema viable', 'stafford beer', 'vsm', 'mi negocio como sistema'],
      ['.claude/skills/sistema-viable/SKILL.md']),
+    ('Cómo funciona su cerebro (manual interactivo y tutor)', ['como funcionas', 'como funciona levy', 'como funciona arbrain', 'como funciona mi arbrain', 'como funciona mi cerebro', 'como funciona tu cerebro', 'como funciona el cerebro artificial', 'como funciona un cerebro artificial', 'como funciona esto por dentro', 'que pasa entre mi mensaje y tu respuesta', 'analiza mi cerebro', 'analiza el cerebro artificial', 'explicame mi cerebro', 'ensename mi cerebro', 'manual del cerebro', 'manual de mi cerebro', 'manual de tu cerebro', 'el manual interactivo', 'anatomia de un cerebro artificial', 'anatomia del cerebro artificial', 'anatomia de mi cerebro', 'ingenieria del contexto', 'ingenieria de contexto', 'tutor del cerebro', 'tutor de mi cerebro', 'retoma la leccion', 'how do you work', 'how my artificial brain works', 'how does my artificial brain work', 'brain manual', 'resume the lesson'],
+     ['arbrain/cerebro/manuales/anatomia.md']),
     ('Operación del sistema', ['arbrain', 'artificial brain', 'cerebro artificial', 'como funciona mi sistema', 'no responde levy', 'mis llaves', 'progressive disclosure', 'arbol de archivos'],
      ['.claude/skills/artificial-brain/SKILL.md', '.claude/references/operacion-por-intencion.md']),
     ('Auditoría', ['audita el sistema', 'os audit', 'punteros rotos', 'limpia el sistema'],

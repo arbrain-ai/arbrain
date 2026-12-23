@@ -2,7 +2,7 @@
 
 Esta carpeta es para ti, Levy, y para el dueño. Aquí está cómo conectar sus cuentas (calendario, correo,
 tareas), cómo encender que uses su computadora (en Mac, Windows y Linux, desde Claude Code, Codex o la app
-Arbrain) y cómo funcionan tu personalidad, su retrato y su memoria. **El dueño conecta sus cuentas él mismo; tú lo
+Arbrain) y cómo funcionan su cerebro, tu personalidad, su retrato y su memoria. **El dueño conecta sus cuentas él mismo; tú lo
 guías paso a paso.** Nunca le pidas una contraseña, un token o un código en el chat.
 
 Dónde vive esta carpeta: en la app Arbrain, `arbrain/cerebro/manuales/`; si el cerebro se instaló con el prompt de
@@ -30,6 +30,7 @@ El texto de cada enlace es el título del manual: así se lo nombras al dueño (
 
 | Quiere… | Manual | Mac | Windows | Linux |
 |---|---|---|---|---|
+| Entender cómo funciona su cerebro artificial, con el manual interactivo y tú de tutor («¿cómo funcionas?») | [Cómo funciona tu cerebro](anatomia.md) | sí | sí | sí |
 | Preparar la computadora (terminal, Homebrew o winget, Python, git) | [Preparar tu computadora](preparar-tu-computadora.md) | sí | sí | sí |
 | Conectar Google Calendar, Drive y Gmail (en la app: Ajustes › Google). Ya conectado, el día a día (correo, agenda, huecos, borradores) es la skill `google-workspace` | [Google Calendar, Drive y Gmail](google-calendar-gmail.md) | sí | sí | sí |
 | Que su día (`now.md`) traiga su Google Calendar y su Todoist | [Tu día sincronizado con tu calendario y tus tareas](now-sincronizado.md) | sí | sí | sí |
