@@ -249,5 +249,5 @@ export function textoCapitulo(c: Capitulo, datos: { manuales?: string; rutinas?:
 export const FUENTE_TOUR = 'tour-bienvenida'
 
 /** Destinos de `mostrar` que entiende el chat (lib/tour-mostrar.ts). Un destino desconocido no abre nada. */
-export const DESTINOS_MOSTRAR = ['calendario', 'calendario:semana', 'calendario:mes', 'tareas', 'taller', 'taller:terminales', 'taller:rutinas', 'taller:memoria', 'taller:maquina', 'ajustes', 'ajustes:llaves', 'ajustes:voz', 'ajustes:seguridad', 'ajustes:privacidad', 'ajustes:telefono'] as const
+export const DESTINOS_MOSTRAR = ['calendario', 'calendario:semana', 'calendario:mes', 'tareas', 'taller', 'taller:terminales', 'taller:rutinas', 'taller:memoria', 'taller:maquina', 'manual', 'ajustes', 'ajustes:llaves', 'ajustes:voz', 'ajustes:seguridad', 'ajustes:privacidad', 'ajustes:telefono'] as const
 export const destinoValido = (d: string | null | undefined): boolean => !!d && (DESTINOS_MOSTRAR as readonly string[]).includes(d)

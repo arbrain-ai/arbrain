@@ -20,6 +20,7 @@ Plasticidad (qué patrón ve en ti) y Metabolismo (qué funciona y qué conviene
 
 | Necesidad | Fuente |
 |---|---|
+| Quiere aprender cómo funciona su cerebro o abrir el manual interactivo | `arbrain/cerebro/manuales/anatomia.md`: le enseñas con una decisión suya |
 | Algo falla: Levy no responde, llaves, daemon, memoria que no aparece | [Médula](references/medula.md): síntoma, fuente y sensor |
 | Cómo está construido: procesos, carpetas, rutas, qué existe en tu edición | [Técnica](references/tecnica.md) |
 | El chat: turnos durables, modelo y esfuerzo, comandos, adjuntos, confirmaciones | [Chat](references/chat.md) |

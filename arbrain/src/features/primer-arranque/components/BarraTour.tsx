@@ -38,6 +38,16 @@ export function BarraTour({ sesionId, onMensaje, onEnCurso }: {
 
   useEffect(() => { onEnCurso?.(!!plan?.enCurso && !plan.pausado) }, [plan, onEnCurso])
 
+  // Aterrizaje de un capítulo que nació en esta conversación (23 dic 2026): `&mostrar=<destino>` abre su panel y se consume.
+  // Antes solo quedaba el texto: la única novedad de una versión no llega a tener «Muéstramelo», y decía haber abierto algo.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), destino = q.get('mostrar')
+    if (!destino) return
+    q.delete('mostrar')
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${q.size ? `?${q}` : ''}${window.location.hash}`)
+    mostrarDestino(destino)
+  }, [])
+
   const pedir = useCallback(async (accion: 'siguiente' | 'pausar' | 'saltar') => {
     setOcupado(true); setError(null)
     try {
@@ -46,8 +56,11 @@ export function BarraTour({ sesionId, onMensaje, onEnCurso }: {
       if (!r.ok) throw new Error(j.error ?? tr('No pude seguir con el recorrido.'))
       setPlan(j.plan ?? null)
       if (j.mensaje) {
-        // Sin conversación abierta, el capítulo nació en una nueva: se abre ahí.
-        if (j.sesion && j.sesion !== sesionId) { window.location.replace(`/chat?session=${encodeURIComponent(j.sesion)}`); return }
+        // Sin conversación abierta, el capítulo nació en una nueva: se abre ahí y su panel, al llegar (`mostrar`, arriba).
+        if (j.sesion && j.sesion !== sesionId) {
+          const destino = j.mensaje.metadata.mostrar
+          window.location.replace(`/chat?session=${encodeURIComponent(j.sesion)}${destino ? `&mostrar=${encodeURIComponent(destino)}` : ''}`); return
+        }
         onMensaje(j.mensaje)
         mostrarDestino(j.mensaje.metadata.mostrar)
       }

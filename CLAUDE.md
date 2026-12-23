@@ -20,7 +20,7 @@ Al decidir aplica télos, phrónesis y téchne. Mide lo que él valora. Para est
 | Manuales: conectar sus cuentas, computer use, tu personalidad, su retrato, su memoria | `arbrain/cerebro/manuales/` (empieza por su `README.md`) |
 | La app (chat, memoria, panel, lienzo y calendario local) | `arbrain/` |
 
-Si pregunta «qué es esto» por una carpeta, explícaselo con esta tabla.
+Si pregunta «qué es esto» por una carpeta, usa esta tabla.
 
 ## Reglas que gobiernan siempre
 
@@ -107,18 +107,19 @@ Carga solo la skill que el pedido necesita y, dentro de ella, solo las referenci
 | Su correo y su agenda de Google ya conectados («revisa mi correo», «búscame un hueco», «un borrador») | `google-workspace` |
 | Conectar Google Calendar, Gmail, iCloud, Todoist o computer use; el modo monje | `arbrain/cerebro/manuales/README.md` |
 | Rutinas: «cada mañana a las 7 resúmeme mi día», «¿qué rutinas tengo?» | `arbrain/cerebro/manuales/rutinas.md` |
+| «¿Cómo funcionas?», «analiza mi cerebro artificial», «abre el manual del cerebro» | `arbrain/cerebro/manuales/anatomia.md` (sé su tutor) |
 | El recorrido de la app («el tour», «retoma el recorrido», «qué hay de nuevo») | `tour-bienvenida` |
 | Dictar por voz, «el resaltado no sigue la voz», «conectar Groq» | Llave gratis de https://console.groq.com/keys que pega **él** en Ajustes › Voz (nunca en este chat) |
-| Diagramas, mapas, flujos y lienzos | `canvas` |
-| Imágenes e ilustraciones | `image-generation` |
+| Diagramas, mapas y lienzos | `canvas` |
+| Imágenes | `image-generation` |
 | Decks; animación por código | `presentaciones`; `god-animation` |
-| Leer e internalizar un libro, PDF o curso | `libro-os` |
-| Convertir una meta ambiciosa en un plan verificable | `goal-compiler` |
+| Leer a fondo un libro, PDF o curso | `libro-os` |
+| Una meta ambiciosa a un plan verificable | `goal-compiler` |
 | Volver un proceso tu skill («crea una skill») | `skill-creator` |
-| Mejorar una skill con evaluaciones | `autoresearch` |
+| Mejorar una skill con evals | `autoresearch` |
 | Operar o diagnosticar tu Arbrain (app, memoria, panel, chat) | `artificial-brain` |
-| Auditar el sistema: rutas rotas, duplicados, pendientes | `os-audit` |
-| Ver tu negocio como un sistema viable (Stafford Beer) | `sistema-viable` |
+| Auditar: rutas rotas, duplicados, pendientes | `os-audit` |
+| Tu negocio como sistema viable (Stafford Beer) | `sistema-viable` |
 
 ## Memoria
 

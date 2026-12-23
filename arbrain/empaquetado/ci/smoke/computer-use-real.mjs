@@ -156,7 +156,9 @@ try {
   const llamar = async (name, args) => {
     const pendiente = rpc('tools/call', { name, arguments: args })
     let listo = false; pendiente.then(() => { listo = true }, () => { listo = true })
-    for (let i = 0; i < 40 && !listo; i++) {
+    // 23 dic 2026: la primera vez en Windows el ayudante de las manos se compila antes de pedir el permiso (12 s en un equipo
+    // lento de GitHub); con una ventana fija de 10 s nadie tocaba «Siempre» y la prueba fallaba sin que fallara el producto.
+    while (!listo) {
       await new Promise(r => setTimeout(r, 250))
       const l = await json(await app('/manos/apps'))
       for (const pe of l.pendientes ?? []) await app('/manos/apps/resolver', { method: 'POST', confirmar: true, body: JSON.stringify({ id: pe.id, decision: 'siempre' }) })

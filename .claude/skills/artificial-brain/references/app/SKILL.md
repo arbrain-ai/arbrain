@@ -51,6 +51,7 @@ imprimen): `MC_SERVER_PORT`, `MISSION_CONTROL_ORIGIN`, `ARBRAIN_PASE_AGENTE` (Be
 | Voz | **Dictar** con el micrófono (su llave gratis de Groq, en Ajustes › Voz) y **Escuchar** en cada respuesta: la lee en voz alta, con su llave de LemonFox si la tiene o con la mejor voz del sistema | Ajustes › Voz |
 | Teléfono | Su Arbrain en el celular por su red privada de Tailscale («Pon mi cerebro en mi teléfono») | Ajustes › Tu cerebro en el teléfono |
 | Avisos al teléfono | Con su Arbrain en el teléfono: le llega un aviso cuando Levy espera su decisión, cuando una rutina terminó sola y cuando una respuesta larga terminó con la app cerrada. Se activan **en el teléfono** (Ajustes › Notificaciones › Activar y «Enviarme una prueba») | Ajustes › Notificaciones |
+| Ayuda | El libro al pie de la barra izquierda, junto a su nombre: abre en el panel el manual interactivo «Anatomía de un Cerebro Artificial». Contigo de tutor: «analiza cómo funciona mi cerebro artificial» | `arbrain/cerebro/manuales/anatomia.md` |
 | Ajustes | Tú: Llaves, Voz, Tu cerebro en el teléfono, Notificaciones, Permisos y seguridad, Privacidad, Apariencia. Arbrain: Modelos, Panel, Atajos. Esta computadora (computer use y permisos del sistema) | Este archivo |
 | Datos locales | Qué tablas guarda la app y dónde | [references/schema.md](references/schema.md) |
 
