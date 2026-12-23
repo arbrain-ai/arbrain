@@ -22,7 +22,7 @@
     "@supabase/supabase-js": "^2.103.0",
     "ai": "7.0.107",
     "better-sqlite3": "^12.11.1",
-    "cron-parser": "^4.9.0",
+    "cron-parser": "^5.10.1",
     "pino": "^9.5.0",
     "pino-pretty": "^13.0.0",
     "ws": "^8.20.0",
