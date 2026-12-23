@@ -1,16 +1,16 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "7063f57e1b1b683abf97e4c4f61f1caea722de8b",
-    "commit": "7063f57e1b1b683abf97e4c4f61f1caea722de8b",
-    "fecha": "2026-12-23T10:46:09-06:00"
+    "ref": "536e5a817ffff874fa01cc6a4e6bcabb7edf1a04",
+    "commit": "536e5a817ffff874fa01cc6a4e6bcabb7edf1a04",
+    "fecha": "2026-12-23T14:20:36-06:00"
   },
-  "version": "0.2.34",
+  "version": "0.2.35",
   "allowlist": {
     "ruta": "docs/builds/empaquetado-2026-10-11/allowlist.yaml",
     "sha256": "eee61beda1f9f5b0d6b37bc99d39cdea878b831b7988341895205d3b609a54f4"
   },
-  "conteo": 4149,
+  "conteo": 4150,
   "archivos": {
     ".agents/skills": {
       "enlace": "../.claude/skills",
@@ -1617,8 +1617,8 @@
       "origen": "arbrain/empaquetado/ci/github/firmas-permitidas"
     },
     ".github/workflows/actualizar.yml": {
-      "sha256": "f02c03dbe82c10ce0eece4306b50dc1539c3173ccedfa6c2be4b60d97f1a4fef",
-      "bytes": 3855,
+      "sha256": "044e8f1ffeb2f884bbea087e739e59475c7fa505af4fe5a5402d07c7e9a8d1dd",
+      "bytes": 4040,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/workflows/actualizar.yml"
     },
@@ -1665,8 +1665,8 @@
       "origen": "arbrain/empaquetado/ci/workflows/procedencia.yml"
     },
     ".github/workflows/programa.yml": {
-      "sha256": "46e7e771d3fa8a42726c33d3923e19e671cf83016270abd8ba003856a0d0f507",
-      "bytes": 6146,
+      "sha256": "1d90f347ad3f815fa9c67b49428bb0cfea3c1efcded3ab618c22f27ed459b854",
+      "bytes": 6497,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/workflows/programa.yml"
     },
@@ -1705,14 +1705,14 @@
       "origen": "allowlist:enlaces"
     },
     "CAPAS.json": {
-      "sha256": "52bb3b46c1f0cbccb9ea9787b39e9c756926f818d021cd052e7318091b6ddc1f",
+      "sha256": "b6d16cc21ee9faaace740a0755ca080007c00f42d6bfa9659e302be72a76390d",
       "bytes": 1657,
       "modo": "644",
       "origen": "distribucion:CAPAS.json"
     },
     "CHANGELOG.md": {
-      "sha256": "57483c5b9904b21e287fb35d85d61db578e5160af4eb4fc7ff21443fee214a8a",
-      "bytes": 108223,
+      "sha256": "742432ac2635b8052b5bdb7d9521285eb40ec02f6bf8e8debfaeb514c65bf747",
+      "bytes": 108638,
       "modo": "644",
       "origen": "distribucion:CHANGELOG.md"
     },
@@ -1765,7 +1765,7 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/TELEFONO.plantilla.md"
     },
     "VERSION": {
-      "sha256": "99652c7258cbcff31de3d74dd4e718c4c389d3f85fba120543be007d1bc473f8",
+      "sha256": "4729b6e0d7cf6b0e128f941a328d761e7412082977d2971b601c6535753e783a",
       "bytes": 7,
       "modo": "644",
       "origen": "distribucion:VERSION"
@@ -2196,15 +2196,21 @@
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/podar-musl.mjs"
     },
+    "arbrain/empaquetado/ci/smoke/abre-programas.mjs": {
+      "sha256": "a5b15aeb5286d9ca59f110c107bfdd11d2fd6a7188c351ba081bd7d4b75a9a23",
+      "bytes": 2679,
+      "modo": "644",
+      "origen": "arbrain/empaquetado/ci/smoke/abre-programas.mjs"
+    },
     "arbrain/empaquetado/ci/smoke/actualizar-ci.mjs": {
-      "sha256": "c73a464c3625ac1c1ce8a461fe405d8662995129d8cfe5e45b437754e593ca9c",
-      "bytes": 23148,
+      "sha256": "be0df001bf3d7b63be59aa17f340d1a26d852bf3f323b0a7c293859f02d3a367",
+      "bytes": 23140,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/smoke/actualizar-ci.mjs"
     },
     "arbrain/empaquetado/ci/smoke/computer-use-real.mjs": {
-      "sha256": "a9b62efacd43aa10e51940ff116bdb5b011961516f079d3b3c9ad7ae020d29d3",
-      "bytes": 15766,
+      "sha256": "e0ef97ab1922b68a25c5690a54a1027e2da6a07c89cacb110797510ddd07d2be",
+      "bytes": 15997,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/smoke/computer-use-real.mjs"
     },
@@ -4723,7 +4729,7 @@
       "origen": "arbrain/server/manos-windows/src/ManosWindows.cs"
     },
     "arbrain/server/package-lock.json": {
-      "sha256": "897c528bca8c66d0cc09d9fe7fa96a44eb97c0a5dbe86dc548093b0ab539dba0",
+      "sha256": "44864322c49f573884b6087e0ebc770ba071397a46682399abb5ce63480ac79a",
       "bytes": 164515,
       "modo": "644",
       "origen": "arbrain/server/package-lock.json"
@@ -5905,8 +5911,8 @@
       "origen": "arbrain/server/src/chat-runtime/chat-job-comandos.test.ts"
     },
     "arbrain/server/src/chat-runtime/chat-job.test.ts": {
-      "sha256": "6522e1384a5d560ba12d2f4fe2c12b583218dd13e81836f7293779eb786b37a0",
-      "bytes": 18959,
+      "sha256": "b0cc770945ee4067db78da72f807dc5e705e9786831f0b5abb5b8566e854dd74",
+      "bytes": 19963,
       "modo": "644",
       "origen": "arbrain/server/src/chat-runtime/chat-job.test.ts"
     },

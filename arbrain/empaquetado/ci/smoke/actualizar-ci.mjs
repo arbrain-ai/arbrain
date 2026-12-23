@@ -317,6 +317,6 @@ loMioIntacto('salto 2')
 igual(actualizar(['revisar']).k.ESTADO, 'AL_DIA', 'salto 2: ya al día')
 
 log('apago Arbrain')
-cmd(process.execPath, ['arbrain/scripts/servidor.mjs', 'detener'], { cwd: join(A, 'arbrain'), ok: false })
+cmd(process.execPath, ['scripts/servidor.mjs', 'detener'], { cwd: join(A, 'arbrain'), ok: false })
 copiarLogs()
 log(`TODO OK desde ${DESDE}${SERVIDOR ? ' (servidor sin main)' : ''}`)

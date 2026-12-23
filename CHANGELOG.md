@@ -4,6 +4,15 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.35 · sin publicar · Una pieza de seguridad para Windows
+
+**Qué trae**
+
+- Arbrain incluye `cross-spawn`, una pieza que abre programas. Su autor corrigió tres avisos de seguridad que solo afectan a
+  Windows, uno de ellos crítico. Esta versión trae la pieza corregida. Es el único cambio.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Vale la pena sobre todo si usas Windows.
+
 ## v0.2.34 · 23 dic 2026 · Más espacio para tu conversación y ChatGPT que sí responde
 
 **Qué trae**
