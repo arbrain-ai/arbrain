@@ -6,9 +6,26 @@ import { offerSpontaneous } from './spontaneous.js'
 import { tr } from '../i18n/tr.js'
 
 export interface ClaudeTurnScope { owner: string; account: string; conversationId: string; turnId: string }
-type Entry = { session: ClaudeInteractiveSession; signature: string; canUseTool: Options['canUseTool']; onBackground: (event: ClaudeBackgroundEvent) => void; lastUsed: number; reserved: boolean; accounting: ClaudeQueryAccounting }
+type Entry = { session: ClaudeInteractiveSession; signature: string; configuration: Configuration; canUseTool: Options['canUseTool']; onBackground: (event: ClaudeBackgroundEvent) => void; lastUsed: number; reserved: boolean; accounting: ClaudeQueryAccounting }
+type Configuration = Record<string, unknown>
 type Lease = { query: Query; events: AsyncIterable<SDKMessage>; session: ClaudeInteractiveSession; release: () => void }
 type SessionFactory = (scope: ClaudeTurnScope, options: Options, sink: (event: ClaudeBackgroundEvent) => void) => ClaudeInteractiveSession
+
+/** Margen para que las tareas terminen solas antes de pasar el modelo o el esfuerzo nuevos al proceso vivo. */
+export const LIVE_APPLY_AFTER_MS = 10_000
+/** Tope de cada intento de aplicar la configuración en vivo. */
+export const LIVE_APPLY_TIMEOUT_MS = 10_000
+/** Tope de la espera completa: después el turno falla en claro y suelta la conversación (nunca espera para siempre). */
+export const MAX_BACKGROUND_WAIT_MS = 90_000
+
+const sign = (configuration: Configuration) => createHash('sha256').update(JSON.stringify(configuration)).digest('hex')
+/** Lo único que el CLI cambia a mitad de sesión sin reiniciarse, confirmado con `get_settings`: modelo y esfuerzo.
+ * Permisos, herramientas, entorno, carpeta, MCP, ajustes o rebobinado distintos → undefined: exige un proceso nuevo. */
+export function liveSelection(from: Configuration, to: Configuration): { model: string; effort: string } | undefined {
+  const { model, effort } = to
+  if (typeof model !== 'string' || !model || typeof effort !== 'string' || !effort) return undefined
+  return sign({ ...from, model: '', effort: '' }) === sign({ ...to, model: '', effort: '' }) ? { model, effort } : undefined
+}
 
 /** Process reuse is scoped to the whole conversation identity. Configuration
  * changes replace only an idle process and resume its native transcript; while
@@ -28,13 +45,14 @@ export class ClaudeRuntimePool {
     // The SDK stamps this into process.env on its first Query. It does not
     // represent a user configuration change or a reason to restart a session.
     if (configuration.env) { configuration.env = { ...configuration.env }; delete configuration.env.CLAUDE_AGENT_SDK_VERSION }
-    const signature = createHash('sha256').update(JSON.stringify(configuration)).digest('hex')
+    const signature = sign(configuration)
     let entry = this.entries.get(key)
     const resume = fresh ? undefined : options.resume ?? entry?.session.sessionId
     // Una respuesta espontánea (despertar) no bloquea: el turno de Daniel espera a que termine dentro de session.turn().
     if (entry && (entry.reserved || entry.session.foregroundBusy)) throw new Error(tr('La conversación Claude todavía está ejecutando un turno.'))
-    if (entry && (fresh || entry.session.closed || entry.signature !== signature || (options.resume && entry.session.sessionId && options.resume !== entry.session.sessionId))) {
-      if (entry.session.hasBackgroundWork || entry.session.backgroundReplyOpen) return this.afterBackground(entry, () => this.open(scope, options, message, onBackground, fresh), options.abortController?.signal)
+    // Rebobinar exige un proceso nuevo siempre: `resume` no entra en la firma, y uno que ya rebobinó tiene su propio turno dentro.
+    if (entry && (fresh || options.resumeSessionAt || entry.session.closed || entry.signature !== signature || (options.resume && entry.session.sessionId && options.resume !== entry.session.sessionId))) {
+      if (entry.session.hasBackgroundWork || entry.session.backgroundReplyOpen) return this.afterBackground(entry, !fresh && !options.resumeSessionAt && !(options.resume && entry.session.sessionId && options.resume !== entry.session.sessionId) ? configuration : undefined, () => this.open(scope, options, message, onBackground, fresh), options.abortController?.signal)
       entry.session.close(); this.entries.delete(key); entry = undefined
     }
     if (!entry) {
@@ -43,7 +61,7 @@ export class ClaudeRuntimePool {
         if (!idle) throw new Error(tr('Todos los procesos Claude están ocupados; el trabajo conserva su identidad para reintentarlo.'))
         idle[1].session.close(); this.entries.delete(idle[0])
       }
-      const current = { signature, canUseTool, onBackground, lastUsed: Date.now(), reserved: false, accounting: new ClaudeQueryAccounting() } as Entry
+      const current = { signature, configuration, canUseTool, onBackground, lastUsed: Date.now(), reserved: false, accounting: new ClaudeQueryAccounting() } as Entry
       current.session = this.create(scope, { ...options, resume, abortController: undefined, canUseTool: async (...args) => {
         if (!current.canUseTool) return { behavior: 'deny', message: tr('No hay controlador de permisos para este turno.') }
         return current.canUseTool(...args)
@@ -70,8 +88,13 @@ export class ClaudeRuntimePool {
    * running, and restarting would kill them: the message waits in line, reserving the
    * conversation, until they and the CLI's own reply to them finish. Then the normal
    * replacement resumes the native transcript. Cancelling the wait leaves the process alone.
+   *
+   * La espera es acotada (22 dic 2026: un Bash que pasó a fondo al agotar 120 s, un Stop 3 s después y un cambio de
+   * esfuerzo dejaron la conversación bloqueada 21 min). Si lo único que cambió es el modelo o el esfuerzo, tras
+   * LIVE_APPLY_AFTER_MS se aplican al proceso vivo y el mensaje entra sin matar nada. Cualquier otro cambio espera hasta
+   * MAX_BACKGROUND_WAIT_MS y entonces el turno falla en claro, sin tocar las tareas.
    */
-  private afterBackground(entry: Entry, reopen: () => Lease, signal?: AbortSignal): Lease {
+  private afterBackground(entry: Entry, configuration: Configuration | undefined, reopen: () => Lease, signal?: AbortSignal): Lease {
     entry.reserved = true
     let inner: Lease | undefined, released = false
     const release = () => { if (released) return; released = true; if (inner) inner.release(); else entry.reserved = false }
@@ -84,11 +107,22 @@ export class ClaudeRuntimePool {
     } })
     const events = (async function* () {
       try {
-        let heartbeat = 0
+        const since = Date.now()
+        let heartbeat = 0, tried = false
         while (!entry.session.closed && (entry.session.hasBackgroundWork || entry.session.backgroundReplyOpen)) {
           // Re-announced every minute: also keeps the turn's inactivity watchdog from cutting the wait.
           if (heartbeat-- <= 0) { heartbeat = 59; yield { type: 'system', subtype: 'status', status: 'esperando_tareas' } as unknown as SDKMessage }
           if (signal?.aborted || released) throw new ClaudeSubmissionCancelled('Cancelado mientras esperaba a que terminaran las tareas.')
+          const waited = Date.now() - since
+          // Una respuesta del CLI en curso (`busy`) termina primero: no se le cambia el modelo a media respuesta.
+          if (configuration && !tried && waited >= LIVE_APPLY_AFTER_MS && !entry.session.busy) {
+            tried = true
+            if (await applyLive(entry, configuration, signal)) break
+            continue
+          }
+          if (waited >= MAX_BACKGROUND_WAIT_MS) {
+            throw new Error(tr('Tu mensaje no se envió: una tarea de fondo de esta conversación sigue corriendo y el cambio de configuración necesita que termine. No la detuve. Reenvíalo cuando termine; si solo cambiaste un ajuste, regresarlo a como estaba suele dejarlo entrar ya.'))
+          }
           await new Promise(resolve => setTimeout(resolve, 1000))
         }
         if (signal?.aborted || released) throw new ClaudeSubmissionCancelled('Cancelado mientras esperaba a que terminaran las tareas.')
@@ -136,6 +170,43 @@ export class ClaudeRuntimePool {
     }
     return n
   }
+}
+
+/** Pasa modelo y esfuerzo al proceso vivo y exige que el CLI confirme ambos. true = la configuración ya es la pedida.
+ * Lee primero lo aplicado: solo cambia lo que difiere, y nada si el CLI no contesta. Tras cada respuesta revisa si venció
+ * o se canceló, para no mandar otro cambio tarde. Desde el primer cambio y hasta confirmar, la firma queda vacía: un
+ * proceso a medias nunca se reutiliza como si fuera el pedido. */
+async function applyLive(entry: Entry, configuration: Configuration, signal?: AbortSignal): Promise<boolean> {
+  const wanted = liveSelection(entry.configuration, configuration)
+  // `getSettings` existe en el Query del SDK 0.3.354 pero no en sus tipos.
+  const query = entry.session.query as Query & { getSettings?: () => Promise<{ applied?: { model?: unknown; effort?: unknown } }> }
+  if (!wanted || signal?.aborted || typeof query.setModel !== 'function' || typeof query.applyFlagSettings !== 'function' || typeof query.getSettings !== 'function') return false
+  let over = false, finish: () => void = () => {}
+  const expired = new Promise<false>(resolve => { finish = () => { over = true; resolve(false) } })
+  const timer = setTimeout(finish, LIVE_APPLY_TIMEOUT_MS)
+  signal?.addEventListener('abort', finish, { once: true })
+  const apply = async (): Promise<boolean> => {
+    const before = (await query.getSettings!()).applied
+    if (over || !before) return false
+    if (before.model !== wanted.model) {
+      entry.signature = ''
+      await query.setModel(wanted.model)
+      if (over) return false
+    }
+    // Un modelo nuevo puede traer otro esfuerzo: tras cambiarlo, el esfuerzo se fija siempre.
+    if (before.model !== wanted.model || before.effort !== wanted.effort) {
+      entry.signature = ''
+      await query.applyFlagSettings({ effortLevel: wanted.effort as Options['effort'] })
+      if (over) return false
+    }
+    const after = (await query.getSettings!()).applied
+    if (over || after?.model !== wanted.model || after?.effort !== wanted.effort) return false
+    entry.configuration = configuration; entry.signature = sign(configuration)
+    return true
+  }
+  try { return await Promise.race([apply(), expired]) }
+  catch { return false }
+  finally { over = true; clearTimeout(timer); signal?.removeEventListener('abort', finish) }
 }
 
 export const claudeRuntimePool = new ClaudeRuntimePool()

@@ -44,10 +44,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-        desde: [v0.2.13, v0.2.15, v0.2.16, v0.2.17]
+        desde: [v0.2.33]
         caso: [computadora]
         include:
-          - { os: ubuntu-latest, desde: v0.2.17, caso: servidor }
+          - { os: ubuntu-latest, desde: v0.2.33, caso: servidor }
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:

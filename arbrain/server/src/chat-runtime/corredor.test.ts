@@ -150,7 +150,8 @@ describe('agent-server como observador', () => {
     const cerrado = journal.get(id('muerto', 'b'))!
     expect(cerrado.status).toBe('interrupted')
     const state = (cerrado.snapshot as { state: { text: string; error: string } }).state
-    expect(state.text.startsWith('Primera parte y segunda.')).toBe(true)
+    // Dos bloques de texto con una herramienta en medio son dos párrafos (15 dic 2026, «configuro.Lo configuro»).
+    expect(state.text.startsWith('Primera parte \n\ny segunda.')).toBe(true)
     expect(state.error).toContain('El Mac se reinició')
     expect(state.error).toContain('lo demás se perdió')
   })

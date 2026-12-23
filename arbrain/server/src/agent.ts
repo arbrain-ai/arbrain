@@ -2,6 +2,7 @@ import type { LiveToolbox } from './live/tools.js'
 import { getCommandCatalog } from './chat-runtime/command-catalog.js'
 import { cabinaMcpConfig, manosMcpConfig } from './cabina/config.js'
 import { editorMcpConfig } from './editor/config.js'
+import { googleMcpConfig } from './cliente/google/mcp-config.js'
 import { turnosManos } from './cliente/permisos-app.js'
 import { computerUseDisponible } from './manos/politica.js'
 import { chromeHooks, claveConversacion, configurarBitacora } from './cabina/chrome-guard.js'
@@ -23,7 +24,7 @@ import { fuentesDeAjustes, motorSuscripcion } from './cliente/suscripcion.js'
 import { readEnvFile } from './env.js'
 import { configuredCronEnvironment } from './cron-account.js'
 import { query, type Query, type ModelInfo, type SessionMessage, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { readSessionMessages } from './chat-runtime/claude-transcript.js'
+import { readSessionMessages, locateTurnCheckpoint, transcriptPath, type TurnCheckpoint } from './chat-runtime/claude-transcript.js'
 import os from 'node:os'
 import path from 'node:path'
 import { PROJECT_ROOT, STORE_DIR, AGENT_TIMEOUT_MS, CHAT_STREAM_HARD_CAP_MS, defaultAccountConfigDir } from './config.js'
@@ -261,7 +262,7 @@ export type SSEEvent =
   | { type: 'tool_result'; toolId: string; content: string; isError?: boolean; kind?: string; durationMs?: number }
   | { type: 'todos_update'; todos: TodoItem[] }
   | { type: 'status'; status: string }
-  | { type: 'compact'; tokensBefore?: number; tokensAfter?: number }
+  | { type: 'compact'; tokensBefore?: number; tokensAfter?: number; contextTotal?: number; estimated?: boolean; nativeSessionId?: string }
   | { type: 'usage'; accounting?: { estimatedCostUsd: number; cumulativeEstimatedCostUsd: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; scope: string; kind: string; billing: 'subscription' }; costUsd: number; inputTokens: number; outputTokens: number; durationMs: number; numTurns: number; model?: string; contextUsed?: number; contextTotal?: number; /** Esfuerzo con que corrió el turno; ausente si el motor no lo confirma (2 oct 2026). */ effort?: string; /** Motor que corrió el turno: 'claude', 'codex' (2 oct 2026) o 'antigravity' (11 dic 2026). */ engine?: 'claude' | 'codex' | 'antigravity' }
   | { type: 'result'; text: string; terminalReason?: string }
   // La meta (`/goal`) de Claude dentro del turno (27 oct 2026): cada revisión del evaluador y el estado al cerrar.
@@ -347,6 +348,11 @@ function isMetaUserText(t: string): boolean {
   )
 }
 
+/** Edición con identidad (`editTurnId`): el corte sale del uuid del turno en su sesión, nunca de su texto. */
+export function computeTurnCheckpoint(sdkSessionId: string, turno: { uuid: string; texto: string; desde: number; hasta: number }, account?: string): Promise<TurnCheckpoint> {
+  return locateTurnCheckpoint(transcriptPath(sdkSessionId, PROJECT_ROOT, configDirForAccount(account)), turno)
+}
+
 export async function computeRewindCheckpoint(
   sdkSessionId: string,
   editOriginalText: string,
@@ -367,10 +373,10 @@ export async function computeRewindCheckpoint(
   try {
     const messages = (await readSessionMessages(sdkSessionId, { dir: PROJECT_ROOT, configDir: accountConfigDir })) as unknown as SessionMessage[]
     if (!messages.length) return { found: false }
-    // Localiza el mensaje editado escaneando desde el FINAL. Dos pasadas: match
-    // exacto y luego endsWith (por si el daemon antepuso [Context:]/[image] al
-    // prompt). Salta (occ-1) coincidencias para desempatar duplicados.
-    const findTarget = (mode: 'exact' | 'ends'): number => {
+    // Sin `editTurnId` (mensajes viejos): escanea desde el FINAL en UNA pasada; exacto, o precedido por un bloque que el
+    // daemon antepuso ([Context:]/adjunto + línea en blanco). Dos pasadas confundían duplicados: ganaba el exacto más
+    // viejo aunque el más nuevo llevara prefijo. Salta (occ-1) coincidencias.
+    const findTarget = (): number => {
       let skip = editOccurrenceFromEnd - 1
       for (let i = messages.length - 1; i >= 0; i--) {
         const m = messages[i]
@@ -378,15 +384,14 @@ export async function computeRewindCheckpoint(
         const t = userMessageText(m)
         if (!t || isMetaUserText(t)) continue
         const tt = t.trim()
-        const hit = mode === 'exact' ? tt === orig : tt.endsWith(orig)
+        const hit = tt === orig || tt.endsWith(`\n\n${orig}`)
         if (!hit) continue
         if (skip > 0) { skip--; continue }
         return i
       }
       return -1
     }
-    let targetPos = findTarget('exact')
-    if (targetPos < 0) targetPos = findTarget('ends')
+    const targetPos = findTarget()
     if (targetPos < 0) return { found: false } // no localizado → caller continúa normal
     // Checkpoint = último ASSISTANT antes del prompt editado.
     for (let j = targetPos - 1; j >= 0; j--) {
@@ -623,6 +628,9 @@ export async function* runAgentStream(
     // Editor de video (19 nov 2026): el motor Scarlet sin ventana, dirigido por Levy desde el chat. Solo turnos del chat,
     // nunca síntesis ni crons; LEVY_EDITOR_MCP=0 lo apaga. Ver editor/mcp-stdio.ts y CONTRATO-MOTOR.md de la obra.
     const editor = durable && !denyTools ? editorMcpConfig(durable.scope.conversationId) : null
+    // Google desde el chat (18 dic 2026): solo edición cliente y solo turnos del chat. Lee con la conexión de Ajustes ›
+    // Google a través del daemon (los tokens no salen de él). Ver cliente/google/mcp-config.ts.
+    const google = durable && !denyTools && esEdicionCliente() ? googleMcpConfig() : null
     // claude-in-chrome (firmado 1 oct): solo turnos del chat (durable), nunca
     // síntesis ni crons. El guardián de sitios sensibles va como hook PreToolUse,
     // que sí corre con bypassPermissions. LEVY_CHROME=0 lo apaga sin tocar código.
@@ -644,6 +652,7 @@ export async function* runAgentStream(
           ...(durable && !denyTools && cabina ? { cabina } : {}),
           ...(manos ? { manos } : {}),
           ...(editor ? { editor } : {}),
+          ...(google ? { google } : {}),
           ...(durable?.live ? { live: durable.live.mcp() } : {}),
         } } : {}),
         resume: resumeId,

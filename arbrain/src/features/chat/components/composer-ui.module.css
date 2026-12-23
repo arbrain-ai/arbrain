@@ -1,5 +1,5 @@
 /* Tamaños desde la escala de la conversación (--tam-* en globals.css, 11 nov 2026). */
-.frame.frame { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 6px; align-items:center; padding:10px 12px; min-width:0; }
+.frame.frame { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 6px; align-items:center; padding:6px 10px; min-width:0; }
 .attachments { grid-column:1 / -1; grid-row:1; display:flex; gap:8px; overflow-x:auto; max-height:124px; padding:2px; overscroll-behavior:contain; scrollbar-width:none; }
 .attachments:empty { display:none; }
 .attachments>* { flex-shrink:0; margin:0; }
@@ -18,13 +18,28 @@
 .model.ultracode { color: var(--brand-ink); }
 .toolbar>button:last-child { margin-left:auto; flex-shrink:0; }
 @media(max-width:767px) {
-  .frame.frame { padding:10px; gap:6px; border-radius:22px; }
+  .frame.frame { padding:5px 8px; gap:3px; border-radius:22px; }
   .attachments { max-height:104px; }
   .controls>button { min-height:44px; max-width:156px; }
   .model.model { font-size:11px; max-width:210px; }
 }
 
 .attachments::-webkit-scrollbar { display:none; }
+
+/* Con el teclado en pantalla (`data-teclado` lo pone composer-size.ts; 20 dic 2026): los adjuntos pasan a un carril
+   horizontal de 48 px que se desliza de lado y ya no se come los renglones, el modelo conserva su nombre y se reducen
+   esfuerzo y contexto a sus glifos (nombre completo en aria-label). El texto se queda con el alto. */
+:global(.chat-area[data-teclado]) .attachments { max-height:48px; gap:6px; padding:0 2px; align-items:center; touch-action:pan-x; }
+:global(.chat-area[data-teclado]) .attachments > div { margin:0; }
+:global(.chat-area[data-teclado]) .attachments img { width:36px; height:36px; border-radius:8px; }
+:global(.chat-area[data-teclado]) .attachments > div > button:first-child { padding:3px; }
+:global(.chat-area[data-teclado]) .attachments > div > button[aria-label]:last-child:not(:first-child) { width:22px; height:22px; top:-3px; right:-5px; }
+:global(.chat-area[data-teclado]) .attachments > div > button[aria-label]:last-child:not(:first-child)::after { content:''; position:absolute; inset:-11px; }
+:global(.chat-area[data-teclado]) .attachments > div[class*="max-w-60"] { padding-block:3px; max-width:11rem; }
+:global(.chat-area[data-teclado]) .frame[data-barra] .model.model:not(.sinFiltro) { padding:0 8px; gap:5px; }
+:global(.chat-area[data-teclado]) .frame[data-barra] .model.model:not(.sinFiltro) .nombreModelo { max-width:9ch; }
+:global(.chat-area[data-teclado]) .frame[data-barra] .palabraEsfuerzo,
+:global(.chat-area[data-teclado]) .frame[data-barra] [data-contexto-chip][data-nivel='ok'] > [data-contexto-numero] { display:none; }
 
 /* Sin filtro (4 nov 2026, Daniel: «no me gusta cuadrado abajo ponle volumen y como píldora… un rojo al estilo que el botón de
    enviar pausar detener»). Es el único aviso del modo: píldora con la misma construcción de tecla que boton-enviar.module.css
@@ -46,7 +61,6 @@
   text-shadow: 0 1px 0 rgba(var(--l-rojo-7-rgb, 127, 29, 29), 0.35);
   transition: transform 240ms cubic-bezier(0.34, 1.32, 0.64, 1), box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.model.sinFiltro svg { color: currentColor !important; opacity: 0.85; }
 :global(.dark) .model.sinFiltro {
   color: var(--l-rojo-1, #fecaca);
   background: radial-gradient(90% 130% at 50% 0%, rgba(var(--rojo-vivo-rgb), 0.38), rgba(var(--rojo-rgb), 0.14) 60%, rgba(var(--rojo-rgb), 0.08)) padding-box,
@@ -67,3 +81,151 @@
 .model.sinFiltro:active { transform: translateY(1px) scale(0.98); transition-duration: 110ms; }
 .model.sinFiltro:focus-visible { outline: 2px solid rgba(var(--rojo-rgb), 0.9); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .model.sinFiltro { transition: none; } }
+
+/* ─── La barra de abajo (15 dic 2026, «anticuada y estorbosa»; BarraCaja.tsx) ─────────────────────────────────────────
+   Mismo tamaño de la escala del chat (36 px; 44 px con dedo): el peso se quita con tinta y forma, no achicando. Nada de
+   placas de titanio en los controles: tinta sobre el vidrio de la caja y un fondo tenue solo al pasar o abrir. La tecla de
+   enviar sigue siendo la única pieza encendida. Las medidas siguen al ANCHO DE LA CAJA (contenedor), no a la ventana: a
+   520 px de ventana en la Mac ya no salen los botones de teléfono. */
+.frame[data-barra] {
+  container: caja / inline-size;
+  --barra-control: var(--tam-control);
+  --barra-tinta: color-mix(in srgb, var(--foreground) 82%, transparent);
+  --barra-pasar: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --barra-linea: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --barra-placa: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+@media (pointer: coarse) { .frame[data-barra] { --barra-control: 44px; } }
+.frame[data-barra] .controls { gap: 2px; }
+.frame[data-barra] .action { gap: 4px; }
+
+/* «+»: un círculo de tinta, sin bisel. */
+.adjuntar {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--barra-control, var(--tam-control)); height: var(--barra-control, var(--tam-control));
+  padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color 140ms var(--ease-standard, ease), color 140ms var(--ease-standard, ease);
+}
+.adjuntar:hover:not(:disabled), .adjuntar[aria-expanded='true'] { color: var(--foreground); background: var(--barra-pasar); }
+.adjuntar:disabled { opacity: 0.3; cursor: not-allowed; }
+.adjuntar:focus-visible { outline: 2px solid rgba(var(--brand-rgb), 0.6); outline-offset: 1px; }
+
+/* El modelo: el nombre manda; el esfuerzo es glifo + palabra en gris. Sin flecha: el fondo al pasar dice que se toca. */
+.frame[data-barra] .model.model:not(.sinFiltro) {
+  min-height: var(--barra-control); max-width: none; flex: 0 1 auto; gap: 7px; padding: 0 11px 0 9px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--barra-tinta); font-size: var(--tam-texto-control);
+  transition: background-color 140ms var(--ease-standard, ease), color 140ms var(--ease-standard, ease);
+}
+.frame[data-barra] .model.model:not(.sinFiltro):hover,
+.frame[data-barra] .model.model:not(.sinFiltro)[aria-expanded='true'] { background: var(--barra-pasar); color: var(--foreground); }
+.frame[data-barra] .model.model:focus-visible { outline: 2px solid rgba(var(--brand-rgb), 0.6); outline-offset: 1px; }
+.frame[data-barra] .model.model.ultracode { color: var(--brand-ink); }
+.frame[data-barra] .model.sinFiltro { min-height: var(--barra-control); max-width: none; flex: 0 1 auto; }
+.selector { display: inline-flex; align-items: center; min-width: 0; }
+/* Repartir los 7 px entre ambos botones mantiene la separación sin dejar un hueco sin clic. */
+.frame[data-barra] .selector .model.model:has(+ .esfuerzo) { padding-right: 4px; }
+.frame[data-barra] .selector .model.esfuerzo { padding-left: 3px; }
+.nombreModelo { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; letter-spacing: -0.005em; }
+/* Sin espacio cede primero la palabra del esfuerzo (el glifo se queda); el nombre del modelo es lo último que se corta. */
+.frame[data-barra] .model.model.esfuerzo { flex: 0 12 auto; min-width: 28px; gap: 5px; color: var(--muted); font-weight: 450; }
+.palabraEsfuerzo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glifo { flex: none; display: block; }
+.frame[data-barra] .model.model.ultracode.esfuerzo { color: var(--brand-ink); opacity: 0.85; }
+
+/* El contexto: el anillo y su número, en gris mientras está bien y en el color de su nivel cuando pide atención (≥70 %
+   ámbar, ≥90 % rojo). Sin número, un anillo a medias se leía como «cargando» (capturas del 15 dic). */
+.frame[data-barra] [data-contexto-chip] {
+  min-height: var(--barra-control); min-width: var(--barra-control); justify-content: center; gap: 5px; padding: 0 8px;
+  border-radius: 999px; font-size: var(--tam-texto-meta); font-weight: 600;
+}
+.frame[data-barra] [data-contexto-chip][data-nivel='ok'] > [data-contexto-numero] { font-weight: 500; color: var(--muted); }
+.frame[data-barra='silencio'] [data-contexto-chip] { margin-left: auto; }
+.frame[data-barra] [data-contexto-chip]:hover, .frame[data-barra] [data-contexto-chip][aria-expanded='true'] { background: var(--barra-pasar); }
+
+/* Voz y enviar a la misma medida que el resto; la voz es un círculo de tinta como el «+». */
+.frame[data-barra] .action > button, .frame[data-barra] .action > span > button, .frame[data-barra] .action > div > button {
+  width: var(--barra-control); height: var(--barra-control);
+}
+.frame[data-barra] .action > span > button { border-radius: 999px; }
+
+/* «cápsula»: modelo | esfuerzo | contexto en una sola pieza con divisiones finas. */
+.capsula {
+  display: inline-flex; align-items: stretch; flex: 0 1 auto; min-width: 0; height: var(--barra-control); margin-left: 2px;
+  border: 1px solid var(--barra-linea); border-right: 0; border-radius: 999px 0 0 999px; background: var(--barra-placa);
+}
+.capsula:last-child { border-right: 1px solid var(--barra-linea); border-radius: 999px; }
+.frame[data-barra] .capsula .segmento.segmento { min-height: 0; height: 100%; border-radius: 0; padding: 0 10px; }
+.frame[data-barra] .capsula .segmento.segmento:first-of-type { border-radius: 999px 0 0 999px; padding-left: 11px; flex: 0 1 auto; min-width: 0; }
+.frame[data-barra] .capsula:last-child .segmento.segmento:last-of-type { border-radius: 0 999px 999px 0; }
+.frame[data-barra] .capsula .segmento.esfuerzo { flex: none; gap: 6px; color: var(--muted); border-left: 1px solid var(--barra-linea); }
+.frame[data-barra='capsula'] .capsula + [data-contexto-chip] {
+  min-height: 0; height: var(--barra-control); padding: 0 12px 0 10px; border: 1px solid var(--barra-linea);
+  border-radius: 0 999px 999px 0; background: var(--barra-placa);
+}
+
+/* En cápsula la flecha señala la apertura, sobre el extremo derecho del botón y sin interceptar el clic. */
+.capsula .chevron { display: none; }
+@container caja (width > 460px) {
+  .frame[data-barra] .capsula .segmento.segmento:first-of-type { padding-right: 29px; }
+  .capsula .chevron { display: block; align-self: center; flex: none; margin: 0 10px 0 -22px; pointer-events: none; color: var(--muted); opacity: 0.7; }
+  :global(.chat-area[data-teclado]) .capsula .chevron { display: none; }
+}
+@container caja (max-width: 330px) {
+  .frame[data-barra] .capsula .segmento.segmento:first-of-type,
+  .frame[data-barra] .capsula .segmento.esfuerzo,
+  .frame[data-barra='capsula'] .capsula + [data-contexto-chip] { padding-inline: 4px; }
+}
+
+/* Caja angosta (ventana de 520 px con el panel, teléfono): el esfuerzo queda en su glifo; la palabra vive en el selector. */
+@container caja (max-width: 460px) {
+  .palabraEsfuerzo { display: none; }
+  .frame[data-barra] .model.model:not(.sinFiltro) { padding: 0 9px 0 8px; }
+}
+
+@container caja (max-width:190px) {
+  .frame[data-barra] .model.model:not(.sinFiltro) { padding-inline:2px; gap:2px; }
+  .frame[data-barra] .model:not(.sinFiltro) .nombreModelo { font-size:12px; }
+}
+.frame.frame .attachments > div > button:first-child { padding:3px; }
+.frame.frame .attachments img { width:44px; height:44px; }
+/* Dejar libre el centro de la miniatura para abrir la galería, también con el teclado visible. */
+.frame.frame .attachments > div > [data-miniatura-chat] + button { width:24px; height:24px; top:-2px; right:-2px; }
+.frame.frame .attachments > div > [data-miniatura-chat] + button::after { content:none; }
+:global([data-explorando]) .frame.frame:not(:has(.attachments)) { grid-template-columns:auto minmax(0,1fr) auto; gap:2px; padding:3px 6px; }
+:global([data-explorando]) .frame:not(:has(.attachments)) .inputRegion { grid-row:1; grid-column:2; }
+:global([data-explorando]) .frame:not(:has(.attachments)) .controls { grid-row:1; grid-column:1; }
+:global([data-explorando]) .frame:not(:has(.attachments)) .action { grid-row:1; grid-column:3; }
+@container caja (max-width:620px) {
+  :global([data-explorando]) .frame .nombreModelo { max-width: 7ch; }
+  :global([data-explorando]) .frame [data-contexto-chip]:has(svg) [data-contexto-numero] { display:none; }
+  :global([data-explorando]) .frame[data-barra] .model.model:not(.sinFiltro) { padding-inline: 4px; }
+  :global([data-explorando]) .frame .chevron,
+  :global([data-explorando]) .frame .palabraEsfuerzo { display:none; }
+}
+
+:global([data-explorando]) .frame.frame textarea:not(:focus) { min-height:0; overflow-y:hidden!important; }
+
+/* Caja de escritura: el foco alcanza la caja entera, incluso al tabular entre controles. */
+.frame.frame {
+  --reflejo:var(--brand-rgb);
+  --luz-tecla:0;
+  background:
+    radial-gradient(95px 72px at calc(100% - 28px) calc(100% - 25px),rgba(var(--reflejo),var(--luz-tecla)),transparent),
+    linear-gradient(180deg,var(--card),color-mix(in srgb,var(--card) 76%,var(--surface)));
+  border:1px solid var(--border);
+  box-shadow:var(--ui-relieve), 0 8px 22px -12px rgba(var(--l-sombra-rgb,22,12,44),.18);
+  transition:border-color 160ms ease,box-shadow 180ms ease;
+}
+/* El reflejo se queda junto a la única tecla encendida. El foco de
+   teclado conserva el violeta de la interfaz en ambos temas. */
+:global(.dark) .frame.frame { --reflejo:var(--gold-rgb); }
+.frame.frame:has([data-tecla-enviar]:enabled) { --luz-tecla:.085; }
+.frame.frame:has([data-tecla-enviar]:enabled:hover) { --luz-tecla:.13; }
+.frame.frame:focus-within {
+  border-color:color-mix(in srgb,var(--brand-ink) 44%,var(--border));
+  box-shadow:inset 0 1px 0 var(--rim-light),0 0 0 3px rgba(var(--brand-rgb),.07),0 8px 18px -10px rgba(var(--brand-rgb),.14);
+}
+.frame.frame textarea::placeholder { color:var(--muted); opacity:1; }
+.frame.frame .attachments { gap:10px; padding:4px; scroll-snap-type:x proximity; }
+.frame.frame .attachments > * { scroll-snap-align:start; }
+@media (prefers-reduced-motion:reduce) { .frame.frame { transition:none; } }

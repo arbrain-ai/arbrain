@@ -1,0 +1,40 @@
+.visor {
+  position:fixed; inset:auto; margin:0; padding:0; border:0; max-width:none; max-height:none;
+  background:var(--papel,var(--background)); color:var(--foreground); overflow:hidden;
+  overscroll-behavior:none; font:500 13px/1.2 var(--font-sans,sans-serif); font-variant-numeric:tabular-nums;
+  container:galeria / inline-size;
+}
+.visor[open] { display:flex; flex-direction:column; }
+.visor::backdrop { background:transparent; }
+.barra {
+  flex:none; display:flex; align-items:center; gap:8px; padding:3px 10px;
+  background:var(--background); border-bottom:1px solid var(--border-subtle);
+}
+.barra strong { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.barra > span { white-space:nowrap; padding:4px 10px; border-radius:999px; color:var(--brand-ink); background:rgba(var(--brand-rgb),.1); }
+.mandos { display:flex; }
+.visor button {
+  display:inline-flex; justify-content:center; align-items:center; gap:6px; min-width:36px; min-height:36px;
+  padding:0 8px; border-radius:10px; color:var(--foreground); cursor:pointer;
+}
+.visor button:focus-visible { outline:2px solid var(--brand-ink); outline-offset:-3px; }
+.visor button:disabled,.visor button[aria-disabled=true] { opacity:.4; cursor:default; }
+.visor .anterior,.visor .siguiente {
+  position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%;
+  background:color-mix(in srgb,var(--card) 94%,transparent); border:1px solid var(--border);
+  box-shadow:0 2px 12px rgba(var(--l-sombra-rgb, 0, 0, 0), .13); backdrop-filter:blur(12px);
+}
+.anterior { left:max(12px,env(safe-area-inset-left)); }
+.siguiente { right:max(12px,env(safe-area-inset-right)); }
+@media (hover:hover) {
+  .visor button:hover:not(:disabled,[aria-disabled=true]) { background:var(--card-active); color:var(--brand-ink); }
+}
+.error { position:absolute; bottom:10%; left:50%; transform:translateX(-50%); padding:12px; background:var(--card); border-radius:12px; }
+@container galeria (width < 560px) {
+  .barra { gap:2px; padding:2px 4px; }
+  .barra button { min-width:44px; min-height:44px; padding:0 5px; }
+  .barra button > span { display:none; }
+  .barra > span { padding:4px 7px; }
+  .anterior { left:max(6px,env(safe-area-inset-left)); }
+  .siguiente { right:max(6px,env(safe-area-inset-right)); }
+}

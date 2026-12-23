@@ -103,6 +103,10 @@ describe('delegar2: retomar encola, «¿Arranco?» y skills', async () => {
     expect(esConfirmacion('Shall I proceed?')).toBe(true)
     expect(esConfirmacion('¿Uso Postgres o SQLite para guardar esto?')).toBe(false)
     expect(esConfirmacion('¿Cuál de las dos carpetas es la buena, empiezo por A o por B?')).toBe(false)
+    // pedir luz verde para algo que sale, cuesta o borra es pedir un permiso: nunca se contesta sola
+    for (const q of ['Voy a borrar la tabla vieja. ¿Procedo?', 'Ya está el correo. ¿Lo envío y sigo?', '¿Autorizas que suelte el candado y continúe?', 'The branch is ready to push. Shall I proceed?', 'Falta pagar el plan. ¿Adelante?', 'Quedó listo para desplegar. ¿Le doy?'])
+      expect(esConfirmacion(q), q).toBe(false)
+    expect(esConfirmacion('Voy a comprobar los enlaces de la página. ¿Arranco?')).toBe(true)
     expect(preguntaPendiente('claude', '⏺ Listo, creé el archivo.\n' + caja)).toBeNull()
     expect(preguntaPendiente('claude', '⏺ ¿Arranco?\n✻ Pondering… (3s · esc to interrupt)')).toBeNull()
   })

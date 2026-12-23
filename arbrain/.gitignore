@@ -70,3 +70,7 @@ Thumbs.db
 supabase/.branches
 supabase/.temp
 !server/package-lock.json
+
+# Cachés locales de Node y tsx con TMPDIR dentro del worktree.
+/tsx-[0-9]*/
+/node-compile-cache/

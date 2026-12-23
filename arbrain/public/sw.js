@@ -15,7 +15,7 @@
 // sin redirect, nunca range/206.
 // Versión del archivo (cambiarla basta para que iOS instale el SW nuevo; no se toca CACHE_NAME para no volver a
 // bajar los chunks y avatares 3D por datos móviles).
-const SW_VERSION = 'v19-toque-notificacion'
+const SW_VERSION = 'v20-estrategia'
 const CACHE_NAME = 'mc-sw-v18'
 const PAGES_CACHE = 'mc-pages-v16'
 
@@ -134,7 +134,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME)
-      await cache.addAll(['/icon-192.png', '/brand/arbrain-icono-mascara.png', '/manifest.json', '/levy.png']).catch(() => {})
+      await cache.addAll(['/icon-192.png', '/brand/arbrain-icono-mascara.png', '/manifest.json']).catch(() => {})
       // Warm del shell de las rutas de arranque (best-effort: si no hay sesión
       // el server redirige a /login y isCacheableResponse lo descarta).
       const pages = await caches.open(PAGES_CACHE)
@@ -250,7 +250,9 @@ self.addEventListener('fetch', (event) => {
   // Nota: solo request.mode === 'navigate' — los fetch RSC/data de Next NO
   // entran aquí (siguen network-only), esto sirve únicamente el documento.
   if (request.mode === 'navigate') {
-    if (NEVER_CACHE_PAGE.test(url.pathname)) return
+    // Estrategia resuelve ?vista en el servidor. El shell por pathname perdería
+    // la selección incluso en red fresca. Nunca reutilizar su HTML entre sesiones.
+    if (NEVER_CACHE_PAGE.test(url.pathname) || /^\/estrategia\/?$/.test(url.pathname)) return
 
     const pageKey = url.pathname
 

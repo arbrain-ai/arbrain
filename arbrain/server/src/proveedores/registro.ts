@@ -6,13 +6,15 @@
  */
 import { esEdicionCliente } from '../edicion.js'
 import { tr } from '../i18n/tr.js'
+import { motorApiEncendido } from '../modelos/registro.js'
 import { fuenteClaude, type LectorClaude } from './claude.js'
 import { fuenteChatGpt, type LectorCodex } from './codex.js'
 import { antigravity } from './antigravity.js'
+import { antigravityContenible } from '../cliente/guardia-antigravity.js'
 import { fuenteOpenRouter, fuenteSinFiltro, type EntornoPorUso } from './openrouter.js'
 import type { EstadoProveedor, Facturacion, FuenteProveedor, ModeloProveedor } from './tipos.js'
 
-export interface Dependencias { claude: LectorClaude; codex: LectorCodex; porUso: EntornoPorUso; cliente?: boolean; /** Pruebas: otra fuente en lugar del CLI real. */ antigravity?: FuenteProveedor }
+export interface Dependencias { claude: LectorClaude; codex: LectorCodex; porUso: EntornoPorUso; cliente?: boolean; /** Pruebas: otra fuente en lugar del CLI real. */ antigravity?: FuenteProveedor; /** Pruebas: ¿el sistema puede contener a Antigravity? (edición cliente). */ contenible?: () => boolean }
 
 export function fuentesDelSelector(d: Dependencias): FuenteProveedor[] {
   const fuentes: FuenteProveedor[] = [
@@ -24,10 +26,14 @@ export function fuentesDelSelector(d: Dependencias): FuenteProveedor[] {
     fuenteOpenRouter(d.porUso),
     fuenteSinFiltro(d.porUso),
   ]
-  // Edición cliente: las cuentas alternas y Antigravity (sin guardia de Arbrain) no existen. El ChatGPT del alumno (Codex)
-  // sí, desde el 14 dic 2026: corre bajo la guardia (`cliente/guardia-codex.ts`).
+  // Edición cliente: las cuentas alternas no existen. El ChatGPT del alumno (Codex, 14 dic 2026) y su Antigravity (22 dic
+  // 2026) corren bajo la guardia de Arbrain; Antigravity solo donde el sistema puede contenerlo (hoy macOS). En las demás
+  // máquinas no sale en la lista: no se ofrece lo que no puede correr.
   const cliente = d.cliente ?? esEdicionCliente()
-  return cliente ? fuentes.filter(f => !['claude-bro', 'chatgpt-yt', 'antigravity'].includes(f.id)) : fuentes
+  if (!cliente) return fuentes
+  // OpenRouter como motor aparte necesita el motor por API; el alumno lo usa como vía de Claude (Ajustes › Llaves).
+  const fuera = ['claude-bro', 'chatgpt-yt', ...((d.contenible ?? antigravityContenible)() ? [] : ['antigravity']), ...(d.porUso.motorApi ?? motorApiEncendido() ? [] : ['openrouter'])]
+  return fuentes.filter(f => !fuera.includes(f.id))
 }
 
 /** Modelo tal como lo ve el front: el contrato más el espacio del chat donde corre (y el precio si es por uso). */
@@ -92,7 +98,8 @@ export async function leerProveedores(fuentes: FuenteProveedor[], opciones: { to
   for (const p of leidos) {
     const correo = p.estado.conectado && esCorreo(p.estado.detalle) ? p.estado.detalle.toLowerCase() : null
     if (!correo) continue
-    p.alias = alias.get(correo) ?? null
+    // El alumno tiene una cuenta por proveedor: un apodo sacado de su correo no distingue nada.
+    p.alias = esEdicionCliente() ? null : alias.get(correo) ?? null
     const gemela = leidos.find(o => o !== p && o.harness === p.harness && o.estado.conectado && o.estado.detalle?.toLowerCase() === correo)
     if (gemela) p.mismaCuentaQue = gemela.id
   }

@@ -22,7 +22,7 @@ import { tr, trMarca } from '../i18n/tr.js'
 export const ARCHIVO = () => process.env.ARBRAIN_ARCHIVERO || path.join(DIR_ARBRAIN(), 'archivero.json')
 
 /** Lo que se guarda de una vista: su invocación (como en el hilo), nunca su contenido. */
-export interface VistaGuardada { vista: string; alcance?: string; fecha?: string; paginaId?: string; titulo?: string; enfoque?: string; seccion?: string; agenteId?: number; zona?: string; ruta?: string; compararCon?: string }
+export interface VistaGuardada { vista: string; alcance?: string; fecha?: string; paginaId?: string; titulo?: string; icono?: string; enfoque?: string; seccion?: string; agenteId?: number; zona?: string; ruta?: string; compararCon?: string }
 
 export interface Entrada {
   id: string
@@ -42,7 +42,7 @@ export interface Entrada {
 
 interface Libro { version: 1; entradas: Entrada[] }
 
-const CAMPOS: (keyof VistaGuardada)[] = ['vista', 'alcance', 'fecha', 'paginaId', 'titulo', 'enfoque', 'seccion', 'agenteId', 'zona', 'ruta', 'compararCon']
+const CAMPOS: (keyof VistaGuardada)[] = ['vista', 'alcance', 'fecha', 'paginaId', 'titulo', 'icono', 'enfoque', 'seccion', 'agenteId', 'zona', 'ruta', 'compararCon']
 
 /** Solo los campos de la vista: sin fijar/soltar/guardar ni lo que no es de la invocación. */
 export function limpiarVista(raw: Record<string, unknown>): VistaGuardada {

@@ -29,6 +29,12 @@ export function listoParaAplazar(alto: number, msQuieto: number, enStreaming: bo
   return alto > 0 && !enStreaming && msQuieto >= ESTABLE_MS
 }
 
+// Con zoom, WebKit puede devolver la propia reserva con 1/64 px menos al convertirla
+// entre unidades de layout y CSS. Comparar con lo escrito evita acumular esa pérdida.
+export function cambiaReserva(reserva: number | undefined, alto: number): boolean {
+  return alto > 0 && (reserva === undefined || Math.abs(alto - reserva) > 1 / 32)
+}
+
 interface Vigia { ro: ResizeObserver; mo: MutationObserver; raiz: HTMLElement | null; vistos: WeakSet<Element>; pendientes: Map<HTMLElement, number>; programar: () => void }
 
 export function useFueraDeVista(contenedor: RefObject<HTMLElement | null>, cambio: unknown) {
@@ -37,6 +43,10 @@ export function useFueraDeVista(contenedor: RefObject<HTMLElement | null>, cambi
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined' || typeof CSS === 'undefined' || !CSS.supports('content-visibility', 'auto')) return
     const pendientes = new Map<HTMLElement, number>() // mensaje → último cambio de alto
+    // offsetHeight redondea cada fila. A zoom 125 %, aplazar el historial
+    // a la vez sumaba varios píxeles aunque el párrafo no hubiera cambiado.
+    const alturas = new WeakMap<Element, number>()
+    const reservas = new WeakMap<Element, number>()
     let t = 0
     const revisar = () => {
       t = 0
@@ -45,11 +55,12 @@ export function useFueraDeVista(contenedor: RefObject<HTMLElement | null>, cambi
       const listos: [HTMLElement, number][] = []
       for (const [el, desde] of pendientes) {
         if (!el.isConnected) { pendientes.delete(el); continue }
-        const alto = el.offsetHeight
+        const alto = alturas.get(el) ?? el.offsetHeight
         if (listoParaAplazar(alto, ahora - desde, el.hasAttribute('data-msg-streaming'))) listos.push([el, alto])
       }
       for (const [el, alto] of listos) {
         pendientes.delete(el)
+        reservas.set(el, alto)
         el.setAttribute(MARCA, '')
         el.style.setProperty('contain-intrinsic-height', `auto ${alto}px`)
         el.style.contentVisibility = 'auto'
@@ -61,11 +72,18 @@ export function useFueraDeVista(contenedor: RefObject<HTMLElement | null>, cambi
       const ahora = performance.now()
       for (const e of entradas) {
         const el = e.target as HTMLElement
-        if (!el.hasAttribute(MARCA)) { pendientes.set(el, ahora); continue }
-        // Aplazado y saltado: su alto ES la reserva, no hay nada nuevo que aprender.
-        if (el.checkVisibility?.({ contentVisibilityAuto: true }) === false) continue
-        const alto = el.offsetHeight
-        if (alto > 0) el.style.setProperty('contain-intrinsic-height', `auto ${alto}px`)
+        const alto = e.contentRect.height
+        if (el.hasAttribute(MARCA)) {
+          if (el.checkVisibility?.({ contentVisibilityAuto: true }) === false) continue
+          if (!cambiaReserva(reservas.get(el), alto)) {
+            pendientes.delete(el)
+            continue
+          }
+        }
+        // Escribir aquí redimensiona el mensaje y sus ancestros dentro del mismo
+        // ciclo de ResizeObserver. «auto» recuerda el alto visible mientras se estabiliza.
+        alturas.set(el, alto)
+        pendientes.set(el, ahora)
       }
       if (pendientes.size) programar()
     })
@@ -76,6 +94,8 @@ export function useFueraDeVista(contenedor: RefObject<HTMLElement | null>, cambi
         const nodo = c.target.nodeType === Node.ELEMENT_NODE ? (c.target as Element) : c.target.parentElement
         const el = nodo?.closest<HTMLElement>(`[${MARCA}]`)
         if (!el) continue
+        alturas.delete(el)
+        reservas.delete(el)
         el.removeAttribute(MARCA)
         el.style.removeProperty('content-visibility')
         el.style.removeProperty('contain-intrinsic-height')

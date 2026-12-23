@@ -47,6 +47,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Xcode reciente para ArbrainManos en los dos Mac
+        if: runner.os == 'macOS'
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v beta | sort -V | tail -n1 || true)
+          if [ -n "$x" ]; then echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"; fi
+
       - name: Armar el paquete
         working-directory: arbrain
         shell: bash
@@ -82,6 +88,13 @@ jobs:
           HOME="$PRUEBA/home" USERPROFILE="$PRUEBA/home" ARBRAIN_PROGRAMA_BASE=http://127.0.0.1:8765 \
             node scripts/servidor/prueba-ci.mjs --datos "$PRUEBA/datos" --plazo-min 15 | tee "$PRUEBA/salida.log"
           grep -q "no hace falta compilar" "$PRUEBA/datos/logs/servidor.log" || { echo "::error::no usó el programa ya compilado"; tail -20 "$PRUEBA/datos/logs/servidor.log"; exit 1; }
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            app="$PRUEBA/datos/programa/$V-${{ matrix.plat }}/daemon/manos/ArbrainManos.app"
+            test -x "$app/Contents/MacOS/ArbrainManos"
+            codesign --verify --strict "$app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist")" = "${V#v}"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :ArbrainEdicion' "$app/Contents/Info.plist")" = cliente
+          fi
           test ! -d node_modules || { echo "::error::instaló dependencias aunque tenía el programa"; exit 1; }
           echo "Instalación con el programa ya compilado (${{ matrix.plat }}): $(( $(date +%s) - inicio )) s hasta corriendo y E2E" >> "$GITHUB_STEP_SUMMARY"
 

@@ -21,7 +21,7 @@
 }
 :global(.dark) .tablero, :global(.dark) .pulsoSobrio, :global(.dark) .pildora { --morado: var(--l-tinta-morado, color-mix(in srgb, var(--brand) 62%, var(--l-gris-16, white))); --rojo-texto: color-mix(in srgb, var(--rojo) 72%, var(--l-gris-16, white)); }
 
-.tablero { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+.tablero { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
 
 /* ── Ahora / Hecho ── */
 .vistas { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; border-radius: var(--l-radio-control, 9px); border: 1px solid var(--borde); }
@@ -37,41 +37,43 @@
 
 /* ── Grupos y renglones ── */
 .grupo { display: flex; flex-direction: column; gap: 4px; }
-.grupoCabeza { display: flex; align-items: baseline; gap: 7px; margin: 0; padding: 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tinta-2); }
+.grupoCabeza { flex-wrap: wrap; display: flex; align-items: baseline; gap: 7px; margin: 0; padding: 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tinta-2); }
 .grupoCabeza small { font-size: 11px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--tinta-3); }
 /* Ronda 4: sin rojo en las cabezas. «Te espera» lleva su cuenta en ámbar (es lo único que te toca). */
 .grupo[data-grupo='te-espera'] .grupoCabeza small { color: color-mix(in srgb, var(--ambar) 70%, var(--tinta-1)); }
 
-.lista { display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: var(--l-radio-tarjeta, 12px); background: var(--l-superficie, var(--card)); }
+.lista { box-shadow: var(--ui-relieve); display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: var(--l-radio-tarjeta, 12px); background: var(--l-superficie, var(--card)); }
 .renglon { position: relative; border-top: 1px solid var(--borde); }
 .renglon:first-child { border-top: 0; }
 .renglon:first-child, .renglon:first-child .principal { border-top-left-radius: inherit; border-top-right-radius: inherit; }
 
-.fila { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding-right: 6px; min-height: 46px; }
-/* Sin encimarse a ningún ancho (1 dic 2026, Daniel: «mira el overflow en la parte de los subagentes terminados»): el
-   nombre pide al menos 140 px; si las acciones no caben junto a él y al tiempo, bajan juntas a su propia línea,
-   alineadas a la derecha. Nada se encoge por debajo de su contenido ni se sale de la fila. */
-.accionesFila { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; max-width: 100%; }
-.fila:has(> .accionesFila:not(:empty)) { row-gap: 2px; }
+.fila { display: grid; grid-template-columns: minmax(0, 1fr); padding: 6px 7px; }
+.accionesFila { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-left: auto; max-width: 100%; }
 .principal {
-  flex: 1 1 140px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 12px; border: 0; background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer;
+  min-width: 0; display: flex; align-items: flex-start; gap: 7px; padding: 3px;
+  border: 0; background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer;
   border-radius: var(--l-radio-control, 9px); transition: background var(--dur) var(--curva);
 }
-.principal:hover { background: var(--placa-hover); }
+.principal:hover { background: var(--ui-seleccion); }
 .principal:focus-visible { outline: 2px solid var(--morado); outline-offset: -2px; }
 .marca { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
 .forma { color: var(--tinta-2); }
 [data-columna='te-espera'] .forma { color: var(--morado); }
+[data-con-levy] .forma { color: var(--tinta-2); }  /* la tiene Levy: no pide nada de ti */
 [data-columna='falló'] .forma { color: var(--tinta-1); }
 [data-columna='murió'] .forma { color: var(--tinta-2); }
 /* En «Hecho» la forma es el veredicto: palomita neutra, X roja suave, reloj y punteado grises. */
 .forma[data-veredicto='cumple'] { color: var(--tinta-1); }
 .forma[data-veredicto='no-cumple'] { color: var(--tinta-1); }  /* «le faltó algo» no es peligro: neutro, la forma (X) y el ícono lo dicen */
 .forma[data-veredicto='no-verificable'], .forma[data-veredicto='sin-dod'], .forma[data-veredicto='pendiente'] { color: var(--tinta-3); }
-/* «Trabajando» en los renglones del Taller: el agente que respira en ámbar claro (AgenteRespira, 28 oct 2026). Solo ahí. */
+.agenteActivo { color: var(--actividad-agente); }
+/* Mismo pulso que .puntoVivo (panel.module.css): solo el robot con señal fresca (laten), no el que lleva rato callado. */
+@keyframes pulsoAgente { 0%, 100% { opacity: 1; } 50% { opacity: var(--pulso-agente-min, 0.45); } }
+.agenteActivo[data-pulso] { animation: pulsoAgente var(--pulso-agente-ritmo, 2.4s) ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .agenteActivo[data-pulso] { animation: none; } }
 
-.textos { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--tinta-1); }
+.textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nombre { min-width: 0; white-space: normal; overflow-wrap: break-word; word-break: normal; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--tinta-1); }
 /* Lo que corre no es lo pedido (29 oct 2026): ámbar de verdad (la escala --l-ambar, no --ambar, que en Unificado es un
    neutro) y con texto, no solo color. Tinta ámbar 7 sobre claro y ámbar 2 sobre oscuro: AA en los dos. */
 .nombreLinea { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
@@ -84,13 +86,19 @@
 .enlace { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--tinta-1); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .enlace:hover { color: var(--morado); }
 .enlace:focus-visible { outline: 2px solid var(--morado); outline-offset: 2px; border-radius: 3px; }
-.paso { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.35; color: var(--tinta-2); }
-.sinSenal { color: var(--tinta-1); }
-/* El tiempo y, debajo, el modelo que corre (17 nov 2026): una columna a la derecha, la misma en todos los renglones. */
-.meta { flex: none; min-width: 42px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-.tiempo { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tinta-3); }
-.modeloCorto { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.25; color: var(--tinta-3); }
-.modeloCorto[data-sin-medir] { font-style: italic; }
+.paso, .evalua { min-width: 0; overflow-wrap: break-word; white-space: normal; font-size: 12.5px; line-height: 1.35; color: var(--tinta-2); }
+.sinSenal { display: block; color: var(--tinta-1); white-space: normal; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; padding-left: 26px; }
+.datosFila, .tiempo, .sinSenal { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.datosFila { overflow-wrap: anywhere; min-width: 0; }
+.rama { margin: 0 0 6px 17px; border-left: 1px solid var(--borde); min-width: 0; }
+.rama .rama .rama { margin-left: 0; }
+.rama .fila { padding-block: 3px; }
+.rama[data-evaluaciones] { border-color: var(--morado); }
+.evalua { color: var(--morado); }
+button.tiempo { white-space: nowrap; min-height: 24px; padding-inline: 3px; border-radius: 6px; cursor: pointer; }
+button.tiempo:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--tinta-1); background: var(--placa-hover); }
+@media (pointer: coarse) { button.tiempo { min-height: 44px; } }
 
 /* «Hecho»: veredicto con forma y lo que entregó. */
 .entrega { min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
@@ -98,6 +106,7 @@
 .insignia[data-veredicto='no-cumple'] { color: var(--tinta-1); }
 .insignia svg { flex: none; color: var(--tinta-2); }
 .insignia[data-veredicto='pendiente'], .insignia[data-veredicto='sin-dod'], .insignia[data-veredicto='no-verificable'] { font-weight: 550; color: var(--tinta-2); }
+.piezas { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
 .pieza {
   flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 220px; height: 20px; padding: 0 6px; border-radius: var(--l-radio-chip, 6px);
   border: 1px solid var(--borde); background: transparent; font: inherit; font-size: 11.5px; color: var(--tinta-1); text-decoration: none; cursor: pointer; overflow: hidden;
@@ -110,7 +119,7 @@
 .pieza:hover .copiar, .pieza:focus-visible .copiar { display: block; }
 
 /* ── Acciones: una visible según estado, lo demás en «⋯» ── */
-/* «Responder»: la acción principal. Estilo actual: ámbar de marca con tinta oscura. Unificado: la tecla encendida de enviar
+/* «Pasársela a Levy»: la acción principal. Estilo actual: ámbar de marca con tinta oscura. Unificado: la tecla encendida de enviar
    (cara ámbar 3→5 con tinta ámbar 8, AA en claro y oscuro); nunca --l-tinta-ambar, que ahí es un neutro y no un relleno. */
 .responderAmbar {
   flex: none; height: 28px; padding: 0 12px; border-radius: var(--l-radio-control, 8px); border: 0; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
@@ -157,7 +166,7 @@
 /* ── Detalle, responder y detener (dentro del renglón) ── */
 .detalle { display: grid; gap: 3px; margin: 0; padding: 2px 14px 10px 38px; font-size: 12px; }
 .detalle div { display: flex; gap: 8px; min-width: 0; }
-.detalle dt { flex: none; width: 54px; color: var(--tinta-3); }
+.detalle dt { flex: none; width: 6.5em; overflow-wrap: anywhere; color: var(--tinta-3); }
 .detalle dd { margin: 0; min-width: 0; color: var(--tinta-1); overflow-wrap: anywhere; }
 .acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .boton, .botonFuerte, .botonPeligro {
@@ -185,9 +194,8 @@
 /* ── Por conversación (29 oct 2026): un grupo por la conversación que lanzó a sus agentes ──
    Cabecera plana (N0): chevrón, título que abre la conversación, «Esta conversación» en tinta morada (es lo
    seleccionado, sin fondo ni marco), cuenta. Debajo, el resumen en una línea y la línea de tiempo. El ámbar sigue
-   siendo solo «Responder» y el agente que respira; aquí no hay ámbar. */
+   siendo solo «Responder» y el agente activo; aquí no hay ámbar. */
 .conv { display: flex; flex-direction: column; gap: 4px; }
-.conv + .conv { margin-top: 6px; }
 .convCabeza { display: flex; align-items: center; gap: 4px; min-height: 28px; padding-right: 2px; }
 .convPliegue {
   flex: none; width: 24px; height: 24px; display: grid; place-items: center; margin-left: -4px; border: 0; border-radius: var(--l-radio-chip, 6px);
@@ -217,8 +225,9 @@
 .convParte + .convParte::before { content: '·'; margin: 0 7px 0 6px; color: var(--tinta-3); }
 .convParte i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--tinta-3); }
 .convParte[data-parte='trabajando'] i { background: var(--morado); }
-.convParte[data-parte='te-espera'] { font-weight: 600; color: var(--tinta-1); }
-.convParte[data-parte='te-espera'] i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--morado); }
+.convParte:is([data-parte='te-espera'], [data-parte='suelta']) { font-weight: 600; color: var(--tinta-1); }
+.convParte:is([data-parte='te-espera'], [data-parte='suelta']) i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--morado); }
+.convParte[data-parte='con-levy'] i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tinta-2); }
 .convParte[data-parte='sin-terminar'] i { background: transparent; border: 1.5px dashed var(--tinta-2); }
 
 /* La línea de tiempo: un carril de 3 px por agente; morado = trabajando, contorno morado = te espera, rayado = sin
@@ -277,9 +286,7 @@
   .accionConIcono:has(> .verTexto) svg { color: var(--tinta-1); }
 }
 @container (max-width: 440px) {
-  .meta { min-width: 34px; }
-  .tiempo { font-size: 11.5px; }
-  .modeloCorto { max-width: 72px; font-size: 10.5px; }
+  .meta { padding-left: 3px; }
   .pieza { max-width: 170px; }
   .detalle, .responder, .nota, .accionesDetalle { padding-left: 12px; }
   .confirma { margin-left: 12px; }
@@ -305,7 +312,7 @@ span + .pildora::before { content: '·'; margin-right: 1px; color: var(--tinta-3
 .pulsoNota:hover { color: var(--tinta-1); background: var(--placa-hover); }
 .pulsoNota:focus-visible { outline: 2px solid var(--morado); outline-offset: 1px; }
 .pulsoNotas > * + *::before { content: '·'; margin: 0 7px 0 4px; color: var(--tinta-3); }
-.pulsoNotas svg { margin-right: 5px; vertical-align: -2px; color: var(--morado); }
+.pulsoNotas svg { display: inline-block; margin-right: 5px; vertical-align: -2px; color: var(--morado); }
 .pulsoFallas { display: flex; flex-direction: column; gap: 2px; margin: 7px 0 0; }
 .pulsoFalla { display: block; margin: 0; line-height: 1.5; font-size: 12.5px; font-weight: 550; color: var(--tinta-1); }
 .pulsoFalla svg { display: inline-block; vertical-align: -2px; margin-right: 6px; color: var(--tinta-2); }
@@ -334,18 +341,31 @@ span + .pildora::before { content: '·'; margin-right: 1px; color: var(--tinta-3
 .hijosPildora { flex: none; }
 .hijosPildora > button { font-variant-numeric: tabular-nums; }
 .hijosPildora > button[aria-expanded='true'] { background: rgba(var(--foreground-rgb), 0.06); }
-.hijosNumero { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; color: var(--foreground); }
-.hijos { --amarillo: var(--l-ambar-3, #eab308); padding: 0 40px 9px 38px; }
-:global(.dark) .hijos { --amarillo: var(--l-ambar-2, #facc15); }
+.hijos { padding: 0 10px 9px 18px; }
 .hijosLista { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 1px solid var(--borde); display: flex; flex-direction: column; gap: 6px; }
 .hijo { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .hijoPunto { width: 6px; height: 6px; }
 .hijoTextos { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0; }
-.hijoNombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--tinta-1); }
-.hijoPaso { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.35; color: var(--tinta-2); }
+.hijoNombre { cursor: pointer; overflow-wrap: break-word; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--tinta-1); }
+.hijoModelo { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 11.5px; line-height: 1.3; font-weight: 400; color: var(--tinta-2); overflow-wrap: anywhere; }
+.hijoPaso { display: block; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35; color: var(--tinta-2); }
 .hijoFondo { color: var(--tinta-3); }
 .hijoTiempo { flex: none; min-width: 34px; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--tinta-3); }
 .hijosHechos { margin: 6px 0 0; padding-left: 10px; font-size: 11.5px; color: var(--tinta-3); }
 @container (max-width: 440px) {
-  .hijos { padding-left: 14px; padding-right: 34px; }
+  .hijos { padding-left: 14px; padding-right: 10px; }
 }
+
+.renglon:has(.menu), .conv:has(.menu) { z-index: 5; }
+.hijosPildora > button[aria-expanded='true'] svg { transform: rotate(90deg); }
+@media (pointer: coarse) {
+  .hijosPildora[data-compacta] { height: 44px; }
+  .principal, .mas, .menuItem, .hijosPildora > button { min-height: 44px; }
+  .mas { width: 44px; }
+}
+.convTituloTexto[data-entero] { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.convEntero { flex: none; min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--tinta-3); font-size: 11.5px; cursor: pointer; }
+.convEntero:hover { background: var(--placa-hover); color: var(--tinta-1); }
+.convEntero:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+@media (pointer: coarse) { .convEntero { min-height: 40px; padding: 0 10px; } }
+.textos > .desajuste { max-width: 100%; align-self: flex-start; white-space: normal; overflow-wrap: anywhere; }

@@ -1,15 +1,15 @@
 /**
  * El rastro del turno de Levy (25 oct 2026, «respuesta primero, rastro plegado»).
  *
- * Principio: el rastro es para AUDITAR, no para leer. El turno terminado enseña primero la respuesta y, plegado
- * debajo, «Cómo lo hice · N pasos ›». Mientras trabaja, una sola línea viva en español dice qué hace ahora.
+ * Principio: el rastro es para AUDITAR, no para leer. Los avances y la respuesta se conservan.
+ * La línea de actividad abre el registro público de herramientas y al terminar muestra un resumen.
  *
  * Aquí vive la parte pura (sin React, sin red, sin modelo): agrupar las herramientas consecutivas por intención
  * («Revisó el calendario · 5 comandos»), la línea viva y el conteo de pasos. Todo determinista y en español: una
  * `description` de Bash en inglés nunca llega a la etiqueta; cae a la familia derivada del comando o la ruta.
  */
 import type { ChatMessage, ToolCall, ToolOutput } from '../hooks/useChat'
-import { esHerramientaCabina, verboDe } from '@/features/cabina/model'
+import { esDelegacion, esHerramientaCabina, verboDe } from '@/features/cabina/model'
 import { esViva } from './tareas-turno'
 import { pedidoDeInput } from '@/features/manos/lib/encargos'
 import { tr, trn, trMarca, trMarcas } from '@/shared/i18n'
@@ -21,6 +21,8 @@ export interface LlamadaRastro {
   input?: string
   output?: ToolOutput
   estado: EstadoPaso
+  /** Frase de catálogo apta para la línea de actividad y su registro. */
+  accion: string
   /** Lo que hizo esta llamada sola, en español (para la lista al abrir el grupo). */
   etiqueta: string
   /** Detalle corto (comando, archivo, búsqueda) en gris. */
@@ -52,7 +54,7 @@ export const HERRAMIENTAS_INTERNAS = new Set(['ToolSearch'])
 /**
  * ¿Esta llamada entra al rastro? Las vistas de la Cabina se pintan aparte (son respuesta, no rastro), salvo la que FALLÓ
  * (3 dic 2026, Daniel: «resuelve esto no debio pasar»): Levy ya recibe el error en la herramienta y suele reintentar; en
- * el hilo era un aviso naranja. Es telemetría: va plegada en «Razonamiento», nunca a la vista del dueño.
+ * el hilo se cuenta el fallo, sin exponer su diagnóstico técnico.
  */
 export const entraAlRastro = (toolName: string, output?: Pick<ToolOutput, 'isError'>) =>
   (!esHerramientaCabina(toolName) || !!output?.isError) && !HERRAMIENTAS_INTERNAS.has(toolName)
@@ -361,7 +363,7 @@ function intencionDe(tool: ToolCall, crudo: string | undefined): Intencion {
       if (/^web_/.test(herramienta)) return { clave: 'manos:web', pasado: tr('Navegó en la web'), presente: tr('Navegando en la web'), unidad: PASO, propia: null, detalle: campo('url') ?? primero }
       return { clave: 'manos:pantalla', pasado: tr('Operó la computadora'), presente: tr('Operando la computadora'), unidad: PASO, propia: null, detalle: primero }
     }
-    const conocido = MCP[servidor]
+    const conocido = Object.hasOwn(MCP, servidor) ? MCP[servidor] : undefined
     if (conocido) return { clave: conocido.clave ?? `mcp:${servidor}`, pasado: tr(conocido.pasado), presente: tr(conocido.presente), unidad: PASO, propia: null, detalle: primero }
     const legible = servidorLegible(servidor)
     return { clave: `mcp:${servidor}`, pasado: tr('Usó {herramienta}', { herramienta: legible }), presente: tr('Usando {herramienta}', { herramienta: legible }), unidad: PASO, propia: null, detalle: primero }
@@ -375,8 +377,8 @@ function intencionDe(tool: ToolCall, crudo: string | undefined): Intencion {
 const plural = (n: number, [uno, varios]: [string, string]) => `${n} ${tr(n === 1 ? uno : varios)}`
 
 function estadoDe(tool: ToolCall, output: ToolOutput | undefined): EstadoPaso {
-  if (tool.status === 'running') return 'corriendo'
-  return output?.isError || /^(denied|interrupted|cancelled)$/.test(output?.kind ?? '') ? 'error' : 'listo'
+  if (output?.isError || /^(denied|interrupted|cancelled)$/.test(output?.kind ?? '')) return 'error'
+  return !output && tool.status === 'running' ? 'corriendo' : 'listo'
 }
 
 /** Lecturas y ediciones seguidas se funden aunque cambien de carpeta: la intención es la misma (investigar, editar). */
@@ -403,7 +405,7 @@ export function agruparHerramientas(msg: Pick<ChatMessage, 'toolCalls' | 'toolIn
     const it = intencionDe(tool, input)
     const estado = estadoDe(tool, output)
     const llamada: LlamadaRastro = {
-      tool, input, output, estado, detalle: it.detalle, especifica: !!it.propia,
+      tool, input, output, estado, accion: accionPublica(tool, it), detalle: it.detalle, especifica: !!it.propia,
       unidad: tr(it.unidad[0]).charAt(0).toUpperCase() + tr(it.unidad[0]).slice(1),
       etiqueta: estado === 'corriendo' ? (it.propia?.presente ?? it.presente) : (it.propia?.pasado ?? it.pasado),
     }
@@ -450,7 +452,7 @@ export function agruparHerramientas(msg: Pick<ChatMessage, 'toolCalls' | 'toolIn
 
 // ─── Razonamiento ───────────────────────────────────────────────────────────
 
-const RE_THINKING = /<!--thinking-->([\s\S]*?)<!--\/thinking-->/g
+const RE_THINKING = /<!--thinking-->([\s\S]*?)(?:<!--\/thinking-->|$)/g
 
 /**
  * Separa el razonamiento de la respuesta. Las sesiones CLI recargadas traen el pensamiento fundido en `content`
@@ -485,20 +487,45 @@ export function agentesTrabajando(msg: Pick<ChatMessage, 'tasks' | 'toolCalls'>)
 /** «2 agentes trabajando» · «1 agente trabajando». */
 export const textoAgentes = (n: number) => trn(n, '{n} agente trabajando', '{n} agentes trabajando')
 
+/** Solo frases del catálogo. La descripción, los nombres libres, la ruta y el comando pueden contener secretos. */
+function accionPublica(tool: ToolCall, intencion: Intencion): string {
+  const n = tool.toolName
+  if (n === 'ImageGeneration') return tr('Generando una imagen')
+  if (n === 'ViewImage' || n === 'view_image') return tr('Revisando una imagen')
+  if (n === 'apply_patch' || n === 'ApplyPatch') return tr('Editando archivos')
+  if (n === 'web_search') return tr('Investigando en la web')
+  if (n === 'Write') return tr('Escribiendo archivo')
+  if (n === 'Grep') return tr('Buscando en el código')
+  if (n === 'Glob') return tr('Buscando archivos')
+  if (n === 'Read') return tr('Leyendo archivos')
+  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command') {
+    const clave = intencion.clave
+    const familia = FAMILIAS_BASH.find(f => clave === 'bash:' + f.clave)
+    if (familia) return tr(familia.presente)
+    return clave.startsWith('leer:') ? tr('Revisando archivos') : tr('Corriendo un comando')
+  }
+  const mcp = partesMcp(n)
+  if (mcp && !['manos', 'cabina'].includes(mcp[0]) && !Object.hasOwn(MCP, mcp[0])) return tr('Usando una herramienta')
+  if (intencion.clave.startsWith('tool:')) return tr('Usando una herramienta')
+  // Incluso una zona puede contener el nombre libre de una app.
+  return intencionDe(tool, undefined).presente
+}
+
 /**
  * Una línea en español de qué hace Levy AHORA. Del grupo en curso si hay herramienta corriendo; si escribe, lo dice;
  * si solo piensa, «Pensando cómo responder» (o «el siguiente paso» si ya usó herramientas). Nunca texto del SDK.
  */
-export function lineaViva(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 'toolOutputs' | 'content' | 'status' | 'tasks' | 'streaming' | 'questionPrompts'> & { thinking?: string }, grupos = agruparHerramientas(msg)): string {
+export function lineaViva(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 'toolOutputs' | 'content' | 'status' | 'tasks' | 'streaming' | 'questionPrompts'> & { thinking?: string }, pasos?: readonly { estado: string; accion: string }[]): string {
   if (msg.questionPrompts?.some(q => q.status === 'pending')) return tr('Esperando tu respuesta')
-  if (msg.status === 'compacting') return tr('Organizando el contexto')
-  const enCurso = grupos.find(g => g.estado === 'corriendo')
-  if (enCurso) return enCurso.etiqueta.replace(/…$/, '')
+  if (msg.status === 'compacting') return tr('Compactando el contexto')
+  const acciones = pasos ?? agruparHerramientas(msg).flatMap(g => g.llamadas)
+  const enCurso = acciones.findLast(a => a.estado === 'corriendo')
+  if (enCurso) return enCurso.accion
   const respuesta = separarRazonamiento({ content: msg.content ?? '' }).respuesta.trim()
   if (respuesta) return tr('Escribiendo la respuesta')
   const agentes = agentesTrabajando(msg)
   if (agentes) return agentes === 1 ? tr('Esperando a su agente') : tr('Esperando a sus {n} agentes', { n: agentes })
-  return grupos.length ? tr('Pensando el siguiente paso') : tr('Pensando cómo responder')
+  return acciones.length ? tr('Pensando el siguiente paso') : tr('Pensando cómo responder')
 }
 
 /** ¿Hay algo que poner en «Cómo lo hice»? (razonamiento, plan, herramientas, tareas o resúmenes del SDK). */
@@ -515,7 +542,13 @@ export function hayRastro(msg: Pick<ChatMessage, 'content' | 'thinking' | 'toolC
 // duplica texto) y el id de cada herramienta, en el orden en que llegaron. La graban useChat (en vivo) y el servidor
 // (snapshot persistido). Turnos viejos sin cronología: el razonamiento entero primero y luego las herramientas.
 
-export type PasoCronologia = { tipo: 'pensamiento'; desde: number; hasta: number } | { tipo: 'herramienta'; toolId: string }
+// Texto (15 dic 2026, turno estilo T3): cada bloque de texto de Levy es su propio paso, con su texto dentro. No son offsets
+// sobre `content` porque al terminar `content` pasa a ser solo el texto final (el `result` del SDK trae el último bloque):
+// sin esto, los textos intermedios se perdían o se pegaban sin espacio («Ahora lo configuro.Lo configuro: …»).
+export type PasoCronologia =
+  | { tipo: 'pensamiento'; desde: number; hasta: number }
+  | { tipo: 'herramienta'; toolId: string }
+  | { tipo: 'texto'; texto: string }
 
 /** Anota `largo` caracteres de pensamiento que empiezan en `desde`; si siguen al último tramo de pensamiento, lo alarga. */
 export function anotarPensamiento(c: PasoCronologia[], desde: number, largo: number): void {
@@ -530,7 +563,25 @@ export function anotarHerramienta(c: PasoCronologia[], toolId: string): void {
   if (!c.some(p => p.tipo === 'herramienta' && p.toolId === toolId)) c.push({ tipo: 'herramienta', toolId })
 }
 
-export type Tramo = { tipo: 'pensamiento'; texto: string } | { tipo: 'herramientas'; grupos: GrupoRastro[] }
+/** Separador entre bloques de texto: el texto acumulado ya trae algo y no termina en salto de párrafo. */
+const SEPARADOR = '\n\n'
+
+/**
+ * Anota un trozo de texto de Levy y devuelve lo que se suma al texto acumulado del turno. Si el último paso es texto, lo
+ * alarga; si no (vino de una herramienta o de pensar), abre un bloque nuevo y, si ya había texto, le antepone un salto de
+ * párrafo: así el texto vivo nunca pega dos bloques («configuro.Lo configuro»). El paso se reemplaza, no se muta: las
+ * copias de la cronología que ya pintó React no cambian por debajo.
+ */
+export function anotarTexto(c: PasoCronologia[], delta: string, acumulado: string): string {
+  if (!delta) return ''
+  const ultimo = c[c.length - 1]
+  if (ultimo?.tipo === 'texto') { c[c.length - 1] = { tipo: 'texto', texto: ultimo.texto + delta }; return delta }
+  c.push({ tipo: 'texto', texto: delta })
+  const pegado = !acumulado || /\n\s*\n\s*$/.test(acumulado) || /^\s*\n\s*\n/.test(delta)
+  return pegado ? delta : SEPARADOR + delta
+}
+
+export type Tramo = { tipo: 'pensamiento'; texto: string } | { tipo: 'herramientas'; grupos: GrupoRastro[] } | { tipo: 'texto'; texto: string }
 
 /**
  * La línea de tiempo del turno: pensamiento → herramientas → pensamiento… en el orden real. Dentro de cada tramo de
@@ -545,6 +596,14 @@ export function lineaDeTiempo(msg: Partial<Pick<ChatMessage, 'content' | 'thinki
     const ultimo = tramos[tramos.length - 1]
     if (ultimo?.tipo === 'pensamiento') ultimo.texto += `\n\n${t}`
     else tramos.push({ tipo: 'pensamiento', texto: t })
+  }
+  // Dos bloques de texto quedan juntos solo si lo que los separaba no entra al rastro (una vista de la Cabina): un párrafo.
+  const escribir = (texto: string) => {
+    const t = separarRazonamiento({ content: texto }).respuesta.trim()
+    if (!t) return
+    const ultimo = tramos[tramos.length - 1]
+    if (ultimo?.tipo === 'texto') ultimo.texto += `\n\n${t}`
+    else tramos.push({ tipo: 'texto', texto: t })
   }
   const llamadas = msg.toolCalls ?? []
   const porId = new Map(llamadas.map(t => [t.toolId, t]))
@@ -569,17 +628,150 @@ export function lineaDeTiempo(msg: Partial<Pick<ChatMessage, 'content' | 'thinki
       if (porId.has(paso.toolId) && !usadas.has(paso.toolId)) { pendientes.push(paso.toolId); usadas.add(paso.toolId) }
       continue
     }
+    if (paso.tipo === 'texto') {
+      if (!paso.texto?.trim()) continue
+      if (pendientes.length) { herramientas(pendientes); pendientes = [] }
+      escribir(paso.texto)
+      continue
+    }
+    if (paso.tipo !== 'pensamiento') continue
     const desde = Math.max(0, Math.min(paso.desde, thinking.length)), hasta = Math.max(desde, Math.min(paso.hasta, thinking.length))
     if (hasta <= desde) continue
     if (pendientes.length) { herramientas(pendientes); pendientes = [] }
     pensar(thinking.slice(desde, hasta))
     leido = Math.max(leido, hasta)
   }
-  // Herramientas que la cronología no vio (llegaron antes de grabarla) y pensamiento sin anotar: al final, en orden.
+  // Lo que llegó antes de grabar la cronología no convierte la respuesta en avance.
+  const final = cron.at(-1)?.tipo === 'texto' && tramos.at(-1)?.tipo === 'texto' ? tramos.pop() : undefined
   pendientes.push(...llamadas.map(t => t.toolId).filter(id => !usadas.has(id)))
   if (pendientes.length) herramientas(pendientes)
   if (leido < thinking.length) pensar(thinking.slice(leido))
+  if (final) tramos.push(final)
   return tramos
+}
+
+// ─── El turno plegado, estilo T3 (15 dic 2026, Daniel: «Si me gusta… lo que propones») ─────────────────────────────────
+//
+// La separación sirve también a voz y copia. Solo actividadPublica proyecta el trabajo visible.
+
+export interface TurnoPlegado {
+  /** Cronología previa a la respuesta. No se debe mostrar en crudo. */
+  trabajo: Tramo[]
+  /** La respuesta: el texto final. En vivo, el bloque que se escribe después del último paso (puede ser el final). */
+  respuesta: string
+}
+
+type TurnoParaPlegar = Partial<Pick<ChatMessage, 'content' | 'thinking' | 'toolCalls' | 'toolInputs' | 'toolOutputs' | 'cronologia' | 'streaming' | 'runtimeItems'>>
+
+// El texto del tramo llega recortado. El acumulado puede conservar espacios antes del salto.
+const empiezaConBloque = (texto: string, bloque: string) =>
+  texto === bloque || (texto.startsWith(bloque) && /^\s*\n\s*\n/.test(texto.slice(bloque.length)))
+
+/** Codex puede concatenar varios mensajes sin una herramienta intermedia. La fase nativa
+ * solo identifica bloques completos del texto público, nunca aporta contenido a la vista.
+ * Las llaves del snapshot no tienen orden y cada coincidencia se consume una sola vez. */
+function separarAvances(trabajo: Tramo[], cola: string, items: ChatMessage['runtimeItems']): string {
+  if (!cola || !items) return cola
+  const avances = Object.values(items)
+    .filter(i => i?.kind === 'agentMessage' && i.phase === 'commentary' && typeof i.text === 'string')
+    .map(i => separarRazonamiento({ content: String(i.text) }).respuesta.trim()).filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+  if (!avances.length) return cola
+  const consumir = (texto: string, agregar: boolean) => {
+    while (texto) {
+      const indice = avances.findIndex(a => empiezaConBloque(texto, a))
+      if (indice < 0) break
+      const [avance] = avances.splice(indice, 1)
+      if (agregar) trabajo.push({ tipo: 'texto', texto: texto.slice(0, avance.length) })
+      texto = texto.slice(avance.length).trimStart()
+    }
+    return texto
+  }
+  for (const t of trabajo) if (t.tipo === 'texto') consumir(t.texto, false)
+  return consumir(cola, true)
+}
+
+/**
+ * Parte el turno en trabajo (plegable) y respuesta. Sin pasos de texto (turnos de antes del 15 dic, sesiones CLI) la
+ * respuesta es `content` entero, como siempre. Con ellos: la cola de textos tras el último paso que no es texto es la
+ * respuesta; en vivo, tal cual llega. Terminado manda `content` (lo que se guardó, se copia y se escucha); si trae al
+ * principio los textos intermedios (Codex los une en su resultado) se quitan, porque ya viven en el trabajo. Un turno
+ * nunca queda en blanco: si no queda respuesta, el último texto que Levy dijo sale del pliegue y la es.
+ */
+export function plegarTurno(msg: TurnoParaPlegar): TurnoPlegado {
+  const tramos = lineaDeTiempo(msg)
+  const base = separarRazonamiento({ content: msg.content ?? '' }).respuesta
+  if (!tramos.some(t => t.tipo === 'texto')) return { trabajo: tramos, respuesta: base }
+  let corte = tramos.length
+  while (corte > 0 && tramos[corte - 1].tipo === 'texto') corte--
+  const trabajo = tramos.slice(0, corte)
+  const textoFinal = tramos.slice(corte).map(t => t.tipo === 'texto' ? t.texto : '').join(SEPARADOR)
+  const cola = separarAvances(trabajo, textoFinal, msg.runtimeItems)
+  if (msg.streaming) return { trabajo, respuesta: cola }
+  let respuesta = base.trim()
+  for (const t of trabajo) {
+    if (t.tipo !== 'texto') continue
+    const r = respuesta.trimStart()
+    if (r === cola) break
+    if (empiezaConBloque(r, t.texto)) respuesta = r.slice(t.texto.length)
+  }
+  respuesta = respuesta.trim() || cola
+  if (!respuesta) {
+    const ultimo = trabajo.map(t => t.tipo).lastIndexOf('texto')
+    if (ultimo >= 0) { const [t] = trabajo.splice(ultimo, 1); respuesta = t.tipo === 'texto' ? t.texto : '' }
+  }
+  return { trabajo, respuesta }
+}
+
+/** ¿Hay algo que plegar? Pensamiento, textos intermedios, herramientas, plan, tareas o resúmenes del SDK. */
+export function hayTrabajo(msg: TurnoParaPlegar & Partial<Pick<ChatMessage, 'todos' | 'tasks' | 'toolSummaries'>>, plegado = plegarTurno(msg)): boolean {
+  return plegado.trabajo.length > 0 || !!msg.todos?.length || !!msg.tasks?.length || !!msg.toolSummaries?.length
+}
+
+// ─── Un ícono por tipo de acción (mapa de T3 Code) ───────────────────────────────────────────────────────────────────
+//
+// comando = Terminal · leer = Eye · editar = SquarePen · web = Globe · buscar en código = Search · subagente = Bot ·
+// razonamiento = Brain · mezcla = Hammer · otro = Wrench · tareas = ListTodo · error = CircleAlert. La etiqueta sigue
+// siendo la nuestra, por intención y en español («Revisó el calendario · 5 comandos»); el ícono dice QUÉ tipo de acción.
+
+export type TipoAccion = 'comando' | 'leer' | 'editar' | 'web' | 'buscar' | 'agente' | 'razonamiento' | 'mezcla' | 'otro' | 'tareas' | 'error'
+
+const BUSCA = /^(grep|rg|ag|ack|find|fd|locate)\b/
+const NOMBRES_AGENTE = /^(Agent|Task|Workflow|SendMessage|TaskStop|TaskOutput)$/
+
+/** Qué tipo de acción es una llamada (sin mirar si falló). */
+export function tipoDeLlamada(l: Pick<LlamadaRastro, 'tool' | 'input'>): TipoAccion {
+  const n = l.tool.toolName
+  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command') {
+    let input: Record<string, unknown> | null = null
+    try { const v = l.input ? JSON.parse(l.input) : null; input = v && typeof v === 'object' ? v : null } catch { /* parcial */ }
+    const cmd = typeof input?.command === 'string' ? input.command : (/"command"\s*:\s*"([^"]*)/.exec(l.input ?? '')?.[1] ?? '')
+    const nucleo = nucleoComando(cmd)
+    if (BUSCA.test(nucleo)) return 'buscar'
+    if (SOLO_LECTURA.test(nucleo)) return 'leer'
+    return 'comando'
+  }
+  if (n === 'Read' || n === 'NotebookRead' || n === 'LS' || n === 'ViewImage' || n === 'view_image') return 'leer'
+  if (n === 'Grep' || n === 'Glob') return 'buscar'
+  if (n === 'Edit' || n === 'Write' || n === 'MultiEdit' || n === 'NotebookEdit' || n === 'apply_patch' || n === 'ApplyPatch') return 'editar'
+  if (n === 'WebSearch' || n === 'WebFetch' || n === 'web_search') return 'web'
+  if (n === 'TodoWrite') return 'tareas'
+  if (NOMBRES_AGENTE.test(n)) return 'agente'
+  const mcp = partesMcp(n)
+  if (mcp) {
+    const [servidor, herramienta] = mcp
+    if (servidor === 'cabina' && /^(delegar|retomar|cerrar|detener|atender)$/.test(herramienta)) return 'agente'
+    if ((servidor === 'manos' && /^web_/.test(herramienta)) || servidor === 'claude-in-chrome') return 'web'
+  }
+  return 'otro'
+}
+
+/** El tipo de un grupo: el de sus llamadas si es uno solo, «mezcla» si combina varios; «error» si falló. */
+export function tipoDeGrupo(g: Pick<GrupoRastro, 'llamadas' | 'estado' | 'agente'>): TipoAccion {
+  if (g.estado === 'error') return 'error'
+  if (g.agente) return 'agente'
+  const tipos = new Set(g.llamadas.map(tipoDeLlamada))
+  return tipos.size === 1 ? [...tipos][0] : tipos.size ? 'mezcla' : 'otro'
 }
 
 // ─── Delegación: una línea, no una tarjeta (27 oct 2026) ────────────────────────────────────────────────────────────
@@ -587,8 +779,6 @@ export function lineaDeTiempo(msg: Partial<Pick<ChatMessage, 'content' | 'thinki
 // Daniel (18:17, con captura): «mandaste subagentes, me queda claro, pero eso se ve en prima de tool usage dentro de tu
 // razonamiento». Al delegar, el chat dice «Lanzó 2 subagentes · Goal UX, Harness» con un punto de estado y un clic al
 // Taller. La tarjeta grande de Trabajos queda para cuando él la pide (ver Cabina › CabinaDelMensaje).
-
-const DELEGA = /(?:^|__|_)cabina(?:__|_)delegar$|^(Agent|Task)$/
 
 export interface Delegados { nombres: string[]; estado: EstadoPaso; total: number }
 
@@ -599,10 +789,10 @@ export interface Delegados { nombres: string[]; estado: EstadoPaso; total: numbe
  * Un intento fallido o cancelado no suma, y el mismo nombre lanzado dos veces es un subagente. Si ninguno nació, es error.
  */
 export function delegadosDe(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 'toolOutputs'>): Delegados | null {
-  const llamadas = (msg.toolCalls ?? []).filter(t => DELEGA.test(t.toolName))
+  const llamadas = (msg.toolCalls ?? []).filter(t => esDelegacion(t.toolName))
   if (!llamadas.length) return null
   const vivos = new Map<string, EstadoPaso>()
-  let sinNombre = 0, fallidas = 0
+  let sinNombre = 0, fallidas = 0, lanzandoSinNombre = false
   for (const t of llamadas) {
     const estado = estadoDe(t, msg.toolOutputs?.[t.toolId])
     if (estado === 'error') { fallidas++; continue }
@@ -611,14 +801,19 @@ export function delegadosDe(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs' | 
     try { const v = crudo ? JSON.parse(crudo) : null; input = v && typeof v === 'object' && !Array.isArray(v) ? v : null } catch { /* parcial */ }
     const nombre = str(input, 'nombre', 'description', 'name') ?? /"(?:nombre|description)"\s*:\s*"([^"]*)/.exec(crudo ?? '')?.[1] ?? null
     // «Goal UX: que la meta no entierre respuestas» → «Goal UX»: el nombre corto, el encargo completo vive en el Taller.
-    if (!nombre) { sinNombre++; continue }
+    if (!nombre) {
+      // Mientras llegan los argumentos, la llamada sigue en curso aunque aún no tenga nombre.
+      sinNombre++
+      if (estado === 'corriendo') lanzandoSinNombre = true
+      continue
+    }
     const clave = corto(nombre.split(/[:·—(]/)[0].trim() || nombre, 28)
     // El repetido que ya nació manda sobre el que sigue en vuelo: «Lanzó», no «Lanzando».
     if (vivos.get(clave) !== 'listo') vivos.set(clave, estado)
   }
   const total = vivos.size + sinNombre
   if (!total) return { nombres: [], estado: 'error', total: fallidas }
-  const estado: EstadoPaso = [...vivos.values()].includes('corriendo') ? 'corriendo' : 'listo'
+  const estado: EstadoPaso = lanzandoSinNombre || [...vivos.values()].includes('corriendo') ? 'corriendo' : 'listo'
   return { nombres: [...vivos.keys()], estado, total }
 }
 

@@ -56,7 +56,7 @@ describe('bifurcar: reglas del daemon', () => {
   it('Claude: bifurca la sesión nativa de la original, liga la copia a su id y deja la original como estaba', async () => {
     const d = deps({}, { [`owner-1:${ORIGEN}::default`]: SDK_ORIGEN })
     const r = await forkConversation(req(), d)
-    expect(r).toEqual({ engine: 'claude', nativeId: SDK_COPIA, reused: false, controlsCopied: true })
+    expect(r).toEqual({ engine: 'claude', nativeId: SDK_COPIA, reused: false, controlsCopied: true, contexto: 'nativo' })
     expect(d.forkClaude).toHaveBeenCalledWith(SDK_ORIGEN, 'default', 'Plan (bifurcada)')
     expect(d.forkCodex).not.toHaveBeenCalled()
     expect(d.mapa.get(`owner-1:${COPIA}::default`)).toBe(SDK_COPIA)

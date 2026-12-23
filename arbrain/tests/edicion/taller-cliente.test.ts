@@ -40,5 +40,5 @@ test('en cliente ningún texto de Taller › Agentes nombra el Studio', () => {
   for (const r of ['src/app/api/cabina/[que]/route.ts', 'src/features/cabina/panel/TableroAgentes.tsx', 'src/features/cabina/panel/PanelDerecho.tsx']) {
     assert.doesNotMatch(fuente(r), /['"]El Studio no respondió/, `${r} todavía tiene el texto fijo del Studio`)
   }
-  assert.match(fuente('src/features/cabina/panel/Taller.tsx'), /esEdicionCliente\(\) \? 'Mirando tu Arbrain…'/)
+  assert.doesNotMatch(fuente('src/features/cabina/panel/Taller.tsx').split('export function PulsoTaller')[1].split('\n}')[0], /Studio|Mirando el/)
 })

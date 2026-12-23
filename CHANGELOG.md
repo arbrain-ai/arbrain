@@ -4,6 +4,64 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.34 · 23 dic 2026 · Más espacio para tu conversación y ChatGPT que sí responde
+
+**Qué trae**
+
+- **Elegir ChatGPT ahora sí te lleva a ChatGPT.** Desde la 0.2.32 aparecía en el selector, pero al elegirlo se abría otra
+  conversación con Claude sin avisarte. Fue un error nuestro. Ya conserva tu elección, la recuerda para la siguiente
+  conversación y sale en Uso con lo que llevas de tu plan.
+- **Antigravity, el motor de Google, en Mac.** Si tienes su programa y tu cuenta de Google, eliges Gemini en el mismo
+  selector. Corre con los mismos permisos que Claude y el sistema le cierra tus llaves y archivos privados. En Windows y
+  Linux no hay cómo cerrárselos, así que ahí no aparece. Pídele a Levy «¿con qué modelos puedo pensar?».
+- **El selector muestra los modelos que tu cuenta tiene hoy,** Opus 5.6 incluido si tu plan lo trae.
+- **Corriges un mensaje en su propia burbuja.** Guardas y Levy sigue desde ahí. Las versiones quedan con ‹ 2/2 › y no se
+  borra nada. También puedes crear una conversación nueva desde cualquier mensaje.
+- **Con ChatGPT le das una indicación mientras trabaja** y la conversación te dice cuándo la leyó.
+- El panel tiene un ícono por cada lienzo y documento, la × solo al pasar por la pestaña y sus acciones en el clic
+  derecho. Los PDF, Word, tablas e imágenes que fijas llenan el panel de borde a borde.
+- La barra del Calendario cabe en un renglón, con un mes propio al tocar la fecha.
+- Puedes leer fórmulas, ampliar una gráfica y volver al hilo con tu borrador.
+  El Taller se abre desde el indicador de actividad. En escritorio, el botón del panel derecho
+  se queda en la misma esquina al abrirlo y cerrarlo.
+- En tema claro y oscuro, el lector te deja cambiar entre diez velocidades, de 0.75× a 3×.
+  El menú sigue al botón cuando amplías la interfaz. Puedes pausar y retomar en el mismo punto.
+  El lector flota sobre la conversación: lo mueves por su asa con el ratón o el teclado, deja
+  libres la palabra que lees y tu borrador, y recuerda dónde lo dejaste. En el teléfono es una barra
+  fija bajo los controles, que nunca queda detrás de la cámara.
+- En un PDF amplías con dos dedos sobre el punto que lees, sin perder los márgenes.
+- En Ajustes › Mejoras eliges si los pasos que abriste se cierran solos al terminar. Tus otros ajustes se conservan.
+- Con Codex, `/compact` muestra la estimación del contexto tras resumir y la corrige al llegar
+  la siguiente medición. Si cambias de conversación después de enviar, el envío continúa.
+- En Ajustes › Google eliges los permisos para Calendar, Drive y Gmail. Si te falta una aplicación
+  de Google, verás cómo configurar la tuya. Cada servicio necesita tu consentimiento y una prueba
+  de conexión. Cuando aparezca «Pruébalo en el chat», podrás pedirle a Claude o a un hilo nuevo
+  de Codex que lea lo autorizado. El chat solo consulta. El permiso inicial de Drive se limita
+  a los archivos de la aplicación.
+- En Mac, el programa de modo servidor incluye ArbrainManos. Si activas el control de la
+  computadora, macOS puede volver a pedirte Accesibilidad y Grabación de pantalla.
+- Mientras Levy responde puedes subir a leer: el párrafo se queda en su sitio aunque llegue texto
+  nuevo, y la conversación vuelve a seguirte cuando regresas al final. Tu lugar también se conserva
+  al cambiar de ventana y al volver del Taller.
+- Cada turno muestra una sola línea de actividad: qué hace Levy ahora, cuántos pasos lleva y el
+  tiempo. La abres para ver los pasos y sus avances, y al terminar queda como «Trabajó 37 s · 9 pasos».
+  Al compactar la conversación, la línea sigue viva hasta que el motor termina.
+- Tocas una imagen del chat y se abre grande. Pasas por las demás del mismo mensaje con las flechas
+  o el teclado, la amplías, la descargas y vuelves a tu borrador.
+- En el teléfono, los botones del chat flotan en las esquinas y se apartan cuando lees o escribes.
+  Con el teclado abierto, la caja usa hasta 60 % del alto libre y los adjuntos van en un carril compacto.
+- El Taller abre con los agentes de la conversación que tienes abierta. Cada uno dice su modelo y
+  cuánto lleva. Al tocarlo ves qué hace ahora, su contexto en tokens, lo último que dijo y a quién lanzó.
+- El botón del modelo muestra solo su nombre. Las marcas de cada proveedor siguen en el selector,
+  en Uso y en el Taller. En Uso, cada límite que reporta tu suscripción tiene su fila.
+- En el Calendario del teléfono, el Día llena el alto de la pantalla y el aviso de última lectura cabe entero.
+- La barra superior queda equilibrada en sus dos extremos y el lateral del panel ocupa menos.
+
+**Al actualizar**
+
+Conserva tu carpeta y tus personalizaciones de `mi-marca/`. El chat usa tu logo si lo tienes.
+Si compilas tu propia versión en Mac, ArbrainManos requiere Swift 6 y macOS 14 o posterior.
+
 ## v0.2.33 · 15 dic 2026 · La v0.2.32 con su programa ya compilado
 
 Es la misma versión que la v0.2.32, ahora con el programa ya compilado para tu sistema y los instaladores. La v0.2.32

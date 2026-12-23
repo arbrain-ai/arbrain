@@ -14,7 +14,20 @@ import v from './visor.module.css'
 
 export interface ImagenItem { nombre: string; ruta: string; url: string; descarga?: string; imagen: MetaImagen | null }
 
-export function Galeria({ hermanas, total, rutaActual, comparada, abrirGrande }: {
+// Ref estable solo en la selección. scrollIntoView también desplazaría el
+// chat al montar la galería o al refrescar el documento mientras se lee.
+function centrarMiniatura(boton: HTMLButtonElement | null) {
+  const tira = boton?.parentElement
+  if (!boton || !tira || tira.scrollWidth <= tira.clientWidth) return
+  tira.scrollLeft = boton.offsetLeft - (tira.clientWidth - boton.offsetWidth) / 2
+}
+
+/** Toma el hueco entero sin crecer más que la original (la imagen va contenida dentro). Sin `cqh`: WebKit lo mide mal con el zoom de la app. */
+const LLENA: React.CSSProperties = { width: '100%', height: '100%', aspectRatio: 'auto', backgroundColor: 'transparent' }
+
+export function Galeria({ hermanas, total, rutaActual, comparada, abrirGrande, llena }: {
+  /** Fijada en el panel: la imagen toma todo el alto que dejan el pie y las miniaturas (22 dic 2026). */
+  llena?: boolean
   hermanas: ImagenItem[]; total: number; rutaActual: string; comparada?: { ruta: string; archivo: string; url: string; imagen: MetaImagen | null } | { error: string }
   abrirGrande: (i: ImagenItem) => void
 }) {
@@ -26,11 +39,11 @@ export function Galeria({ hermanas, total, rutaActual, comparada, abrirGrande }:
   if (!act) return null
   const ir = (d: number) => setI(x => Math.min(hermanas.length - 1, Math.max(0, x + d)))
   const dosEnUna = comparada && 'url' in comparada && i === inicial ? comparada : null
-  return <div ref={raiz} className={v.galeria} tabIndex={0} aria-label={tr('Imágenes')} onKeyDown={e => { if (e.key === 'ArrowRight') { e.preventDefault(); ir(1) } else if (e.key === 'ArrowLeft') { e.preventDefault(); ir(-1) } }}>
+  return <div ref={raiz} className={v.galeria} data-llena={llena || undefined} tabIndex={0} aria-label={tr('Imágenes')} onKeyDown={e => { if (e.key === 'ArrowRight') { e.preventDefault(); ir(1) } else if (e.key === 'ArrowLeft') { e.preventDefault(); ir(-1) } }}>
     {comparada && 'error' in comparada && <p className={v.aviso}>{comparada.error}</p>}
     {dosEnUna ? <Deslizador antes={{ ...act }} despues={{ nombre: dosEnUna.archivo, ruta: dosEnUna.ruta, url: dosEnUna.url, imagen: dosEnUna.imagen }} />
       : <button type="button" className={v.imagenGrande} onClick={() => abrirGrande(act)} aria-label={tr('Ampliar {nombre}', { nombre: act.nombre })}>
-        {act.imagen ? <ImagenRapida meta={act.imagen} alt={act.nombre} altoMax="62vh" style={{ margin: '0 auto', borderRadius: 10 }} /> : <img src={act.url} alt={act.nombre} />}
+        {act.imagen ? <ImagenRapida meta={act.imagen} alt={act.nombre} altoMax="62vh" style={llena ? { ...LLENA, maxWidth: act.imagen.ancho, maxHeight: act.imagen.alto } : { margin: '0 auto', borderRadius: 10 }} /> : <img src={act.url} alt={act.nombre} />}
       </button>}
     <div className={v.pieGaleria}>
       <span><b>{dosEnUna ? tr('{a} contra {b}', { a: act.nombre, b: dosEnUna.archivo }) : act.nombre}</b>{act.imagen && !dosEnUna ? ` · ${act.imagen.ancho}×${act.imagen.alto}` : ''}</span>
@@ -43,7 +56,7 @@ export function Galeria({ hermanas, total, rutaActual, comparada, abrirGrande }:
       <button type="button" className={v.mini} onClick={() => ir(-1)} disabled={i === 0} aria-label={tr('Imagen anterior')}><ChevronLeft size={15} aria-hidden /></button>
       <div className={v.miniaturasImg} role="listbox" aria-label={tr('Imágenes de la carpeta')}>
         {hermanas.map((h, k) => <button key={h.ruta} type="button" role="option" aria-selected={k === i} data-actual={k === i || undefined} onClick={() => setI(k)} title={h.nombre}
-          ref={el => { if (el && k === i) el.scrollIntoView({ block: 'nearest', inline: 'center' }) }}>
+          ref={k === i ? centrarMiniatura : null}>
           {h.imagen ? <img src={urlVariante(h.imagen.hash, 160, 'webp')} alt="" loading="lazy" style={{ backgroundColor: h.imagen.color }} /> : <img src={h.url} alt="" loading="lazy" />}
         </button>)}
       </div>

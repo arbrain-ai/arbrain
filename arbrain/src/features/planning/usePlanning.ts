@@ -5,6 +5,7 @@ import { mergeSnapshot, optimisticTask } from './model'
 import { bufferedRange, coversRange, type ReadRange } from './read-window'
 import type { MutationResult, PlanMutation, PlanningSnapshot } from './types'
 import { tr } from '@/shared/i18n'
+import { esperaReintento } from './dia-telefono'
 
 type CachedRead = {snapshot:PlanningSnapshot;at:number;range:ReadRange}
 // Memory only, partitioned by the authenticated UI identity. A new route can
@@ -24,6 +25,9 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
   const [snapshot, setSnapshot] = useState<PlanningSnapshot | null>(initial?.snapshot ?? null)
   const [loading, setLoading] = useState(true)
   const [readError, setReadError] = useState<string | null>(null)
+  // Cuándo se leyó lo que se ve (20 dic 2026): si un refresco falla, la vista conserva esa lectura y dice de qué hora es.
+  const [leidoEn, setLeidoEn] = useState<number | null>(initial?.at ?? null)
+  const fallosLectura = useRef(0), reintento = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [mutationError, setMutationError] = useState<string | null>(null)
   const [pending, setPending] = useState<PlanMutation | null>(null)
   const [saving, setSaving] = useState(false)
@@ -37,7 +41,7 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
   const cache = useRef(shared ?? new Map<string,CachedRead>())
   const scopeRef = useRef(scope)
   const alive = useRef(true)
-  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;seq.current++}},[])
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;seq.current++;if(reintento.current)clearTimeout(reintento.current)}},[])
   if (scope && scopeRef.current===scope && !sessionReads.has(scope)) {
     sessionReads.set(scope,cache.current)
     if(sessionReads.size>4)sessionReads.delete(sessionReads.keys().next().value!)
@@ -49,7 +53,7 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
     if(mutationBusy.current || !alive.current)return
     const requestedRange = {...rangeRef.current}
     const cached = [...cache.current.values()].reverse().find(c => c.snapshot.ownerId === snapshotRef.current?.ownerId && coversRange(c.range,requestedRange))
-    if (cached) { snapshotRef.current = cached.snapshot; setSnapshot(cached.snapshot) }
+    if (cached) { snapshotRef.current = cached.snapshot; setSnapshot(cached.snapshot); setLeidoEn(cached.at) }
     const nearEdge = cached && bufferRef.current > 0 && !coversRange(cached.range,requestedRange,Math.min(5,bufferRef.current))
     if (!force && cached && !nearEdge && Date.now()-cached.at < 30_000 && cached.snapshot.health.every(h=>h.state==='fresh')) {
       setLoading(false)
@@ -77,7 +81,7 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
       const {ok,status,body} = await job.promise
       if (!alive.current || sequence !== seq.current || version !== epoch.current || sharedVersion !== (scopeRef.current ? sessionEpochs.get(scopeRef.current) ?? 0 : 0) || !coversRange(job.range,rangeRef.current)) return
       if (!ok) {
-        if (status === 401 || status === 403) {snapshotRef.current=null;setSnapshot(null);cache.current.clear()}
+        if (status === 401 || status === 403) {snapshotRef.current=null;setSnapshot(null);setLeidoEn(null);cache.current.clear()}
         throw new Error(body.error ? tr(body.error) : tr('No se pudo leer la planificación.'))
       }
       if (body.ownerId !== snapshotRef.current?.ownerId) {
@@ -87,7 +91,7 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
       const key = JSON.stringify(job.range)
       cache.current.set(key,{snapshot:next,at:Date.now(),range:job.range})
       if(cache.current.size>8)cache.current.delete(cache.current.keys().next().value!)
-      snapshotRef.current=next;setSnapshot(next);setReadError(null)
+      snapshotRef.current=next;setSnapshot(next);setReadError(null);setLeidoEn(Date.now());fallosLectura.current=0
       if (!pendingRef.current) {
         try {
           const stored = localStorage.getItem(`arbrain:planning:pending:${next.ownerId}`)
@@ -100,7 +104,14 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
         } catch { /* Storage never authorizes a new request. */ }
       }
     } catch (err) {
-      if(sequence===seq.current)setReadError(err instanceof Error?tr(err.message):tr('No se pudo conectar.'))
+      if(sequence===seq.current){
+        setReadError(err instanceof Error?tr(err.message):tr('No se pudo conectar.'))
+        // Reintento acotado: dos intentos pronto y ya; después sigue el sondeo normal. Nunca se pinta éxito sin lectura.
+        // Forzado: sin forzar, una caché de menos de 30 s daba el reintento por bueno sin volver a leer (ronda 2).
+        const espera=esperaReintento(++fallosLectura.current)
+        if(reintento.current)clearTimeout(reintento.current)
+        if(espera!=null)reintento.current=setTimeout(()=>{reintento.current=null;if(alive.current&&!fetching.current&&!mutationBusy.current)void refresh(true)},espera)
+      }
     } finally {if(sequence===seq.current){fetching.current=false;setLoading(false)}}
   }, [])
 
@@ -109,7 +120,7 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
     scopeRef.current=scope;seq.current++;epoch.current++
     cache.current=scope?(sessionReads.get(scope)??new Map()):new Map()
     if(scope)sessionReads.set(scope,cache.current)
-    snapshotRef.current=null;setSnapshot(null);pendingRef.current=null;setPending(null)
+    snapshotRef.current=null;setSnapshot(null);setLeidoEn(null);pendingRef.current=null;setPending(null)
     void refresh(false)
   },[scope,refresh])
   useEffect(()=>{void refresh(false);return ()=>{seq.current++}},[refresh,range.from,range.to,range.includeCompleted])
@@ -239,5 +250,5 @@ export function usePlanning(range: ReadRange, bufferDays = 0) {
     return {...snapshot,range:{from:range.from,to:range.to},events:snapshot.events.filter(e=>Date.parse(e.start)<to&&Date.parse(e.end)>from),
       completedTasks:snapshot.completedTasks?.filter(t=>t.completedAt&&Date.parse(t.completedAt)>=from&&Date.parse(t.completedAt)<to)}
   },[snapshot,range.from,range.to,scope,bufferDays])
-  return { snapshot:visibleSnapshot, loading, error: mutationError ?? readError, readError, saving, pending, refresh, mutate }
+  return { snapshot:visibleSnapshot, loading, error: mutationError ?? readError, readError, leidoEn: visibleSnapshot ? leidoEn : null, saving, pending, refresh, mutate }
 }

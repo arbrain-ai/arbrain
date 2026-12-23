@@ -44,7 +44,8 @@ export interface IntelSummary {
   total_channels: number
   new_last_24h: number
   high_velocity: number
-  with_predictions: number
+  with_predictions: number | null
+  prediction_status: 'obsolete'
 }
 
 export interface IntelData {
@@ -67,6 +68,7 @@ export function handleThumbError(e: React.SyntheticEvent<HTMLImageElement>) {
 }
 
 export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return 'Sin dato'
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds % 3600) / 60)
   if (h > 0) return `${h}h ${m}m`
@@ -74,6 +76,7 @@ export function formatDuration(seconds: number): string {
 }
 
 export function formatViews(n: number): string {
+  if (!Number.isFinite(n)) return 'Sin dato'
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
   return String(n)
@@ -282,10 +285,6 @@ export function FeedItem({ video }: { video: FeedVideo }) {
 }
 
 export function OpportunityCard({ video }: { video: IntelVideo }) {
-  const pred = video.predicted_conversion
-  const hasPrediction = pred !== null && pred !== undefined && pred > 0
-  const ml = video.ml_features as Record<string, number> | null
-
   return (
     <div className="bg-card/60 border border-border-subtle rounded-xl p-3 hover:bg-card-hover transition-colors">
       <div className="flex gap-3">
@@ -314,32 +313,16 @@ export function OpportunityCard({ video }: { video: IntelVideo }) {
             </span>
           </div>
 
-          {hasPrediction && ml && (
-            <div className="mt-2 bg-emerald-500/[0.06] rounded-lg p-2 border border-emerald-500/15">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <TrendingUp size={12} className="text-emerald-400" />
-                  <span className="text-lg font-bold text-emerald-400">{(pred * 100).toFixed(1)}%</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[10px] text-muted mb-1">Predicted conversion</div>
-                  <div className="flex gap-1.5">
-                    {[
-                      { label: 'Avatar', value: ml.avatar_alignment, max: 5 },
-                      { label: 'Hook', value: ml.hook_quality, max: 5 },
-                      { label: 'CTA', value: ml.cta_strength, max: 5 },
-                      { label: 'Value', value: ml.value_density, max: 5 },
-                    ].map(({ label, value, max }) => (
-                      <div key={label} className="flex items-center gap-1 text-[9px]">
-                        <span className="text-muted/80">{label}</span>
-                        <span className="text-foreground/70 font-medium">{value || 0}/{max}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+          <div className="mt-2 rounded-lg border border-border-subtle p-2 text-[11px] text-muted">
+            <p>Modelo retirado · Conversión estimada histórica {video.predicted_conversion == null
+              ? 'sin dato' : (video.predicted_conversion * 100).toFixed(1) + '%'}. Excluida de la selección.</p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries({Avatar:'avatar_alignment', Gancho:'hook_quality', CTA:'cta_strength', Valor:'value_density'}).map(([label,key]) => {
+                const valor = video.ml_features?.[key]
+                return <span key={key}>{label} {typeof valor === 'number' ? valor + '/5' : 'sin dato'}</span>
+              })}
             </div>
-          )}
+          </div>
 
           {video.relevance_reason && (
             <p className="text-[11px] text-muted mt-1.5 line-clamp-1">{video.relevance_reason}</p>

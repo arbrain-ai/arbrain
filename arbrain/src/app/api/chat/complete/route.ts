@@ -4,6 +4,8 @@ import { sinNulos } from '@/lib/sin-nulos'
 import { createServiceClient } from '@/lib/supabase/service'
 import { perfilDelTurno, ownerIds as buzonDelDueno } from '@/features/avisos/server'
 import { filasInyectadas } from '@/features/chat/lib/inyecciones'
+import { vinculoEdicion } from '@/features/chat/lib/versiones-mensaje'
+import { completarVinculo } from '@/features/chat/lib/vinculo-edicion'
 import { sameSecret } from '@/lib/desktop-auth'
 import { prepararVapid } from '@/features/notifications/lib/vapid'
 import { esEdicionCliente } from '@/lib/edicion'
@@ -32,6 +34,8 @@ interface CompletePayload {
   // turnId presente = daemon nuevo. clientAcked=true significa que el cliente
   // confirmó (POST /api/chat/ack) que YA guardó el turno y lo está viendo.
   turnId?: string | null
+  // Edición (22 dic 2026): turnId del mensaje que este turno sustituye. Va en la fila de Daniel.
+  editTurnId?: string | null
   clientAcked?: boolean
   // Cuándo EMPEZÓ el turno (ms, created_at del journal del daemon). 1 oct 2026: las filas se insertan al
   // terminar; sin esto un turno largo o interrumpido quedaba ordenado DESPUÉS del turno siguiente.
@@ -100,7 +104,8 @@ export async function POST(req: NextRequest) {
   const terminoEn = startedAt && duracionMs ? Math.min(Date.now(), startedAt + Math.floor(duracionMs)) : null
   const respuestaTardia = terminoEn != null && Date.now() - terminoEn > 120_000
 
-  const finalContent = assistantMessage || payload.error || (payload.terminalStatus === 'interrupted' ? 'Turno interrumpido.' : tr('El turno terminó sin respuesta.'))
+  // Detenido sin escribir nada: contenido vacío y su estado en metadata. No se inventa una respuesta de Levy.
+  const finalContent = assistantMessage || payload.error || (payload.terminalStatus === 'interrupted' ? '' : tr('El turno terminó sin respuesta.'))
   const supabase = createServiceClient()
   let sessionId = chatSessionId
   let saved = false
@@ -169,7 +174,7 @@ export async function POST(req: NextRequest) {
           // instante (la del assistant se queda en el final real: el trigger del semáforo usa created_at del
           // último mensaje y no puede ir hacia atrás).
           // Respuesta espontánea: Daniel no escribió nada, no hay fila suya que inventar.
-          ...(origen?.tipo === 'espontanea' ? [] : [{ session_id: sessionId, role: 'user', content: userMessage, audio_url: audioUrl ?? null, image_url: imageUrl ?? null, metadata: { turnId, ...(startedAt ? { startedAt } : {}), ...(origen ? { origen } : {}) } as Record<string, unknown>, ...(startedAt ? { created_at: new Date(startedAt).toISOString() } : {}) }]),
+          ...(origen?.tipo === 'espontanea' ? [] : [{ session_id: sessionId, role: 'user', content: userMessage, audio_url: audioUrl ?? null, image_url: imageUrl ?? null, metadata: { turnId, ...vinculoEdicion(payload.editTurnId, turnId), ...(startedAt ? { startedAt } : {}), ...(origen ? { origen } : {}) } as Record<string, unknown>, ...(startedAt ? { created_at: new Date(startedAt).toISOString() } : {}) }]),
           { session_id: sessionId, role: 'assistant', content: finalContent, audio_url: assistantAudioUrl ?? null, image_url: null, metadata: assistantMeta, ...(respuestaTardia ? { created_at: new Date(terminoEn!).toISOString() } : {}) },
         ]
         let insertedCount = 0
@@ -191,6 +196,9 @@ export async function POST(req: NextRequest) {
         if (insertedCount > 0) saved = true
         else dedupeReason = 'unique index won race (client saved concurrently)'
       }
+      // La fila de Daniel pudo guardarse antes sin su vínculo (otro cliente, carrera): se completa, nunca se cambia uno que ya esté.
+      const falloVinculo = await completarVinculo(supabase, sessionId!, turnId, payload.editTurnId)
+      if (falloVinculo) return NextResponse.json({ error: falloVinculo }, { status: 500 })
       // Fuera del else: aunque el cliente ya haya guardado la respuesta, las inyecciones solo las guarda el host.
       for (const row of filasInyectadas(payload.injectedMessages, sessionId!, turnId)) {
         const { error: insertError } = await supabase.from('chat_messages').insert(row)

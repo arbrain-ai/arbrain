@@ -1,3 +1,4 @@
+import type { PuntoLectura } from '../lib/punto-lectura'
 import type { ChatMessage } from '../hooks/useChat'
 import type { ChatSession } from '../hooks/useChatHistory'
 
@@ -24,6 +25,7 @@ export interface ChatViewCache {
   oldestLoaded: string | null
   /** scrollTop exacto al salir; null = estaba en el fondo (pin al fondo al volver) */
   scrollTop: number | null
+  punto?: PuntoLectura
   suggestions: string[]
 }
 

@@ -6,8 +6,9 @@
  *
  *  · IconoVista   el ícono de la vista, en pestaña y ventana: el mismo de la barra izquierda (3 oct 2026, sin
  *                 submarcas: Calendario y Lienzo ya no llevan el logo de sfcal y sfmap).
- *  · MenuSecciones el «+» de la tira de pestañas: la entrada manual para abrir cualquier pestaña
- *                 (el Taller incluido) y, debajo, «Guardadas» (el archivero, 3 oct 2026). Tareas salió el 3 dic 2026:
+ *  · MenuSecciones el «+» de la fila del teléfono (y de una tableta): la entrada manual para abrir cualquier pestaña
+ *                 (el Taller incluido). En escritorio es el mismo menú sin botón (MenuSeccionesEn, 22 dic 2026): clic derecho
+ *                 en lo vacío de la barra, «Abrir otra pestaña» de una pestaña o Ctrl+T. Trae las vistas y, debajo, «Guardadas» (el archivero, 3 oct 2026). Tareas salió el 3 dic 2026:
  *                 las tareas y «Esperan tu toque» viven en el Día del Calendario (`abrirDia`).
  *  · CuerpoSeccion lo que pinta la pestaña de Calendario o de Lienzo: la vista viva, no la del chat. El Calendario
  *                 es el MISMO editor de la sección (4 oct 2026, «el panel es la experiencia completa»).
@@ -16,9 +17,9 @@
  */
 import { esEdicionCliente } from '@/lib/edicion'
 import { useAccesosCasa } from '@/shared/components/AccesosCasa'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as TeclaReact, type PointerEvent as PunteroReact } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as TeclaReact, type PointerEvent as PunteroReact, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Bookmark, GripVertical, Hammer, Plus, Shapes, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowLeft, Bookmark, GripVertical, Hammer, Plus, RotateCcw, Shapes, SlidersHorizontal, X } from 'lucide-react'
 import { ICONO } from '../Cabina'
 import { hoyCivil, NOMBRE, type Alcance, type MostrarInput, type Vista } from '../model'
 import { useTituloConversacion } from '../conversaciones'
@@ -38,6 +39,11 @@ import type { CalendarMode } from '@/features/planning/types'
 import { useAskLevy } from '@/shared/hooks/useAskLevy'
 import { esHoy, fechaViva, usePanelFijadas, ventanaPropia, type Fijada } from './fijadas'
 import { PRINCIPAL } from './pestanas-fuera'
+import { pedirSegmentoTaller } from './taller-segmento'
+import { reabrirUltima } from './atajos-panel'
+import { NombreFlotante, useRotulo } from './Rotulo'
+import { iconoPropio } from './iconos-pestana'
+import { nombrePestana } from './nombre-pestana'
 import { mostrarPanel } from './ventanas'
 import { moverVisible, visibles } from './menu-orden'
 import { arrastrarFila } from './arrastre-lista'
@@ -65,6 +71,12 @@ export function IconoVista({ vista, size = 14 }: { vista: Vista; size?: number }
   // Segunda capa (27 oct 2026): si una vista desconocida se cuela, la pestaña lleva un ícono genérico y la app sigue en pie.
   const Icono = ICONO[vista] ?? Shapes
   return <Icono size={size} aria-hidden />
+}
+
+/** El de una pestaña concreta: un lienzo o un documento lleva el suyo; lo demás, el de su vista. */
+export function IconoPestana({ input, size = 14 }: { input: MostrarInput; size?: number }) {
+  const propio = iconoPropio(input)
+  return propio ? <propio.icono size={size} aria-hidden /> : <IconoVista vista={input.vista} size={size} />
 }
 
 /** Lo que el «+» ofrece, en el orden en que Daniel las usa (Calendario arriba, 5 oct 2026). El Taller también: ninguna pestaña es obligatoria (3 oct 2026).
@@ -155,42 +167,100 @@ function aEstaVentana(clave: string) {
 /** `clase`: el botón con otro vestido (en la cabecera del teléfono, el de sus vecinos). */
 export function MenuSecciones({ clase }: { clase?: string } = {}) {
   const [abierto, setAbierto] = useState(false)
-  const boton = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  const { ancla, quitar, gestos } = useRotulo<HTMLButtonElement>()
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const cerrar = () => setAbierto(false)
   useEffect(() => {
     if (!abierto) return
     const r = boton.current?.getBoundingClientRect()
-    // Alineado al borde derecho del «+», pero siempre dentro de la pantalla (en el teléfono el «+» va casi al centro).
+    // Nace del borde izquierdo del «+» hacia la derecha, para no tapar el chat, y se recorre hacia adentro si no cabe (22 dic 2026).
     // Medido en px de pantalla y convertido con el zoom de la UI: sin eso, a ⌘+ el menú salía por la derecha (3 oct 2026).
     const z = zoomUI(), ancho = Math.min(ANCHO_MENU * z, window.innerWidth - 16)
-    if (r) setPos(bajoElAncla(r, ancho, { ancho: window.innerWidth }, { z }))
+    if (r) setPos(bajoElAncla({ right: r.left + ancho, bottom: r.bottom }, ancho, { ancho: window.innerWidth }, { z }))
+  }, [abierto])
+  return <>
+    <button ref={boton} className={clase ?? p.mas} {...gestos} onClick={() => { quitar(); if (abierto) cerrar(); else setAbierto(true) }} aria-haspopup="menu" aria-expanded={abierto}
+      aria-label={tr('Abrir una pestaña en el panel')}><Plus size={17} /></button>
+    {ancla && !abierto && <NombreFlotante ancla={ancla} nombre={tr('Abrir otra pestaña')} />}
+    {abierto && pos && <CapaSecciones pos={pos} boton={boton} onCerrar={cerrar} />}
+  </>
+}
+
+/**
+ * El mismo menú en un punto de la pantalla, sin botón (22 dic 2026, Daniel: «si quitamos el botón de el más… clic derecho en la
+ * barra»). `conTeclado`: se abrió desde el teclado, así que el foco entra al menú y al cerrarlo vuelve a donde estaba.
+ */
+export function MenuSeccionesEn({ x, y, conTeclado, onCerrar }: { x: number; y: number; conTeclado?: boolean; onCerrar: () => void }) {
+  const z = zoomUI(), ancho = Math.min(ANCHO_MENU * z, window.innerWidth - 16)
+  // Nace del cursor hacia la derecha y se recorre hacia adentro si no cabe; abajo cuenta su alto máximo (`.menu`), para la
+  // barra de una parte inferior del panel dividido.
+  const alto = Math.min(window.innerHeight * 0.7, 560) * z
+  const pos = bajoElAncla({ right: x + ancho, bottom: Math.max(8, Math.min(y, window.innerHeight - alto - 12)) }, ancho, { ancho: window.innerWidth }, { separacion: 4, z })
+  return <CapaSecciones pos={pos} conTeclado={conTeclado} conReabrir onCerrar={onCerrar} />
+}
+
+/** ↑ ↓ entre las opciones de un menú (`role=menuitem`), dando la vuelta. Las manijas y los campos conservan sus flechas. */
+export function flechasDeMenu(e: TeclaReact<HTMLElement>) {
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).getAttribute('role') !== 'menuitem') return
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'))
+  const i = items.indexOf(e.target as HTMLElement)
+  if (i < 0) return
+  e.preventDefault(); e.stopPropagation()
+  items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus()
+}
+
+function CapaSecciones({ pos, boton, conTeclado, conReabrir, onCerrar }: {
+  pos: { top: number; left: number }; boton?: RefObject<HTMLButtonElement | null>; conTeclado?: boolean; conReabrir?: boolean; onCerrar: () => void
+}) {
+  const menu = useRef<HTMLDivElement>(null)
+  const cerrarRef = useRef(onCerrar)
+  cerrarRef.current = onCerrar
+  useEffect(() => {
+    if (!conTeclado) return
+    const antes = document.activeElement as HTMLElement | null
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    return () => { if (!document.activeElement || document.activeElement === document.body) antes?.focus() }
+  }, [conTeclado])
+  useEffect(() => {
+    const cerrar = () => cerrarRef.current()
     // El ⋯ de un lienzo vive en un portal fuera del menú: tocarlo no es tocar fuera (`data-capa-hija`, 7 nov 2026).
-    const fuera = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node) && !boton.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-capa-hija]')) cerrar() }
+    const fuera = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node) && !boton?.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-capa-hija]')) cerrar() }
     // Escape durante un arrastre cancela solo el arrastre (arrastre-lista.ts), no cierra el menú. Tampoco el de un campo o menú
     // con su propio Esc (`data-capa-hija`: «Nuevo lienzo», renombrar, el ⋯ de un lienzo; 7 nov 2026): cierra solo lo suyo.
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-arrastrando]') && !(e.target as Element | null)?.closest?.('[data-capa-hija]') && !document.querySelector('[role="menu"][data-capa-hija]')) { e.preventDefault(); e.stopPropagation(); cerrar() } }
     window.addEventListener('pointerdown', fuera, true); window.addEventListener('keydown', esc, true)
     return () => { window.removeEventListener('pointerdown', fuera, true); window.removeEventListener('keydown', esc, true) }
-  }, [abierto])
-  return <>
-    <button ref={boton} className={clase ?? p.mas} onClick={() => abierto ? cerrar() : setAbierto(true)} aria-haspopup="menu" aria-expanded={abierto}
-      aria-label={tr('Abrir una pestaña en el panel')} title={tr('Abrir una pestaña o algo guardado')}><Plus size={15} /></button>
-    {abierto && pos && createPortal(<div ref={menu} className={p.menu} style={{ top: pos.top, left: pos.left }} role="menu" aria-label={tr('Abrir en el panel')}>
-      <OpcionesPanel onElegido={cerrar} />
-    </div>, document.body)}
-  </>
+  }, [boton])
+  return createPortal(<div ref={menu} className={p.menu} style={{ top: pos.top, left: pos.left }} role="menu" aria-label={tr('Abrir en el panel')} onKeyDown={flechasDeMenu}
+    onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}>
+    <OpcionesPanel onElegido={onCerrar} conReabrir={conReabrir} />
+  </div>, document.body)
+}
+
+/** «Reabrir «Plan.pdf»»: la última que cerraste en esta ventana. Sin ninguna, no se pinta. */
+export function useReabrir() {
+  const c = usePanelFijadas(st => st.cerradas.at(-1))
+  return c ? tr('Reabrir «{nombre}»', { nombre: c.fijada ? nombrePestana(c.fijada) : tr('Taller') }) : null
+}
+function FilaReabrir({ onElegido }: { onElegido: () => void }) {
+  const texto = useReabrir()
+  if (!texto) return null
+  return <div className={p.menuFilaCaja}><button role="menuitem" className={p.menuFila} data-reabrir onClick={() => { reabrirUltima(); onElegido() }}>
+    <span className={p.menuIcono}><RotateCcw size={15} aria-hidden /></span>
+    <span className={p.menuTexto}><b>{texto}</b><small>{tr('La última pestaña que cerraste')} · Ctrl+⇧+T</small></span>
+  </button></div>
 }
 
 /** Lo que ofrece el «+» (y, en grande, el panel vacío): las vistas y, debajo, lo guardado. */
-export function OpcionesPanel({ grande, onElegido }: { grande?: boolean; onElegido?: () => void }) {
+export function OpcionesPanel({ grande, onElegido, conReabrir }: { grande?: boolean; onElegido?: () => void; conReabrir?: boolean }) {
   const [paso, setPaso] = useState<'secciones' | 'lienzos'>('secciones')
   const fijadas = usePanelFijadas(st => st.fijadas)
   const taller = usePanelFijadas(st => st.taller)
   const listo = () => { setPaso('secciones'); onElegido?.() }
   const abierta = (o: Opcion) => 'casa' in o ? taller : fijadas.some(f => f.input.vista === o.vista)
   const elegir = (o: Opcion, alcance?: Alcance) => {
-    if ('casa' in o) { abrirCasa(o.casa); listo(); return }
+    if ('casa' in o) { pedirSegmentoTaller('terminales'); abrirCasa(o.casa); listo(); return }
     if (o.vista === 'lienzo') { setPaso('lienzos'); return }
     abrirSeccion(alcance ? { vista: o.vista, alcance } : { vista: o.vista }); listo()
   }
@@ -216,6 +286,7 @@ export function OpcionesPanel({ grande, onElegido }: { grande?: boolean; onElegi
   }
   if (paso === 'lienzos') return <ElegirLienzo onVolver={() => setPaso('secciones')} onElegir={pg => { abrirSeccion({ vista: 'lienzo', paginaId: pg.id, titulo: pg.nombre }); listo() }} />
   return <div ref={cajaRef} className={p.opciones} data-grande={grande || undefined}>
+    {conReabrir && <FilaReabrir onElegido={listo} />}
     {!grande && <p className={p.menuCeja}>{tr('Abrir en el panel')}</p>}
     {opciones.map(o => {
       const nombre = tr(nombreSeccion(idOpcion(o)))
@@ -271,10 +342,10 @@ function Guardadas({ onElegido }: { onElegido: () => void }) {
   return <section className={p.guardadas} aria-label={tr('Guardadas')}>
     <p className={p.menuCeja}><Bookmark size={11} aria-hidden /> {tr('Guardadas')}{entradas.length > 0 && <small>{entradas.length}</small>}</p>
     {error && !data && <p className={p.menuPie}>{tr('No se pudo leer el archivero: {error}', { error: tr(error) })}</p>}
-    {data && !entradas.length && <p className={p.menuPie}>{tr('Nada guardado. Pasa el mouse por una pestaña y toca el marcador para guardarla aquí.')}</p>}
+    {data && !entradas.length && <p className={p.menuPie}>{tr('Nada guardado. Clic derecho en una pestaña (en el teléfono, mantenla presionada) y elige Guardar.')}</p>}
     {entradas.map(e => <div key={e.id} className={p.menuFilaCaja}>
       <button role="menuitem" className={p.menuFila} onClick={() => { reabrir(e); onElegido() }} title={e.input.vista === 'documento' ? e.input.ruta : undefined}>
-        <span className={p.menuIcono}><IconoVista vista={e.input.vista} size={15} /></span>
+        <span className={p.menuIcono}><IconoPestana input={e.input} size={15} /></span>
         <span className={p.menuTexto}><b>{tr(e.nombre)}</b><small><OrigenGuardada e={e} /></small></span>
       </button>
       <button className={p.quitarGuardada} disabled={quitando === e.id} onClick={() => { setQuitando(e.id); void sacarDelArchivero(e.id).finally(() => setQuitando(null)) }}
@@ -340,7 +411,7 @@ export function CuerpoSeccion({ f }: { f: Fijada }) {
   if (f.input.vista === 'lienzo' && f.input.paginaId) return <div className={`${p.seccionLlena} ${p.editor}`}>
     <PizarraEmbebida paginaId={f.input.paginaId} zona={f.input.zona} soloConFoco
       // Cambió de lienzo por dentro (selector del título, Ctrl+L): ESTA pestaña pasa a mostrar el nuevo, sin abrir otra (6 oct 2026).
-      alCambiarPagina={(id, nombre) => { if (id !== f.input.paginaId) { const { zona: _zona, titulo: _titulo, ...resto } = f.input; actualizar(f.id, { ...resto, paginaId: id, ...(nombre ? { titulo: nombre } : {}) }) } }} />
+      alCambiarPagina={(id, nombre) => { if (id !== f.input.paginaId) { const { zona: _zona, titulo: _titulo, icono: _icono, ...resto } = f.input; actualizar(f.id, { ...resto, paginaId: id, ...(nombre ? { titulo: nombre } : {}) }) } }} />
   </div>
   // Calendario y Objetivos son UNA vista (4 oct 2026): objetivo, tareas y calendario del día, la semana o el mes. «objetivos» llega
   // normalizado a «calendario» (fijadas.ts, `alias`), así que esta pestaña es la de los dos.

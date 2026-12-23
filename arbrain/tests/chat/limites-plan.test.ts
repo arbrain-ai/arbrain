@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { cuentasDeLimites, limitesDeRespuesta, textoObservado, textoReinicio } from '../../src/features/chat/lib/limites-plan'
+import { limitesDeRespuesta, textoObservado, textoReinicio } from '../../src/features/chat/lib/limites-plan'
 
 // Forma real de GET /limits en el daemon aislado (2 oct 2026, 16:28).
 const real = { account: 'default', engine: 'claude', plan: 'Max', reached: null, observedAt: '2026-10-02T22:28:27.273Z', source: 'claude-usage', available: true, reason: null,
@@ -35,13 +35,6 @@ test('reinicio con hora: menos de 24 h lleva hora y cuenta regresiva; más, día
   assert.equal(textoReinicio('2026-10-02T20:00:00Z', ahora), 'Reinicia ahora')
   assert.equal(textoReinicio(null, ahora), null)
   assert.equal(textoReinicio('no-es-fecha', ahora), null)
-})
-
-test('cuentas: Claude de la conversación o la de Daniel; Codex obligatorio solo si la conversación corre ahí', () => {
-  assert.deepEqual(cuentasDeLimites('default'), { claude: 'default', codex: 'codex', codexEsLaConversacion: false })
-  assert.deepEqual(cuentasDeLimites('bro'), { claude: 'bro', codex: 'codex', codexEsLaConversacion: false })
-  assert.deepEqual(cuentasDeLimites('yt'), { claude: 'default', codex: 'yt', codexEsLaConversacion: true })
-  assert.deepEqual(cuentasDeLimites('deepseek'), { claude: 'default', codex: 'codex', codexEsLaConversacion: false })
 })
 
 test('lectura vieja se nombra como vieja', () => {

@@ -4,6 +4,7 @@
  * Cada versión publica, por plataforma, un `arbrain-programa-vX.Y.Z-<so>-<arq>.tar.gz` adjunto a su release con:
  *   web/      la web en edición cliente ya compilada (.next/standalone con static y public)
  *   daemon/   el daemon ya compilado con sus node_modules nativos de esa plataforma
+ *   daemon/manos/ArbrainManos.app   solo en macOS, edición cliente
  *   node/     el Node fijado en scripts/node-embebido.json (el mismo ABI con el que se armaron los nativos)
  *   programa.json
  *
@@ -28,8 +29,22 @@ export const RUTAS_PROGRAMA = [
   'arbrain/src', 'arbrain/public', 'arbrain/next.config.ts', 'arbrain/package.json', 'arbrain/package-lock.json',
   'arbrain/tsconfig.json', 'arbrain/EDICION', 'arbrain/server/src', 'arbrain/server/package.json',
   'arbrain/server/package-lock.json', 'arbrain/server/empaquetado.json', 'arbrain/server/tsconfig.cliente.json',
-  'arbrain/server/manos-windows',
+  'arbrain/server/manos-windows', 'arbrain/server/manos-casa', 'arbrain/scripts/empaquetar-manos-mac.mjs',
+  'arbrain/server/scripts/build-cliente.mjs', 'arbrain/server/scripts/copiar-recursos.mjs',
 ]
+
+export const appManos = daemon => join(daemon, 'manos', 'ArbrainManos.app')
+export function manosListas(daemon, sistema = process.platform) {
+  if (sistema !== 'darwin') return true
+  const contents = join(appManos(daemon), 'Contents')
+  try {
+    const exe = statSync(join(contents, 'MacOS', 'ArbrainManos'))
+    const info = readFileSync(join(contents, 'Info.plist'), 'utf8')
+    return exe.isFile() && !!(exe.mode & 0o111) &&
+      /<key>CFBundleIdentifier<\/key>\s*<string>ai\.arbrain\.manos\.cliente<\/string>/.test(info) &&
+      /<key>ArbrainEdicion<\/key>\s*<string>cliente<\/string>/.test(info)
+  } catch { return false }
+}
 
 export const plataforma = (p = process.platform, a = process.arch) => `${p}-${a}`
 export const nombreArchivo = (version, plat) => `arbrain-programa-v${version}-${plat}.tar.gz`
@@ -150,7 +165,7 @@ export async function programaYaCompilado({ repo, dirProgramas, version, avisar 
 
     // Ya estaba bajado y verificado para esta misma huella.
     const marca = join(destino, '.verificado')
-    if (existsSync(marca) && readFileSync(marca, 'utf8').trim() === huella.sha256 && existsSync(rutas.node)) return rutas
+    if (existsSync(marca) && readFileSync(marca, 'utf8').trim() === huella.sha256 && existsSync(rutas.node) && manosListas(rutas.daemon)) return rutas
 
     mkdirSync(dirProgramas, { recursive: true })
     const archivo = join(dirProgramas, `${nombreArchivo(version, plat)}.${process.pid}.parcial`)
@@ -169,6 +184,10 @@ export async function programaYaCompilado({ repo, dirProgramas, version, avisar 
       if (x.status !== 0) { rmSync(tmp, { recursive: true, force: true }); return noUsar(`no pude descomprimirlo (${(x.stderr || '').trim().slice(0, 200)})`) }
       const info = JSON.parse(readFileSync(join(tmp, 'programa.json'), 'utf8'))
       if (info.version !== version || info.plataforma !== plat) { rmSync(tmp, { recursive: true, force: true }); return noUsar('el paquete dice otra versión o plataforma') }
+      if (!manosListas(join(tmp, 'daemon'))) {
+        rmSync(tmp, { recursive: true, force: true })
+        return noUsar('el programa no contiene ArbrainManos de la edición cliente')
+      }
       const prueba = spawnSync(nodeDe(tmp), ['-e', 'process.stdout.write(process.versions.modules)'], { encoding: 'utf8', windowsHide: true })
       if (prueba.status !== 0 || String(prueba.stdout).trim() !== String(info.abi)) { rmSync(tmp, { recursive: true, force: true }); return noUsar('el Node del paquete no arranca en este equipo') }
       rmSync(destino, { recursive: true, force: true })
@@ -206,6 +225,7 @@ export async function armarPaquete({ salida, version, web, daemon, arbrain, regi
   registrar(`Armando el paquete en ${raiz}`)
   cpSync(web, join(raiz, 'web'), { recursive: true })
   cpSync(daemon, join(raiz, 'daemon'), { recursive: true })
+  if (!manosListas(join(raiz, 'daemon'))) throw new Error('Falta ArbrainManos de la edición cliente en el paquete para Mac.')
   const node = await asegurarNode(tripleDeEstaMaquina())
   cpSync(node, nodeDe(raiz))
   writeFileSync(join(raiz, 'programa.json'), JSON.stringify({

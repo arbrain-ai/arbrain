@@ -9,8 +9,9 @@ function fake(info = account, ready?: Promise<AccountInfo>) {
   let wake: (() => void) | undefined, closed = false
   const pending: SDKMessage[] = [], sent: SDKUserMessage[] = []
   const close = vi.fn(() => { closed = true; wake?.() })
+  const stopTask = vi.fn(async (_taskId: string) => {})
   const q = {
-    accountInfo: async () => ready ?? info, close, interrupt: vi.fn().mockResolvedValue({ still_queued: [] }),
+    accountInfo: async () => ready ?? info, close, interrupt: vi.fn().mockResolvedValue({ still_queued: [] }), stopTask,
     async *[Symbol.asyncIterator]() {
       while (!closed) {
         if (pending.length) { yield pending.shift()!; continue }
@@ -23,7 +24,7 @@ function fake(info = account, ready?: Promise<AccountInfo>) {
     return q
   })
   const emit = (event: unknown) => { pending.push(event as SDKMessage); wake?.() }
-  return { create: create as typeof query, createMock: create, sent, emit, close }
+  return { create: create as typeof query, createMock: create, sent, emit, close, stopTask }
 }
 const collect = async (source: AsyncIterable<SDKMessage>) => { const events: SDKMessage[] = []; for await (const message of source) events.push(message); return events }
 describe('persistent Claude subscription session', () => {
@@ -282,5 +283,116 @@ describe('confirmClaudeSubscription', () => {
     const read = vi.fn().mockResolvedValue(ok)
     await confirmClaudeSubscription(read, true, true, 0)
     expect(read).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Formas copiadas del caso real (sesión 4653f9fb, 22 dic 2026, tarea blae2g0qc): task_started local_bash y un
+// tool_use_result con backgroundTaskId + timedOutAfterMs. `run_in_background` trae backgroundTaskId sin timedOutAfterMs.
+describe('Stop limpia los Bash que pasaron solos al fondo por tiempo vencido', () => {
+  type Fake = ReturnType<typeof fake>
+  const tick = () => new Promise(resolve => setTimeout(resolve, 5))
+  const toolUse = (f: Fake, owner: string, tool: string, parent: string | null = null) =>
+    f.emit({ type: 'assistant', parent_tool_use_id: parent, ...(parent ? {} : { user_message_uuid: owner }), message: { content: [{ type: 'tool_use', id: tool, name: 'Bash', input: {} }] } })
+  const started = (f: Fake, task: string, tool: string, extra: object = {}) =>
+    f.emit({ type: 'system', subtype: 'task_started', task_id: task, tool_use_id: tool, task_type: 'local_bash', is_backgrounded: false, description: 'grep', ...extra })
+  const moved = (f: Fake, task: string, tool: string, output: object = { timedOutAfterMs: 120_000 }, parent: string | null = null) =>
+    f.emit({ type: 'user', parent_tool_use_id: parent, tool_use_result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: task, ...output },
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tool, content: `Command did not complete within its 120s timeout and was moved to the background (ID: ${task}).` }] } })
+  const finish = (f: Fake, id: string) => f.emit({ type: 'result', subtype: 'error_during_execution', user_message_uuid: id, terminal_reason: 'interrupted' })
+  const open = async () => {
+    const f = fake(), session = new ClaudeInteractiveSession(scope, {}, () => {}, f.create), stop = new AbortController()
+    const turn = collect(session.turn(a, 'busca', stop.signal))
+    await vi.waitFor(() => expect(f.sent).toHaveLength(1))
+    return { f, session, stop, turn }
+  }
+
+  it('detiene el comando del caso real y la conversación deja de estar ocupada', async () => {
+    const { f, session, stop, turn } = await open()
+    toolUse(f, a, 'tool-grep'); started(f, 'blae2g0qc', 'tool-grep'); moved(f, 'blae2g0qc', 'tool-grep')
+    await tick()
+    expect(f.stopTask).not.toHaveBeenCalled(); expect(session.hasBackgroundWork).toBe(true)
+    f.stopTask.mockImplementation(async id => { f.emit({ type: 'system', subtype: 'task_notification', task_id: id, tool_use_id: 'tool-grep', status: 'stopped' }) })
+    stop.abort()
+    expect(f.stopTask.mock.calls).toEqual([['blae2g0qc']])
+    finish(f, a); await turn
+    await vi.waitFor(() => expect(session.hasBackgroundWork).toBe(false))
+    session.close(); await session.drained
+  })
+  it('también cuando el SDK anuncia la tarea ya en el fondo (tiempo corto, visto en vivo con el CLI 2.1.354)', async () => {
+    const { f, session, stop, turn } = await open()
+    toolUse(f, a, 'tool-short'); started(f, 'short', 'tool-short', { is_backgrounded: true }); moved(f, 'short', 'tool-short', { timedOutAfterMs: 3000 })
+    await tick(); stop.abort()
+    expect(f.stopTask.mock.calls).toEqual([['short']])
+    finish(f, a); await turn
+    session.close(); await session.drained
+  })
+  it('el aviso «stopped» que llega tras el result no deja una respuesta fantasma abierta', async () => {
+    const { f, session, stop, turn } = await open()
+    toolUse(f, a, 'tool-grep'); started(f, 'tarde', 'tool-grep'); moved(f, 'tarde', 'tool-grep')
+    await tick(); stop.abort(); finish(f, a); await turn
+    f.emit({ type: 'system', subtype: 'task_notification', task_id: 'tarde', tool_use_id: 'tool-grep', status: 'stopped' })
+    await vi.waitFor(() => expect(session.hasBackgroundWork).toBe(false))
+    expect(session.backgroundReplyOpen).toBe(false)
+    // Un aviso ajeno sí sigue anunciando la respuesta del CLI.
+    f.emit({ type: 'system', subtype: 'task_notification', task_id: 'otra', status: 'completed' })
+    await vi.waitFor(() => expect(session.backgroundReplyOpen).toBe(true))
+    session.close(); await session.drained
+  })
+  it('cubre la carrera: el comando pasa al fondo después de pedir Stop', async () => {
+    const { f, session, stop, turn } = await open()
+    toolUse(f, a, 'tool-grep'); started(f, 'late', 'tool-grep')
+    await tick(); stop.abort()
+    expect(f.stopTask).not.toHaveBeenCalled()
+    moved(f, 'late', 'tool-grep')
+    await vi.waitFor(() => expect(f.stopTask.mock.calls).toEqual([['late']]))
+    finish(f, a); await turn
+    session.close(); await session.drained
+  })
+  it('preserva fondo intencional, Ctrl+B, subagentes, sus comandos y lo que no se puede probar', async () => {
+    const { f, session, stop, turn } = await open()
+    toolUse(f, a, 'tool-bg'); started(f, 'bg', 'tool-bg', { is_backgrounded: true }); moved(f, 'bg', 'tool-bg', {})
+    toolUse(f, a, 'tool-user'); started(f, 'user', 'tool-user'); moved(f, 'user', 'tool-user', { backgroundedByUser: true })
+    toolUse(f, a, 'tool-agent'); started(f, 'agent', 'tool-agent', { task_type: 'local_agent', subagent_type: 'general-purpose' })
+    toolUse(f, a, 'tool-child', 'tool-agent'); started(f, 'child', 'tool-child', { parent_task_id: 'agent' }); moved(f, 'child', 'tool-child', undefined, 'tool-agent')
+    toolUse(f, a, 'tool-orphan'); moved(f, 'sin-task-started', 'tool-orphan')
+    toolUse(f, a, 'tool-x'); started(f, 'x', 'tool-x'); moved(f, 'x', 'tool-otro')
+    // Mismo texto de tiempo vencido, sin el dato estructurado: no basta.
+    toolUse(f, a, 'tool-text'); started(f, 'text', 'tool-text'); moved(f, 'text', 'tool-text', {})
+    await tick(); stop.abort(); await tick()
+    expect(f.stopTask).not.toHaveBeenCalled()
+    finish(f, a); await turn
+    session.close(); await session.drained
+  })
+  it('no toca el comando de un turno anterior, ni uno que ya terminó', async () => {
+    const { f, session, turn } = await open()
+    toolUse(f, a, 'tool-old'); started(f, 'old', 'tool-old'); moved(f, 'old', 'tool-old')
+    f.emit({ type: 'result', user_message_uuid: a, result: 'sigue en el fondo' }); await turn
+    const stop = new AbortController(), second = collect(session.turn(b, 'otra', stop.signal))
+    await vi.waitFor(() => expect(f.sent).toHaveLength(2))
+    toolUse(f, b, 'tool-done'); started(f, 'done', 'tool-done'); moved(f, 'done', 'tool-done')
+    f.emit({ type: 'system', subtype: 'task_notification', task_id: 'done', status: 'completed' })
+    await tick(); stop.abort(); await tick()
+    expect(f.stopTask).not.toHaveBeenCalled(); expect(session.hasBackgroundWork).toBe(true)
+    finish(f, b); await second
+    session.close(); await session.drained
+  })
+  it('cancelar un mensaje que espera su turno, o interrumpir sin Stop, no detiene comandos', async () => {
+    const { f, session, turn } = await open()
+    toolUse(f, a, 'tool-grep'); started(f, 'vivo', 'tool-grep'); moved(f, 'vivo', 'tool-grep')
+    await tick()
+    const waiting = new AbortController(); waiting.abort()
+    await expect(collect(session.turn(b, 'en cola', waiting.signal))).rejects.toThrow()
+    await session.interrupt()
+    expect(f.stopTask).not.toHaveBeenCalled()
+    finish(f, a); await turn
+    session.close(); await session.drained
+  })
+  it('si stopTask falla, el Stop cierra igual y la sesión sigue viva', async () => {
+    const { f, session, stop, turn } = await open()
+    f.stopTask.mockRejectedValue(new Error('No task found'))
+    toolUse(f, a, 'tool-grep'); started(f, 'ido', 'tool-grep'); moved(f, 'ido', 'tool-grep')
+    await tick(); stop.abort(); finish(f, a); await turn
+    expect(f.stopTask).toHaveBeenCalledOnce(); expect(session.closed).toBe(false)
+    session.close(); await session.drained
   })
 })

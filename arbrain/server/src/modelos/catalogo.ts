@@ -39,9 +39,10 @@ export interface EntradaCatalogo {
   ruta?: string
 }
 
-export const ID_ABLITERATED = 'deepseek-v4.1-flash-abliterated'
+export const ID_ABLITERATED = 'deepseek-v4.1-flash-1214-uncensored'
 
 export const CATALOGO: EntradaCatalogo[] = [
+  { id: 'opus-5.6', nombre: 'Opus 5.6', laboratorio: 'Anthropic', descripcion: trMarca('El más capaz para el trabajo de todos los días'), puesto: null, openrouterId: 'anthropic/claude-opus-5.6', via: 'suscripcion', claude: ['claude-opus-5-6[1m]', 'claude-opus-5-6'] },
   { id: 'opus-5.5', nombre: 'Opus 5.5', laboratorio: 'Anthropic', descripcion: trMarca('El más capaz para el trabajo de todos los días'), puesto: 1, openrouterId: 'anthropic/claude-opus-5.5', via: 'suscripcion', claude: ['claude-opus-5-5[1m]', 'claude-opus-5-5'] },
   { id: 'fable-5.2', nombre: 'Fable 5.2', laboratorio: 'Anthropic', descripcion: trMarca('Para lo más difícil y largo; gasta más suscripción'), puesto: null, openrouterId: 'anthropic/claude-fable-5.2', via: 'suscripcion', claude: ['claude-fable-5-2[1m]', 'claude-fable-5-2'] },
   { id: 'fable-5.1', nombre: 'Fable 5.1', laboratorio: 'Anthropic', descripcion: trMarca('Para lo más difícil y largo; gasta más suscripción'), puesto: 2, openrouterId: 'anthropic/claude-fable-5.1', via: 'suscripcion', claude: ['claude-fable-5-1[1m]', 'claude-fable-5-1'] },
@@ -59,7 +60,7 @@ export const CATALOGO: EntradaCatalogo[] = [
   { id: 'haiku-5.5', nombre: 'Haiku 5.5', laboratorio: 'Anthropic', descripcion: trMarca('El rápido y barato de Anthropic; ventana de un millón'), puesto: null, openrouterId: 'anthropic/claude-haiku-5.5', via: 'suscripcion', claude: ['claude-haiku-5-5[1m]', 'claude-haiku-5-5'] },
   // Sin filtro (3 nov 2026): el mismo Claude Code contra api.abliteration.ai o nuestro pod (chat-runtime/abliterated-chat.ts).
   // No es Claude: va en su grupo, siempre visible en la instalación original y oculto en la del alumno.
-  { id: ID_ABLITERATED, nombre: 'DeepSeek V4.1 Flash · abliterated', laboratorio: 'DeepSeek', descripcion: trMarca('Sin filtro y no es Claude; los frenos del código siguen'), puesto: null, openrouterId: '', via: 'abliterated' },
+  { id: ID_ABLITERATED, nombre: 'DeepSeek V4.1 Flash 1214 Uncensored', laboratorio: 'DeepSeek', descripcion: trMarca('Sin filtro y no es Claude; los frenos del código siguen'), puesto: null, openrouterId: '', via: 'abliterated' },
   { id: 'gpt-6-luna', nombre: 'GPT-6 Luna', laboratorio: 'OpenAI', descripcion: trMarca('El ligero de OpenAI; centavos por millón'), puesto: null, openrouterId: 'openai/gpt-6-luna', via: 'openrouter', ruta: 'gpt-6-luna@openrouter' },
 ]
 

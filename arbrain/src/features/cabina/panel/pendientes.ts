@@ -1,25 +1,25 @@
 'use client'
 /**
- * Lo que espera una decisión de Daniel: la pregunta de un modelo que Levy no lleva y los avisos que piden un sí/no.
- * Lo leen Tareas (la lista completa) y la píldora del encabezado del chat («· 1 pregunta», 5 oct 2026), que
- * reemplazó a la fila de píldoras sobre el cuerpo del panel. Una sola lectura por fuente (datos.ts).
+ * Lo que espera una decisión de Daniel: la pregunta de una sesión que abrió él y los avisos que piden un sí/no. La de un
+ * subagente es de Levy (23 dic 2026). Lo leen la ficha de un agente y la píldora del encabezado del chat, que solo toma
+ * de aquí la foto de los agentes. Una sola lectura por fuente (datos.ts).
  */
 import { useCallback, useEffect, useState } from 'react'
+import { useTrabajosVigentes } from '../useTrabajosVigentes'
 import { releer, useFuente } from '../datos'
 import { preguntaAlgo, trabajandoAhora, ultimaRespuesta } from '../trabajos-modelo'
-import { urlPanel, type Terminal, type Trabajos } from './datos'
+import { urlPanelLigero, type Terminal } from './datos'
 import { esEdicionCliente } from '@/lib/edicion'
 
 export interface Aviso { id: string; created_at: string; kind: string; title: string; body: string | null; url: string | null; read_at: string | null }
 
-/** Sube a «Espera tu decisión» la pregunta de un modelo en una sesión que Levy no lleva, o la de un subagente de
- *  Levy que él no atendió a tiempo (`escalado`, 5 oct 2026). Lo demás lo atiende Levy (retomar), y un agente que
- *  solo terminó no pide nada. */
-export const pideRevision = (t: Terminal) => preguntaAlgo(t) && (!t.subagente || !!t.subagente.escalado)
+/** Pide algo al dueño la pregunta de un modelo en una sesión que Levy no lleva. La de un subagente la contesta Levy
+ *  (retomar), y un agente que solo terminó no pide nada. */
+export const pideRevision = (t: Terminal) => preguntaAlgo(t) && !t.subagente
 /** Avisos que piden un sí/no o un dato explícito. Los demás (reportes, cierres) son informativos. */
 export const PIDE_DECISION = new Set(['decision', 'aprobacion', 'pregunta'])
 /** La firma cambia cuando el agente dice algo nuevo: lo revisado no vuelve, lo nuevo sí. */
-export const firmaRevision = (t: Terminal) => `${t.id}:${t.subagente?.creado ?? ''}:${t.subagente?.escalado ?? ''}:${(t.subagente?.pregunta?.texto ?? ultimaRespuesta(t)?.texto ?? '').slice(0, 80)}`
+export const firmaRevision = (t: Terminal) => `${t.id}:${t.subagente?.creado ?? ''}:${(t.subagente?.pregunta?.texto ?? ultimaRespuesta(t)?.texto ?? '').slice(0, 80)}`
 
 const CAMBIO_VISTOS = 'arbrain:vistos'
 const leerVistos = (clave: string) => { try { return new Set<string>(JSON.parse(localStorage.getItem(clave) ?? '[]')) } catch { return new Set<string>() } }
@@ -43,9 +43,12 @@ function useVistos(clave: string): [Set<string>, (id: string) => void] {
   return [vistas, marcar]
 }
 
-/** Lo que pide algo al dueño y cuántos agentes trabajan (una sola lectura por fuente, ver datos.ts). */
+/** Lo que pide algo al dueño y cuántos agentes trabajan (una sola lectura por fuente, ver datos.ts). Solo cuenta y firma:
+ *  la lectura ligera (14 dic 2026, la píldora del chat la pedía completa cada 4 s en el iPhone). Sin nada trabajando ni
+ *  preguntando, cada 12 s: lanzar un agente desde el chat relee todo al momento (`refrescarCabina`). */
 export function usePendientes() {
-  const trabajos = useFuente<Trabajos>(urlPanel(false), 4000)
+  const [cada, setCada] = useState(4000)
+  const trabajos = useTrabajosVigentes(urlPanelLigero, cada)
   // Edición cliente: no hay buzón de avisos (es una tabla del negocio de Daniel).
   const avisos = useFuente<{ avisos: Aviso[] }>(esEdicionCliente() ? null : '/api/avisos', 30_000)
   const [revisados, marcarRevisado] = useVistos('arbrain.panel.agentesRevisados')
@@ -56,6 +59,9 @@ export function usePendientes() {
   const terminales = trabajos.data?.terminales ?? []
   const piden = terminales.filter(t => pideRevision(t) && !revisados.has(firmaRevision(t)))
   const trabajando = trabajandoAhora(trabajos.data).total
+  const quieto = !!trabajos.data && trabajando === 0 && !trabajos.data.preparando?.length &&
+    !terminales.some(t => preguntaAlgo(t) || t.tablero?.columna === 'trabajando')
+  useEffect(() => { setCada(quieto ? 12_000 : 4000) }, [quieto])
   const sinLeer = (avisos.data?.avisos ?? []).filter(a => !a.read_at && !leidos.has(a.id) && PIDE_DECISION.has(a.kind))
   const marcarLeido = async (a: Aviso) => {
     setLeidos(l => new Set(l).add(a.id))

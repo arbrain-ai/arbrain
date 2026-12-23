@@ -74,6 +74,8 @@ ROUTES = [
      ['.claude/skills/presentaciones/SKILL.md']),
     ('Modelo sin filtro', ['sin filtro', 'abliterated', 'abliteration', 'deepseek sin censura', 'modelo sin censura'],
      ['arbrain/cerebro/manuales/sin-filtro.md']),
+    ('Motores del chat', ['chatgpt', 'codex', 'antigravity', 'gemini', 'que modelos', 'cambiar de modelo', 'otro modelo', 'otro motor', 'proveedor de ia'],
+     ['arbrain/cerebro/manuales/proveedores.md']),
     ('Animación y video por código', ['animacion', 'haz una animacion', 'animame', 'hazme un video de', 'video explicativo', 'un intro', 'un comercial', 'reels', 'shorts', 'html vivo', 'que se pueda tocar', 'que se explique solo', 'pergamino', 'interfaz hermosa', 'sorprendeme', 'code animation', 'god animation'],
      ['.claude/skills/god-animation/SKILL.md']),
     ('Leer un libro o curso', ['lee este libro', 'lee este pdf', 'internaliza', 'este curso'],

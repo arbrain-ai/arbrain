@@ -6,6 +6,8 @@
    ============================================================================= */
 
 @import 'tailwindcss';
+@import '../shared/components/popover-anclado.css';
+@import '../features/chat/components/velocidad-audio.css';
 /* Fuera del escaneo (28 oct 2026): artefactos de Rust y datos del daemon. Tailwind registra cada carpeta que recorre como
    dependencia de directorio, el postcss-loader de Next la vuelve dependencia de contexto y `next build` (webpack en
    producción) hashea LEYENDO cada archivo de esa carpeta, ignore o no git: src-tauri/target (19 GB) y server/store (22 GB)
@@ -30,7 +32,16 @@
   --card-active: #f0ecff;
   --border: #e4e4e7;
   --foreground: #0f172a;
-  --muted: #64748b;
+  --muted: #566379;
+  /* Misma luz en las hojas, los controles y las ventanas flotantes de la app. */
+  --ui-tinta: color-mix(in srgb, var(--foreground) 80%, var(--muted));
+  --ui-acento: color-mix(in srgb, var(--brand-ink) 84%, var(--foreground));
+  --ui-seleccion: color-mix(in srgb, var(--brand-ink) 9%, var(--card));
+  --ui-filo: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --ui-relieve: inset 0 1px 0 var(--rim-light), 0 1px 3px rgba(var(--l-sombra-rgb, 20, 15, 35), .055);
+  --ui-flotante: var(--ui-relieve), 0 12px 36px -10px rgba(var(--l-sombra-rgb, 25, 14, 44), .22);
+  --ui-radio: var(--l-radio-control, 11px);
+  --ui-respuesta: 160ms var(--ease-out-expo, ease-out);
 
   /* ===== COLORES DE MARCA ===== */
   --primary: #683ACC;
@@ -40,12 +51,13 @@
   --gold: #ff9101;
   --gold-bright: #ffac3d;
   --gold-dark: #cc7301;
+  --actividad-agente: var(--l-ambar-5, var(--gold-dark));
   /* Morado DE MARCA Arbrain (fase 2 paso 3): acento quirúrgico de la conversación
      (send, focus, links, detalles) — NO pintura de superficies.
      --brand = fills/bordes · --brand-ink = TEXTO (se aclara en dark por contraste) */
   --brand: #8C27F1;
   --brand-rgb: 140, 39, 241;
-  --brand-ink: #8C27F1;
+  --brand-ink: #7419d1;
   /* Burbuja del user (estilo Claude iOS): superficie neutra sutil, el contenido
      es el protagonista. */
   --bubble-user: #ebebee;
@@ -191,6 +203,7 @@
    DARK MODE TOKENS (activados por ThemeProvider via .dark)
    ============================================================================= */
 .dark {
+  --actividad-agente: var(--l-ambar-2, var(--gold-bright));
   --prioridad-1: #ff7066; --prioridad-2: #ff9a14; --prioridad-3: #5297ff;
   --background: #09090b;
   --surface: #131318;
@@ -200,7 +213,9 @@
   --card-active: #22222b;
   --border: #2a2a30;
   --foreground: #f7f8f8;
-  --muted: #a1a1aa;
+  --muted: #adb0be;
+  --ui-relieve: inset 0 1px 0 var(--rim-light), 0 1px 3px rgba(var(--l-sombra-rgb, 0, 0, 0), .17);
+  --ui-flotante: var(--ui-relieve), 0 15px 36px -8px rgba(var(--l-sombra-rgb, 0, 0, 0), .54);
 
   --primary: #8B5CF6;
   --primary-hover: #A78BFA;
@@ -275,7 +290,7 @@
   /* Burbuja del user en dark: gris cálido apenas elevado sobre el fondo (Claude iOS) */
   --bubble-user: #26262e;
   /* Texto de marca legible sobre fondo oscuro (#8C27F1 puro queda en ~3.4:1) */
-  --brand-ink: #A968F7;
+  --brand-ink: #bc92ff;
 }
 
 /* =============================================================================
@@ -637,7 +652,7 @@
 @keyframes ajustesVelo { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ajustesTarjeta { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
 .ajustes-velo { animation: ajustesVelo 0.16s ease-out both; }
-.ajustes-tarjeta { animation: ajustesTarjeta 0.22s var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+.ajustes-tarjeta { box-shadow: var(--ui-flotante); animation: ajustesTarjeta 0.22s var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both; }
 @media (max-width: 767px) {
   @keyframes ajustesHoja { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
   .ajustes-tarjeta { animation: ajustesHoja 0.24s var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)) both; }
@@ -801,10 +816,10 @@ html, body {
 
   /* Turno fallido: aviso propio, el semáforo rojo solo en el borde y el icono. */
   /* v2 (crítico ronda 4): cromo neutro; el único acento rojo es el ícono, para no competir con la fila. */
-  .chat-falla { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--card); }
+  .chat-falla { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb,var(--error) 22%,var(--card)); background: color-mix(in srgb,var(--error) 3%,var(--card)); box-shadow:var(--ui-relieve); }
   .chat-falla > svg { flex-shrink: 0; margin-top: 2px; color: var(--error); }
   .chat-falla b { display: block; font-size: 14px; font-weight: 600; color: var(--foreground); }
-  .chat-falla p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: color-mix(in srgb, var(--foreground) 74%, transparent); overflow-wrap: anywhere; }
+  .chat-falla p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: var(--ui-tinta); overflow-wrap: anywhere; }
   .chat-falla .pg-boton { margin-top: 10px; }
 
   /* ── Página v2 (ver tokens arriba) ── */
@@ -821,7 +836,7 @@ html, body {
   .pg-titulo { margin: 0; font-family: var(--serif-ui); font-size: var(--t-titulo); line-height: 1.12; font-weight: 600; letter-spacing: -0.012em; color: var(--foreground); text-wrap: balance; }
   .pg-desc { margin: 8px 0 0; max-width: 62ch; font-size: 14.5px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
   /* Superficies de la página: una tarjeta, un foco de luz (oro) por pantalla. */
-  .pg-panel { background: var(--card); border: 1px solid var(--border-subtle); border-radius: var(--radio-tarjeta); padding: 16px 18px; }
+  .pg-panel { min-width: 0; background: var(--card); border: 1px solid var(--ui-filo); box-shadow: var(--ui-relieve); border-radius: var(--radio-tarjeta); padding: 16px 18px; }
   .pg-panel[data-foco] { border-color: var(--l-borde-ambar, rgba(var(--gold-rgb), 0.34)); background: linear-gradient(180deg, rgba(var(--l-velo-ambar-rgb, var(--gold-rgb)), 0.07), transparent 72%), var(--card); }
   .pg-etiqueta { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .pg-cifra { margin: 6px 0 0; font-size: var(--t-cifra); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--foreground); }
@@ -833,11 +848,15 @@ html, body {
   .pg-cabecera:has(> .pg-acciones > .pg-icono:only-child) > div:first-child { flex-basis: 0; }
   .pg-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .pg-boton { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 550; color: var(--foreground); background: var(--card); border: 1px solid var(--border-subtle); transition: background var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
-  .pg-boton:hover { background: var(--card-hover); border-color: var(--border); }
+  .pg-boton, .pg-icono { min-height: 36px; border-radius: var(--ui-radio); }
+  .pg-icono { min-width: 36px; }
+  .pg-boton { box-shadow: var(--ui-relieve); }
+  .pg-boton:disabled, .pg-icono:disabled { color: var(--muted); cursor: not-allowed; box-shadow: none; background: var(--surface); }
+  .pg-boton:not(:disabled):hover { background: var(--card-hover); border-color: var(--border); }
   .pg-boton:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .pg-boton[aria-pressed='true'], .pg-boton[data-activo] { color: var(--l-tinta-morado, var(--brand-ink)); border-color: rgba(var(--brand-rgb), 0.35); background: rgba(var(--brand-rgb), 0.08); }
   .pg-icono { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--muted); border: 1px solid transparent; transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
-  .pg-icono:hover { background: var(--card); color: var(--foreground); }
+  .pg-icono:not(:disabled):hover { background: var(--card); color: var(--foreground); }
   .pg-icono:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   @media (max-width: 640px) { .pg-cabecera { margin-bottom: 20px; } .pg-desc { font-size: 14px; } .pg-boton, .pg-icono { height: 40px; } .pg-icono { width: 40px; } .pg-solo-ancho { display: none; } }
 
@@ -1304,6 +1323,8 @@ html, body {
 
   /* Filas de la barra izquierda: un escalón más altas que los renglones de menú (escala del 11 nov). */
   .nav-item { min-height: var(--tam-fila); }
+  .titanium-menu-item { color: var(--ui-tinta); font-size: var(--tam-texto-control); }
+  .titanium-menu-item:focus-visible { background: var(--ui-seleccion); outline-offset: -2px; }
 
   .nav-item:hover,
   .titanium-menu-item:hover {
@@ -1342,35 +1363,18 @@ html, body {
     border-color: rgba(var(--l-rojo-4-rgb, 239, 68, 68), 0.22);
   }
 
-  .btn-primary {
-    color: var(--l-gris-16, white);
-    background:
-      linear-gradient(180deg, rgba(var(--l-luz-rgb, 255, 255, 255), 0.2), transparent 34%),
-      linear-gradient(180deg, var(--primary-hover), var(--primary));
-    border-color: rgba(var(--l-luz-rgb, 255, 255, 255), 0.16);
-    border-radius: 0.625rem;
-    box-shadow:
-      inset 0 1px 0 rgba(var(--l-luz-rgb, 255, 255, 255), 0.22),
-      0 12px 30px rgba(var(--l-halo-morado-rgb, var(--primary-rgb)), 0.26);
-  }
-
-  .btn-secondary {
-    background:
-      linear-gradient(180deg, var(--titanium-top), var(--titanium-mid));
-    border-color: var(--titanium-border);
-    border-top-color: var(--titanium-border-top);
-    border-radius: 0.625rem;
-    box-shadow: var(--depth-rest-soft);
-  }
-
-  .input-field {
-    background: var(--titanium-screen-bot);
-    border-color: var(--titanium-border);
-    border-top-color: var(--titanium-border-top);
-    border-radius: 0.625rem;
-    box-shadow:
-      inset 0 1px 0 var(--titanium-inner-1),
-      inset 0 -1px 0 var(--titanium-inner-2);
+  .input-field, .btn-secondary { border-radius: var(--ui-radio); border-color: var(--ui-filo); background: var(--card); box-shadow: var(--ui-relieve); }
+  .input-field { transition: border-color var(--ui-respuesta), box-shadow var(--ui-respuesta); }
+  .input-field:focus { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgba(var(--brand-rgb), .12); }
+  .input-field[aria-invalid='true'] { border-color: var(--error); }
+  .input-field:disabled { background: var(--surface); color: var(--muted); cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(180deg, var(--brand), color-mix(in srgb, var(--brand) 80%, var(--l-gris-0, black))); box-shadow: var(--ui-relieve), 0 4px 10px -4px rgba(var(--brand-rgb), .34); }
+  .btn-primary:not(:disabled):hover { background: var(--primary-hover); box-shadow: var(--ui-relieve); }
+  .btn-primary:disabled { background: var(--surface); color: var(--muted); border-color: var(--border); opacity: 1; box-shadow: none; }
+  @media (pointer: coarse) {
+    .pg-icono, .pg-boton, .titanium-menu-item, .btn-primary, .btn-secondary { min-height: 44px; }
+    .pg-icono { min-width: 44px; }
+    .input-field { font-size: 16px; }
   }
 
   .msg-bubble-own,
@@ -1531,21 +1535,11 @@ html, body {
     line-height: 1.6;
   }
 
-  /* Anchos del chat (30 sep 2026). Dos carriles medidos sobre el ancho REAL del
-     hilo (ChatPanel escribe --chat-w con un ResizeObserver; sin container queries
-     porque en WebKit pueden volver al contenedor ancla de los `position: fixed`).
-     · Prosa: 48rem, el estándar de ChatGPT/Claude (~90 caracteres por línea), y
-       crece hasta 52rem cuando sobra pantalla. Más ancho ya cansa la lectura.
-     · Carril ancho: lo que no es párrafo (vistas de la Cabina, tablas, código,
-       diagramas, HTML vivo) sale de la prosa, centrado, hasta 80rem.
-     Fuera del chat las variables no existen y todo cae a su ancho normal. */
-  /* 30 sep 2026, 18:15 · Daniel: «métele más… que se cubra el 50% del margen que sigue sobrando».
-     La prosa parte de 52rem y se queda con la MITAD del margen restante del hilo (medido entre las barras
-     laterales, abiertas o cerradas): prosa = (disponible + 52rem) / 2, nunca menos de 48rem ni más que el
-     hilo. El carril ancho nunca queda más angosto que la prosa. */
+  /* El hilo publica su ancho real aunque haya dos paneles. Conservamos la mitad
+     del margen sobrante hasta 54rem: texto, tablas y caja comparten el eje. */
   .chat-area {
     --chat-avail: calc(var(--chat-w, 100vw) - 2rem);
-    --chat-prose: max(48rem, min(var(--chat-avail), calc((var(--chat-avail) + 52rem) / 2)));
+    --chat-prose: clamp(48rem, calc((var(--chat-avail) + 52rem) / 2), 54rem);
     --chat-col: min(var(--chat-prose), var(--chat-avail));
     /* 30 sep, 18:35 · Daniel: «debería conservar el ancho de los párrafos». Tablas, código y vistas
        se alinean a la prosa; lo que no cabe se desplaza dentro de su propia caja. */
@@ -2343,3 +2337,141 @@ html[data-pantalla-doc], html[data-pantalla-doc] body { background: var(--l-gris
    editable con algo sensible (nombre de un cliente, dinero, una llave) se difumina entero: su texto no se reescribe. */
 html[data-directo-cubre] body { visibility: hidden; }
 [data-directo-velado] { filter: blur(7px) !important; }
+
+/* Conversaciones y menús comparten contraste, elevación y foco incluso en los portales. */
+[data-columna-chats] { background:linear-gradient(165deg,rgba(var(--brand-rgb),.025),transparent 42%),var(--surface); }
+[data-pie-chats] { container:pie-chats / inline-size; }
+@container pie-chats (max-width:229px) {
+  [data-pie-chats] > div {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    justify-items:center;
+  }
+  [data-pie-chats] > div > :first-child { grid-column:span 2; width:100%; justify-content:center; }
+}
+/* El canto de Enviar, sin luz propia en las teclas de navegación. La cara
+   cambia de profundidad y el glifo cede sin desplazar la zona de clic. */
+:root {
+  --tecla-cara: radial-gradient(68% 2px at 31% 0,var(--rim-light),transparent),
+    linear-gradient(180deg,var(--titanium-top),var(--titanium-mid));
+  --tecla-relieve: inset 0 1px var(--rim-light),inset 0 -1px var(--titanium-border),
+    0 0 0 1px var(--ui-filo),0 2px 2px -1px rgba(var(--l-sombra-rgb,0,0,0),.13),
+    0 5px 9px -6px rgba(var(--l-sombra-rgb,0,0,0),.22);
+  --tecla-hundida: inset 0 1px 3px rgba(var(--l-sombra-rgb,0,0,0),.16),inset 0 0 0 1px var(--ui-filo),0 1px var(--rim-light);
+}
+:is([data-accion-panel] .icon-btn,[data-columnas-app] [data-boton-barra]:not(.icon-btn),[data-crear-chat]) {
+  background:var(--tecla-cara);
+  box-shadow:var(--tecla-relieve);
+  color:var(--ui-tinta);
+  transition:box-shadow var(--ui-respuesta),color var(--ui-respuesta);
+}
+[data-crear-chat] { color:var(--foreground); }
+@media (min-width:768px) {
+  [data-columna-chats] > :has(> div > [data-boton-barra]:not(.icon-btn)) { padding-top:6px; }
+  [data-fila-conversaciones] > div:has(> [data-boton-barra]:not(.icon-btn)) { gap:var(--aire-crear, 8px); }
+  [data-oculta-enfoque] > [data-boton-barra].solo-escritorio { top:6px; }
+  [data-accion-panel] .icon-btn svg { width:var(--tam-icono); height:var(--tam-icono); }
+}
+/* En macOS los semáforos son de AppKit y no escalan con el zoom CSS.
+   Abierta o cerrada, la tecla de conversaciones conserva el mismo centro.
+   El chat cede ancho solo si ocupa la esquina (también al explorar una pieza). */
+html[data-barra-fundida] {
+  --margen-semaforos: calc(var(--hueco-semaforos, 84px) / var(--ui-zoom, 1));
+  /* Los 8 puntos libres junto al verde, más el filo de la segunda tecla. */
+  --aire-crear: calc(8px / var(--ui-zoom, 1) + 1px);
+}
+html[data-barra-fundida] [data-oculta-enfoque] > aside:has([data-fila-conversaciones]) {
+  min-width: calc(var(--margen-semaforos) + 2 * var(--tam-fila) + var(--aire-crear) + 12px);
+}
+html[data-barra-fundida] [data-fila-conversaciones] {
+  padding-left: var(--margen-semaforos);
+  container: fila-mac / inline-size;
+}
+@container fila-mac (max-width: 130px) {
+  [data-crear-chat] { padding-inline: 0; justify-content: center; }
+  [data-crear-chat] span { display: none; }
+}
+html[data-barra-fundida] [data-oculta-enfoque] > [data-boton-barra] {
+  left: var(--margen-semaforos);
+}
+html[data-barra-fundida]:not([data-enfoque]) :is(
+  [data-oculta-enfoque]:has(> [data-boton-barra]) + [data-shell-main],
+  .chat-area[data-explorando]
+) [data-cabecera-chat] {
+  margin-left: var(--margen-semaforos);
+}
+html[data-barra-fundida]:not([data-enfoque]) [data-columnas-app]:has(> [data-panel-derecho])
+  [data-oculta-enfoque]:has(> [data-boton-barra]) + [data-shell-main]:has(.chat-area) {
+  min-width: calc(292px + var(--margen-semaforos));
+}
+/* El foco de teclado hace visible todo el botón fuera de la zona nativa. */
+html[data-barra-fundida]:not([data-enfoque]) [data-columnas-app] {
+  scroll-padding-left: var(--margen-semaforos);
+}
+html[data-barra-fundida]:not([data-enfoque]) [data-columnas-desplazadas]::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--margen-semaforos);
+  height: 52px;
+  background: var(--surface);
+  z-index: 32;
+}
+[data-crear-chat] svg { color:var(--ui-tinta); }
+:is([data-accion-panel] .icon-btn,[data-columnas-app] [data-boton-barra],[data-crear-chat]):hover {
+  color:var(--foreground);
+  box-shadow:var(--tecla-relieve),inset 0 0 0 1px var(--titanium-border);
+}
+:is([data-accion-panel] .icon-btn,[data-columnas-app] [data-boton-barra]:not(.icon-btn),[data-crear-chat]):active,
+[data-accion-panel] .icon-btn[aria-pressed=true] {
+  color:var(--foreground); background:color-mix(in srgb,var(--surface) 94%,var(--foreground));
+  box-shadow:var(--tecla-hundida);
+}
+[data-accion-panel] .icon-btn[aria-pressed=true] svg rect { fill:currentColor; fill-opacity:.1; }
+[data-accion-panel] .icon-btn[aria-pressed=true] svg { stroke-width:2.4; }
+[data-accion-panel] .icon-btn:focus-visible { outline:2px solid var(--ui-acento); outline-offset:2px; }
+@media (prefers-reduced-motion:no-preference) {
+  :is([data-accion-panel],[data-boton-barra],[data-crear-chat],[data-lectura-controles]) svg {
+    transition:transform 240ms cubic-bezier(.26,1.4,.48,1);
+  }
+  :is([data-accion-panel] button,[data-boton-barra],[data-crear-chat],[data-lectura-controles] button):active svg {
+    transform:translateY(1px) scale(.92); transition-duration:80ms;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-accion-panel] .icon-btn, [data-columnas-app] [data-boton-barra], [data-crear-chat] { transition:none; }
+}
+[data-columna-chats] .nav-item { color:var(--ui-tinta); border-radius:var(--ui-radio); }
+[data-columna-chats] .nav-item:hover { background:color-mix(in srgb,var(--foreground) 5%,var(--surface)); }
+[data-columna-chats] .nav-item-active {
+  color:var(--foreground);
+  background:var(--ui-seleccion);
+  box-shadow:inset 0 0 0 1px rgba(var(--brand-rgb),.08);
+}
+[data-columna-chats] .nav-item-active::before { left:1px; }
+[data-columna-chats] input[type=search]::-webkit-search-cancel-button { display:none; }
+[data-menu-adjuntar] { box-shadow:var(--ui-flotante); border-color:var(--ui-filo); }
+[data-menu-adjuntar] button { min-height:44px; transition:background-color var(--ui-respuesta); }
+[data-menu-adjuntar] button:is(:hover,:focus-visible) { background:var(--ui-seleccion); }
+[data-menu-adjuntar] button > svg { color:var(--ui-acento); }
+:is([data-columna-chats], [data-cabecera-chat], [data-chat-movil], [data-tts-barra], [data-menu-adjuntar],
+    [data-panel-derecho], .ajustes-tarjeta, .msg-composer, [data-acciones-turno]) :is(button,a):focus-visible {
+  outline:2px solid var(--ui-acento); outline-offset:-2px;
+}
+@media (prefers-reduced-motion:reduce) {
+  :is([data-columna-chats], [data-cabecera-chat], [data-chat-movil], [data-tts-barra], [data-menu-adjuntar],
+      [data-panel-derecho], .ajustes-tarjeta, .msg-composer, [data-acciones-turno]) :is(button,svg,a) { transition:none; }
+}
+.ajustes-tarjeta .solid-card {
+  container:ajuste / inline-size;
+  background:var(--card);
+  box-shadow:var(--ui-relieve);
+  border:1px solid var(--ui-filo);
+  border-radius:16px;
+}
+.ajustes-tarjeta .solid-card + .solid-card { margin-top:12px; }
+.ajustes-tarjeta .solid-card h3 + p { font-size:13px; line-height:1.5; }
+@container ajuste (max-width:445px) {
+  .ajustes-tarjeta .solid-card > div:first-child { align-items:flex-start; flex-wrap:wrap; gap:10px; padding:14px; }
+}

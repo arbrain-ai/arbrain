@@ -102,6 +102,8 @@ export const nombreCorto = (n: string) => /^(.+?)\s*\(.*\)\s*$/.exec(n)?.[1] ?? 
 
 export interface Pais {
   clave: string; nombre: string; nombreEn: string | null; iso3: string | null
+  /** Historia larga: Estado reconstruido por Arbrain (su nombre pasa antes que los vecinos). */
+  realce?: boolean
   /** Para rotular: sin el paréntesis aclaratorio. */
   corto: string
   /** Colonia, protectorado o territorio: se rotula en itálica (convención de atlas). */
@@ -128,6 +130,8 @@ export function paisesDe(geo: Coleccion | null): Pais[] {
   const porClave = new Map<string, Pais>()
   for (const f of geo.features) {
     const p = f.properties ?? {}
+    // Historia larga: la tierra sin Estado, las relaciones (trama) y las líneas de frontera no son países que nombrar.
+    if (typeof p.clase === 'string' && p.clase !== 'entidad' && p.clase !== 'reconstruida') continue
     const clave = clavePais(p)
     const polis = poligonosDe(f.geometry)
     if (!clave || !polis.length) continue
@@ -144,6 +148,9 @@ export function paisesDe(geo: Coleccion | null): Pais[] {
       clave, nombre: nombreEs(p) || clave, corto: nombreCorto(epoca ?? (nombreEs(p) || clave)), epoca,
       distintoDato: typeof p.distinto_de_hoy === 'boolean' ? p.distinto_de_hoy : null, nombreHoy: texto(p.nombre_hoy), nota: texto(p.nota_epoca), dependencia: p.tipo === 'dependencia', nombreEn: texto(p.nombre_en) ?? texto(p.name), iso3: iso, lon, lat, caja: cajaDe(mayor), km2: total,
       tipo: texto(p.tipo), desde: p.desde == null ? null : String(p.desde), hasta: p.hasta == null ? null : String(p.hasta),
+      // Historia larga: un Estado o confederación reconstruido por Arbrain se rotula antes (es lo que su región viene a enseñar;
+      // sus provincias tributarias, no: si no, tapaban al núcleo).
+      realce: p.clase === 'reconstruida' && (p.forma === 'estado' || p.forma === 'confederacion'),
       // Natural Earth cuenta el zoom en mosaicos de 256 px; MapLibre en 512: un nivel menos.
       zoomEtiqueta: Number.isFinite(minEt) && p.min_etiqueta != null ? Math.max(0, minEt - 1) : null,
     })

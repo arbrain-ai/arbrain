@@ -25,6 +25,7 @@ import { Carril } from './Carril'
 import { conMarca } from './dia-vivo'
 import { guardaInvitados } from './arrastre-dia'
 import { ConfirmarMover } from './ConfirmarMover'
+import { MesFecha } from './MesFecha'
 import { SemanaClara } from './SemanaClara'
 import { PulsoHoy } from './useEncuadre'
 import { datosDeMovimiento, diasVisibles, inicioDeVentana, lunesDe, moverDias } from './semana-horas'
@@ -85,7 +86,7 @@ function zonaCorta(): string {
  *  propias y `onCambio` avisa la fecha y vista para que Expandir lleve a la sección ahí mismo. */
 /** Ancho angosto (4 oct 2026, «piensa como la ventana del teléfono»): el panel mide ~560 px. Por debajo de este ancho del
  *  CONTENEDOR (no de la ventana) el calendario cambia de forma, como Google Calendar móvil: barra de UNA línea
- *  (Hoy · ‹ › · «octubre ▾», que abre el selector de vista), mes con chips de color y «+N» (tocar un día abre su lista
+ *  (‹ › · «octubre ▾», que abre el mes y las demás vistas), mes con chips de color y «+N» (tocar un día abre su lista
  *  abajo), semana y 4 días con encabezado apilado. El CSS usa el mismo corte (@container planning). */
 const ANGOSTO = 700
 /** Pantalla completa (24 oct 2026, Daniel: «en pantalla completa tengo todo el espacio para que todo quepa sin hacer scroll»):
@@ -150,6 +151,8 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   const telefono = useIsMobile(), tactil = useIsCoarsePointer()
   const [dosColumnas, setDosColumnas] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const botonFecha = useRef<HTMLButtonElement>(null)
+  const cerrarFecha = useCallback((foco: boolean) => { setMoreOpen(false); if (foco) botonFecha.current?.focus({ preventScroll: true }) }, [])
   // Mes angosto: el día tocado, cuya lista completa se abre debajo (null = ninguno, la cuadrícula ocupa todo).
   const [diaMes, setDiaMes] = useState<Date | null>(null)
   const clavePrefs = (owner: string) => `arbrain:planning:views:${donde === 'panel' ? 'panel:' : ''}${owner}`
@@ -219,7 +222,7 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // Lectura (5 oct 2026): ±28 días alrededor de lo visible (tope del proveedor: 65) para que pasar de Día a Semana a Mes no relea, y con
   // las tareas cerradas del periodo para que el progreso de cada objetivo sea real. La misma pluma y el mismo endpoint.
   const lectura = useMemo(() => ({ ...range, includeCompleted: 'true' }), [range])
-  const { snapshot: leido, loading, error, readError, saving, pending, refresh, mutate } = usePlanning(lectura, 28)
+  const { snapshot: leido, loading, error, readError, leidoEn, saving, pending, refresh, mutate } = usePlanning(lectura, 28)
   // Autoguardado de la hoja (5 oct): lo editado se ve al instante en todas las vistas y se escribe por la misma pluma (commit con ⌘Z).
   const commitRef = useRef<(op: PlanMutation) => Promise<MutationResult>>(null!)
   const [fallo, setFallo] = useState<{ texto: string; reintentar: () => void } | null>(null)
@@ -880,6 +883,8 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
 
   function irAFecha(value: string) {
     if (!value) return
+    // Hábitos es la historia entera: elegir un día ahí lo abre en el Día.
+    if (mode === 'habits') { pickDay(value); return }
     const date = parseISO(value)
     initialDate.current = date
     if (mode === 'week') { setAnchor(date); realinear() }
@@ -956,28 +961,22 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
   // La Semana dice el rango que se ve de verdad («8 – 14 oct»), no la semana de calendario donde cae (ni la de FullCalendar).
   const inicioVisible = ventanaSemana.inicio ?? inicioDeVentana(dayKey(anchor), dayKey(new Date()), ventanaSemana.n, ajustes.finDeSemana)
   const visibles = diasVisibles(inicioVisible, ventanaSemana.n, ajustes.finDeSemana)
-  const hoyClave = dayKey(new Date())
-  const enHoy = mode === 'week' ? visibles.includes(hoyClave)
-    : Date.now() >= Date.parse(range.from) && Date.now() < Date.parse(range.to) && mode !== 'year' && mode !== 'crons'
   const tituloBarra = mode === 'week' ? tituloVentana(visibles[0], visibles.length, undefined, visibles.at(-1)) : mode === 'habits' ? tr('Hábitos') : compacto || mode === 'crons' || mode === 'year' || mode === 'month' ? titulo : mode === 'day' ? format(anchor, tr("EEEE d 'de' MMMM"), { locale: localeFechas() }) : title
   // Lo que el engrane muestra como «días a la vista»: lo elegido o, si no, lo que se ve (sin fines de semana, 5 columnas son 7 días).
   const diasActual = ventanaSemana.n
 
   return <PulsoHoy.Provider value={pulsoHoy}><GobiernoCtx.Provider value={gobierno}><div ref={raiz} className={styles.root} style={{ '--plan-pegado': `${altoBarra}px` } as CSSProperties} data-planning-calendar data-donde={donde} data-dos-columnas={dosColumnasVista ? mode : undefined} data-dia-entero={diaEntero ? '' : undefined} data-semana-entera={semanaEntera ? '' : undefined} data-mes-entero={mesEntero ? '' : undefined} data-mes-piedras={mode === 'month' && !compacto ? '' : undefined} data-unificada={alcance ? '' : undefined} data-ventana={mode === 'week' ? `${ventanaSemana.inicio ?? '-'}:${ventanaSemana.n}` : undefined} tabIndex={donde === 'panel' ? -1 : undefined}>
     <h1 className={styles.srOnly}>{tr('Calendario')}</h1>
-    {/* UNA fila (5 oct 2026, «los botones deben ser súper sutiles, que ocupen el menor espacio»): Hoy · ‹ › · fecha ▾ · D 4 S M · +.
-        La fecha abre lo demás: ir a fecha, Año · Agenda · Rutinas, calendarios, panel de tareas, atajos y actualizar. */}
+    {/* UN renglón (5 oct 2026, «los botones deben ser súper sutiles»; 22 dic 2026, «debería caber en un solo renglón»): ‹ › · fecha ▾ ·
+        D S M H · + · engrane, también con el panel a 320 px. Sin botón «Hoy»: la tarjeta de abajo ya lo dice y se vuelve tocando la letra
+        de la escala activa, con T o desde el mes de la fecha, que abre lo demás: ir a un día, Año · Agenda · Rutinas. */}
     <div ref={barraRef} className={styles.barra} data-ancho={compacto ? undefined : ''}>
-      <button className={styles.today} data-en-hoy={enHoy || undefined} onClick={goToday} title={tr('Ir a hoy y a la hora actual (T)')}>{tr('Hoy')}</button>
-      <button className={styles.iconButton} aria-label={tr('Período anterior')} onClick={() => navigate(-1)}><ChevronLeft size={17} /></button><button className={styles.iconButton} aria-label={tr('Período siguiente')} onClick={() => navigate(1)}><ChevronRight size={17} /></button>
+      <button className={styles.iconButton} data-flecha aria-label={tr('Período anterior')} onClick={() => navigate(-1)}><ChevronLeft size={17} /></button><button className={styles.iconButton} data-flecha aria-label={tr('Período siguiente')} onClick={() => navigate(1)}><ChevronRight size={17} /></button>
       <span data-more-menu className={styles.vistaWrap}>
-        <button className={styles.vistaTitulo} aria-haspopup="menu" aria-expanded={moreOpen} aria-label={tr('{titulo}: ir a fecha y más vistas ({vista})', { titulo: tituloBarra, vista: vistaActual })} onClick={() => setMoreOpen(v => !v)}><span>{tituloBarra}</span><ChevronDown size={13} aria-hidden /></button>
-        {moreOpen && <div className={styles.vistaMenu} role="menu">
-          <div className={styles.vistaPie} data-arriba>
-            <label>{tr('Ir a fecha')}<input aria-label={tr('Ir a fecha')} type="date" value={dayKey(anchor)} onChange={e => { irAFecha(e.target.value); setMoreOpen(false) }} /></label>
-          </div>
-          <div className={styles.vistaLista} role="group" aria-label={tr('Más vistas')}>{MODOS_CALENDARIO.filter(m => !ESCALAS_BARRA.includes(m.id)).map(m => <button role="menuitemradio" aria-checked={mode === m.id} key={m.id} onClick={() => { escala(m.id); setMoreOpen(false) }}>{tr(m.label)}{mode === m.id ? <Check size={14} aria-hidden /> : <kbd aria-hidden>{TECLA[m.id]}</kbd>}</button>)}</div>
-        </div>}
+        <button ref={botonFecha} className={styles.vistaTitulo} aria-haspopup="dialog" aria-expanded={moreOpen} aria-label={tr('{titulo}: ir a fecha y más vistas ({vista})', { titulo: tituloBarra, vista: vistaActual })} onClick={() => setMoreOpen(v => !v)}><span>{tituloBarra}</span><ChevronDown size={12} aria-hidden /></button>
+        {moreOpen && <MesFecha fecha={mode === 'month' ? fechaMes : anchor} tramo={mode === 'day' ? { desde: dayKey(anchor), hasta: dayKey(anchor) } : mode === 'week' ? { desde: visibles[0], hasta: visibles.at(-1)! } : null}
+          vistas={MODOS_CALENDARIO.filter(m => !ESCALAS_BARRA.includes(m.id)).map(m => ({ id: m.id, etiqueta: tr(m.label), tecla: TECLA[m.id], activa: mode === m.id }))}
+          onFecha={dia => { cerrarFecha(true); irAFecha(dia) }} onVista={m => { cerrarFecha(true); if (accionDeEscala(mode, m) === 'hoy') goToday(); else escala(m) }} onHoy={() => { cerrarFecha(true); goToday() }} onCerrar={cerrarFecha} />}
       </span>
       <div className={styles.escala} role="tablist" aria-label={tr('Escala del calendario')}>{ESCALAS_BARRA.map(m => { const def = MODES.find(x => x.id === m)!
         return <button key={m} role="tab" aria-label={tr(def.label)} aria-selected={mode === m} aria-keyshortcuts={TECLA[m]} title={mode === m ? tr('{vista}: ir a hoy', { vista: tr(def.label) }) : `${tr(def.label)} (${TECLA[m]})`} onClick={() => accionDeEscala(mode, m) === 'hoy' ? goToday() : escala(m)}>{LETRA[m]}</button> })}</div>
@@ -1020,7 +1019,7 @@ export function PlanningCalendar({ inicio, donde = 'seccion', onCambio, onConver
     : alcance && !ajeno && <PlanPeriodo alcance={alcance} fecha={dayKey(anchor)} tareas={tareasPeriodo} snapshot={snapshot ?? null} cargando={loading} ocupado={!snapshot} todoistCaido={Boolean(snapshot) && snapshot!.health.find(h => h.id === 'todoist')?.state !== 'fresh'}
       modo={mode} onModo={undefined} onConversar={onConversar}
       onAbrirTarea={t => setSelection({ item: t })} onCompletar={t => snapshot && void commit(mutationFor(t, snapshot.ownerId, {}, 'complete')).catch(() => {})} onNueva={() => setSelection({ kind: 'task', allDay: true })} />}
-    {!isOwnSurface(mode) && (error || (pending && !saving) || snapshot?.health.some(h => h.state !== 'fresh')) && <div className={styles.banner} role="status"><span>{error ?? (pending ? tr('Hay un envío pendiente de confirmar. Su borrador está guardado.') : (snapshot?.health.find(h => h.id === 'calendario-json' && h.state !== 'fresh')?.message ?? tr('Algunas fuentes no respondieron. Se conserva la última lectura disponible.')))}</span>{pending && <button disabled={saving} onClick={() => void mutate(pending).catch(() => {})}>{tr('Reintentar envío')}</button>}{!pending && <button onClick={() => void refresh()}>{tr('Reintentar lectura')}</button>}</div>}
+    {!isOwnSurface(mode) && (error || (pending && !saving) || snapshot?.health.some(h => h.state !== 'fresh')) && <div className={styles.banner} role="status" data-lectura-conservada={readError && snapshot && leidoEn ? '' : undefined}><span>{readError && error === readError && snapshot && leidoEn ? tr('{error} Ves la última lectura, de las {hora}.', { error: readError, hora: new Date(leidoEn).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }) : error ?? (pending ? tr('Hay un envío pendiente de confirmar. Su borrador está guardado.') : (snapshot?.health.find(h => h.id === 'calendario-json' && h.state !== 'fresh')?.message ?? tr('Algunas fuentes no respondieron. Se conserva la última lectura disponible.')))}</span>{pending && <button disabled={saving} onClick={() => void mutate(pending).catch(() => {})}>{tr('Reintentar envío')}</button>}{!pending && <button onClick={() => void refresh()}>{tr('Reintentar lectura')}</button>}</div>}
     {fallo && <div className={styles.notice} role="alert" data-hoja-ignora data-fallo><X size={14} /> {fallo.texto}<button className={styles.noticeUndo} onClick={() => { const f = fallo; setFallo(null); f.reintentar() }}>{tr('Reintentar')}</button><button className={styles.noticeUndo} aria-label={tr('Cerrar aviso')} onClick={() => setFallo(null)}><X size={12} /></button></div>}
     {porConfirmar && <ConfirmarMover texto={porConfirmar.texto}
       onMover={() => { const p = porConfirmar; setPorConfirmar(null); void moverEnRejilla(p.item, p.inicio, p.fin, true, p.data, p.todoElDia) }}

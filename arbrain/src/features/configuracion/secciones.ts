@@ -9,7 +9,7 @@ import { tr, trMarca, trMarcas } from '@/shared/i18n/tr'
 
 const CLIENTE = esEdicionCliente()
 
-export type IdSeccion = 'norte' | 'equipo' | 'clientes' | 'oferta' | 'embudo' | 'modelo' | 'apariencia' | 'cuenta' | 'avisos' | 'mac' | 'atajos' | 'panel' | 'llaves' | 'voz' | 'sinfiltro' | 'privacidad' | 'seguridad' | 'telefono' | 'maquinas' | 'autonomia' | 'directo' | 'idioma' | 'mejoras'
+export type IdSeccion = 'norte' | 'equipo' | 'clientes' | 'oferta' | 'embudo' | 'modelo' | 'apariencia' | 'cuenta' | 'avisos' | 'mac' | 'atajos' | 'panel' | 'llaves' | 'voz' | 'sinfiltro' | 'privacidad' | 'seguridad' | 'telefono' | 'maquinas' | 'autonomia' | 'directo' | 'idioma' | 'mejoras' | 'google'
 
 export interface DefSeccion { id: IdSeccion; nombre: string; detalle: string; ajustes: string[] }
 export interface DefGrupo { id: string; titulo: string; secciones: IdSeccion[] }
@@ -33,11 +33,13 @@ const TODAS: ReadonlyArray<DefSeccion> = [
   { id: 'autonomia', nombre: trMarca('Autonomía'), detalle: trMarca('Qué hace Levy solo y qué espera tu toque'), ajustes: trMarcas(['Autonomía', 'Política de autonomía', 'Cauteloso', 'Equilibrado', 'Piloto automático', 'Lo hace solo', 'Te pregunta', 'Soporte técnico a la cohorte', 'Dudas de los alumnos', 'Configurar servicios', 'Tu agenda', 'Classroom de la cohorte', 'Lo que hice solo']) },
   { id: 'panel', nombre: trMarca('Panel'), detalle: trMarca('Qué secciones salen en el «+» del panel'), ajustes: trMarcas(['Secciones del «+»', 'Ocultar secciones', 'Orden de las secciones', 'Tareas']) },
   // Ajustes › Mejoras: un interruptor por mejora opcional (features/mejoras); apagada, la app queda como sin ella.
-  { id: 'mejoras', nombre: trMarca('Mejoras'), detalle: trMarca('Mejoras opcionales: prende o apaga cada una'), ajustes: trMarcas(['Mejoras', 'Mejoras opcionales', 'Panel derecho que se pliega', 'Micrófono y «+» mientras trabaja', 'Nota de voz como borrador', 'Elegir la voz de LemonFox']) },
+  { id: 'mejoras', nombre: trMarca('Mejoras'), detalle: trMarca('Mejoras opcionales: prende o apaga cada una'), ajustes: trMarcas(['Mejoras', 'Mejoras opcionales', 'Panel derecho que se pliega', 'Micrófono y «+» mientras trabaja', 'Nota de voz como borrador', 'Elegir la voz de LemonFox', 'Plegar los pasos al terminar', 'Plegar el trabajo', 'Ver pasos cerrados']) },
   { id: 'atajos', nombre: trMarca('Atajos'), detalle: trMarca('Teclado de la app y del Canvas'), ajustes: trMarcas(['Atajos de teclado', 'Abrir Ajustes ⌘,', 'Atajos del Canvas', 'Atajos del Calendario']) },
   { id: 'mac', nombre: CLIENTE ? trMarca('Esta computadora') : trMarca('Mac y sistema'), detalle: CLIENTE ? trMarca('Computer use y permisos del sistema') : trMarca('Permisos de macOS y Ops'), ajustes: trMarcas(['Permisos de macOS', 'Micrófono', 'Cámara', 'Grabación de pantalla', 'Accesibilidad', 'Computer use', 'Ops', ...(CLIENTE ? [] : ['Sincronización', 'Cola de sincronización', 'Conflictos', 'Paquete offline', 'Espejo local'])]) },
   // Edición cliente (11 oct 2026): las llaves del alumno (BYOK) y su privacidad.
   { id: 'llaves', nombre: trMarca('Llaves'), detalle: trMarca('Tu conexión con Claude y OpenRouter'), ajustes: trMarcas(['API key de Anthropic', 'Cuenta de Claude', 'Token', 'OpenRouter', 'Probar conexión', 'Llavero']) },
+  // Google del alumno (16 dic 2026): Calendar, Drive y Gmail con permisos uno por uno y una prueba real (features/google).
+  { id: 'google', nombre: 'Google', detalle: trMarca('Calendar, Drive y Gmail: elige cada permiso y compruébalo al momento'), ajustes: trMarcas(['Google', 'Google Calendar', 'Gmail', 'Google Drive', 'Drive', 'Calendario', 'Correo', 'Conectar Google', 'Permisos de Google', 'Borradores', 'Quitar acceso a Google', 'Desconectar Google', 'client_secret']) },
   // Voz del alumno (21 oct 2026): su llave de Groq (gratis) para dictar; «Escuchar» usa la voz del dispositivo.
   { id: 'voz', nombre: trMarca('Voz'), detalle: trMarca('Dictar con tu llave de Groq (gratis)'), ajustes: trMarcas(['Llave de Groq', 'Groq', 'Dictar', 'Micrófono', 'Nota de voz', 'Transcribir', 'Escuchar']) },
   // Sin filtro del alumno (v0.2.23, 4 nov 2026): SU llave de abliteration.ai para DeepSeek V4.1 Flash abliterated.
@@ -65,7 +67,7 @@ const GRUPOS_ORIGINAL: ReadonlyArray<DefGrupo> = [
  * en su teléfono, junto a «Tu cerebro en el teléfono».
  */
 const GRUPOS_CLIENTE: ReadonlyArray<DefGrupo> = [
-  { id: 'tu', titulo: trMarca('Tú'), secciones: ['llaves', 'idioma', 'voz', 'sinfiltro', 'telefono', 'maquinas', 'avisos', 'seguridad', 'privacidad', 'apariencia'] },
+  { id: 'tu', titulo: trMarca('Tú'), secciones: ['llaves', 'idioma', 'voz', 'sinfiltro', 'telefono', 'maquinas', 'google', 'avisos', 'seguridad', 'privacidad', 'apariencia'] },
   { id: 'arbrain', titulo: 'Arbrain', secciones: ['modelo', 'panel', 'atajos', 'mejoras'] },
   { id: 'computadora', titulo: trMarca('Esta computadora'), secciones: ['mac'] },
 ]

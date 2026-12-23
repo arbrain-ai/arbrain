@@ -31,7 +31,8 @@ import { readEnvFile } from '../env.js'
 import { dirClaudeAlterna } from '../cuentas-alternas.js'
 import type { Harness } from '../motor/lector.js'
 import { extraerDoD } from './juez.js'
-import { estadoTablero, pasoEnHumano, type Hechos } from './tablero.js'
+import { hechosDelTurno, marcarSalidas } from './lectura-turno.js'
+import { estadoTablero, paraLectores, pasoEnHumano, type Hechos } from './tablero.js'
 import { resumenHijos } from './hijos.js'
 import { notaAutoria } from './autoria.js'
 import { NOTA_EVIDENCIA } from './evidencia.js'
@@ -43,7 +44,8 @@ import { worktreeDe } from './procesos.js'
 import { conPreparando } from './preparando.js'
 import { PERFIL_DEFAULT, esPerfil, type Perfil } from './perfiles.js'
 import { ENTORNO_TRABAJO, perfilDeSubagente } from '../perfil-trabajo.js'
-import { calcularTopes, cwdPermitido, herramientaLegible, leerRegistro, mutarRegistroAsync, olvidarFoto, permisosDefault, preludioSkills, tachar, type Conversacion, type Mensaje, type Seguimiento, type Subagente, type SubagenteOrigen, type Terminal } from './cuerpo.js'
+import { cuotaDeCuentas, cuotaDesconocida, juicioCuota, resumenCuota, type CuotaCuenta, type EstadoCuota } from './cuota-plan.js'
+import { SIN_PREGUNTA, adoptar, calcularTopes, rechazoTopeTokens, cwdPermitido, herramientaLegible, leerRegistro, mutarRegistroAsync, olvidarFoto, permisosDefault, preludioSkills, tachar, type Conversacion, type Mensaje, type Seguimiento, type Subagente, type SubagenteOrigen, type Terminal } from './cuerpo.js'
 
 const run = promisify(execFile)
 const configDir = () => DIR_ARBRAIN()
@@ -114,20 +116,56 @@ export function aplicarCuenta(env: Record<string, string>, cuenta: CuentaClaude 
 }
 
 /**
- * La cuenta para un subagente NUEVO de claude. CABINA_CLAUDE_CUENTA = default | bro fija una; sin ella (o «alternar»)
- * va a la que tenga menos subagentes de claude trabajando (con turno vivo; sin `vivos`, abiertos). Los registros sin cuenta corren en la del .env
- * (CABINA_CLAUDE_CONFIG_DIR): cuentan para «bro» si esa carpeta es la alterna, si no para «default».
+ * La cuenta para un subagente NUEVO de claude. CABINA_CLAUDE_CUENTA = default | bro fija una (y entonces la cuota NUNCA
+ * la cambia sola); sin ella (o «alternar») va a la de mejor cuota del plan (17 dic 2026: normal o sin dato antes que
+ * cautela, cautela antes que agotada) y, a igual cuota, a la que tenga menos subagentes de claude trabajando (con turno
+ * vivo; sin `vivos`, abiertos). Los registros sin cuenta corren en la del .env (CABINA_CLAUDE_CONFIG_DIR): cuentan para
+ * «bro» si esa carpeta es la alterna, si no para «default».
  */
-export function elegirCuenta(registro: Pick<Subagente, 'id' | 'harness' | 'cerrado' | 'cuenta'>[], o: { politica?: string; dirEnv?: string; alterna?: string | null; vivos?: Set<number> } = {}): CuentaClaude {
+export function elegirCuenta(registro: Pick<Subagente, 'id' | 'harness' | 'cerrado' | 'cuenta'>[], o: { politica?: string; dirEnv?: string; alterna?: string | null; vivos?: Set<number>; cuota?: Partial<Record<CuentaClaude, EstadoCuota>> } = {}): CuentaClaude {
   const politica = o.politica ?? leerVar('CABINA_CLAUDE_CUENTA', envFile())
-  if (politica === 'default' || politica === 'bro') return politica
+  if (esPoliticaFija(politica)) return politica
+  const legado = cuentaLegado(o)
+  const abiertos = corriendoPorCuenta(registro, legado, o.vivos)
+  const rango = (c: CuentaClaude) => ({ normal: 0, desconocida: 0, cautela: 1, agotada: 2 })[o.cuota?.[c] ?? 'desconocida']
+  if (rango('bro') !== rango('default')) return rango('bro') < rango('default') ? 'bro' : 'default'
+  return abiertos.bro < abiertos.default ? 'bro' : 'default'
+}
+export const esPoliticaFija = (p: string | undefined): p is CuentaClaude => p === 'default' || p === 'bro'
+/** La cuenta en la que corren los registros sin `cuenta` (los de antes del 3 nov). */
+export function cuentaLegado(o: { dirEnv?: string; alterna?: string | null } = {}): CuentaClaude {
   const alterna = o.alterna === undefined ? dirClaudeAlterna() : o.alterna
   const dirEnv = o.dirEnv ?? leerVar('CABINA_CLAUDE_CONFIG_DIR', envFile())
-  const legado: CuentaClaude = dirEnv && alterna && dirEnv.replace(/^~(?=\/)/, homedir()) === alterna ? 'bro' : 'default'
-  const abiertos = { default: 0, bro: 0 }
-  // con `vivos`, solo cuentan los que tienen un turno corriendo (los abiertos en reposo no gastan cuota)
-  for (const s of registro) if (s.harness === 'claude' && !s.cerrado && (!o.vivos || o.vivos.has(s.id))) abiertos[s.cuenta ?? legado]++
-  return abiertos.bro < abiertos.default ? 'bro' : 'default'
+  return dirEnv && alterna && dirEnv.replace(/^~(?=\/)/, homedir()) === alterna ? 'bro' : 'default'
+}
+/** Subagentes de claude abiertos por cuenta; con `vivos`, solo los que tienen un turno corriendo (los en reposo no gastan cuota). */
+export function corriendoPorCuenta(registro: Pick<Subagente, 'id' | 'harness' | 'cerrado' | 'cuenta'>[], legado: CuentaClaude, vivos?: Set<number>): Record<CuentaClaude, number> {
+  const n = { default: 0, bro: 0 }
+  for (const s of registro) if (s.harness === 'claude' && !s.cerrado && (!vivos || vivos.has(s.id))) n[s.cuenta ?? legado]++
+  return n
+}
+
+/**
+ * Cuota del plan para un trabajo NUEVO (17 dic 2026, cuota-plan.ts): elige la cuenta (claude) y la juzga con los
+ * sensores locales, sin red ni sesiones. Codex corre en la cuenta «codex» (~/.codex); sin foto de `/limits` es
+ * desconocida. Los demás CLIs no tienen plan que leer: sin juicio.
+ */
+export async function admisionPorCuota(ad: Pick<Adaptador, 'nombre'>, registro: Subagente[], vivos: Set<number>, o: { modelo?: string | null; urgente?: boolean; politica?: string } = {}): Promise<{ cuenta?: CuentaClaude; cuota: CuotaCuenta | null; juicio: ReturnType<typeof juicioCuota> | null }> {
+  if (ad.nombre !== 'claude' && ad.nombre !== 'codex') return { cuota: null, juicio: null }
+  const legado = cuentaLegado()
+  const cuotas = await cuotaDeCuentas(registro, { legado, modelo: o.modelo ?? null }).catch(() => ({} as Record<string, CuotaCuenta>))
+  if (ad.nombre === 'codex') {
+    const c = cuotas.codex ?? cuotaDesconocida('codex', 'codex')
+    const corriendo = registro.filter(s => s.harness === 'codex' && !s.cerrado && vivos.has(s.id)).length
+    return { cuota: c, juicio: juicioCuota(c, { corriendoEnCuenta: corriendo, urgente: o.urgente }) }
+  }
+  const politica = o.politica ?? leerVar('CABINA_CLAUDE_CUENTA', envFile())
+  const estados = { default: cuotas.default?.estado ?? 'desconocida', bro: cuotas.bro?.estado ?? 'desconocida' } as const
+  const cuenta = elegirCuenta(registro, { politica, vivos, cuota: estados })
+  const c = cuotas[cuenta] ?? cuotaDesconocida(cuenta, 'claude')
+  const otra = cuotas[cuenta === 'default' ? 'bro' : 'default'] ?? null
+  const corriendo = corriendoPorCuenta(registro, legado, vivos)[cuenta]
+  return { cuenta, cuota: c, juicio: juicioCuota(c, { corriendoEnCuenta: corriendo, urgente: o.urgente, politicaFija: esPoliticaFija(politica), otra }) }
 }
 
 /** Los destinos que el adaptador `requiere` y que ninguna fuente ni valor fijo resuelve. */
@@ -290,9 +328,15 @@ export async function entregarEnVivo(sub: Subagente, texto: string, esperaMs = 6
 
 /** ¿Sigue vivo ESTE subagente? (el pid podría haberse reusado: se exige la marca de la envoltura). */
 export async function estaVivo(pid: number | undefined): Promise<boolean> {
-  if (!pid) return false
-  try { process.kill(pid, 0) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EPERM') return false }
-  try { return (await run('ps', ['-o', 'command=', '-p', String(pid)], { timeout: 4000 })).stdout.includes(MARCA_PROCESO) } catch { return false }
+  return await latido(pid) === 'vivo'
+}
+/** Lo mismo, sin confundir «ya no está» con «`ps` no contestó a tiempo» (Studio saturado): quien da a alguien por muerto lo
+ *  avisa, y ese aviso sería falso. */
+async function latido(pid: number | undefined): Promise<'vivo' | 'muerto' | 'sin-saber'> {
+  if (!pid) return 'muerto'
+  try { process.kill(pid, 0) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EPERM') return 'muerto' }
+  try { return (await run('ps', ['-o', 'command=', '-p', String(pid)], { timeout: 4000 })).stdout.includes(MARCA_PROCESO) ? 'vivo' : 'muerto' }
+  catch (e) { return (e as { killed?: boolean }).killed ? 'sin-saber' : 'muerto' }
 }
 
 /** Mata el grupo entero (la envoltura y el CLI con sus hijos): TERM y, si sigue, KILL a los 4 s. */
@@ -333,9 +377,12 @@ export async function bitacora(sub: Pick<Subagente, 'id' | 'harness'>): Promise<
 export interface Estado { b: Bitacora; mtime: number; corriendo: boolean; detenido: boolean; turno: Bitacora['turnos'][number] | undefined; terminado: boolean; finMs: number | null; error: string | null; sesion: string | undefined; tokens: number | null }
 /** Estado del subagente: corriendo, o terminado (con su fin: marca de salida o, si lo mataron, la última escritura). */
 export async function estadoDe(sub: Subagente): Promise<Estado> {
-  const { b, mtime } = await bitacora(sub)
+  let { b, mtime } = await bitacora(sub)
+  const corriendo = !b.turnos.at(-1)?.salida && await latido(sub.pid) !== 'muerto'
+  // Pudo salir entre la lectura y la comprobación, con su marca ya escrita (la deja antes de salir). Sin releer, un cierre
+  // limpio se reportaba como «lo mataron o se cayó» y, en la pasada siguiente, otra vez como terminado.
+  if (!corriendo && b.turnos.length && !b.turnos.at(-1)!.salida) ({ b, mtime } = await bitacora(sub))
   const turno = b.turnos.at(-1)
-  const corriendo = !turno?.salida && await estaVivo(sub.pid)
   const terminado = !!turno && !corriendo
   const muerto = terminado && !turno!.salida
   const codigo = turno?.salida?.codigo
@@ -372,7 +419,7 @@ async function vivosParaTope(registro: Subagente[]): Promise<Set<number>> {
  *  su espera a background, respondió «esperando…» y el turno cerró con el trabajo a medias). */
 export const NOTA_SIN_PANTALLA = '\n\n[Modo de trabajo] Corres sin pantalla: tu turno termina cuando respondes y tu proceso sale. No dejes nada en segundo plano ni esperes notificaciones o despertadores; haz cada espera en primer plano y responde solo cuando el encargo esté hecho (o con la pregunta concreta que te bloquea).'
 
-export interface PedidoDelegar { nombre: string; harness: string; encargo: string; cwd: string; modelo?: string; esfuerzo?: string; aislamiento?: Aislamiento; avisarA?: SubagenteOrigen; /** total (default), codigo o lectura: perfiles.ts. */ perfil?: Perfil; /** Plan versionado del que sale el encargo (plan.ts). */ plan?: { ruta: string; commit: string | null } }
+export interface PedidoDelegar { nombre: string; harness: string; encargo: string; cwd: string; modelo?: string; esfuerzo?: string; aislamiento?: Aislamiento; avisarA?: SubagenteOrigen; /** total (default), codigo o lectura: perfiles.ts. */ perfil?: Perfil; /** Plan versionado del que sale el encargo (plan.ts). */ plan?: { ruta: string; commit: string | null }; /** Lanza aunque la cuenta esté en cautela con su cupo de cautela lleno (nunca si está agotada). */ urgente?: boolean }
 
 /** El perfil pedido, validado contra lo que el CLI sabe cumplir. */
 export function perfilPara(ad: Adaptador, pedido: unknown): Perfil {
@@ -402,11 +449,15 @@ export async function delegarSinPantalla(p: PedidoDelegar, o: { aislar?: PuertoA
   const vivos = await vivosParaTope(registro)
   const topes = calcularTopes(registro, vivos)
   if (topes.paralelo.vivos >= topes.paralelo.max) throw new Error(`Tope de subagentes en paralelo alcanzado (${topes.paralelo.vivos}/${topes.paralelo.max}). Cierra uno antes de lanzar otro.`)
-  if (topes.tokens.hoy >= topes.tokens.max) throw new Error(`Tope de tokens del día alcanzado (${topes.tokens.hoy.toLocaleString('es-MX')}/${topes.tokens.max.toLocaleString('es-MX')}).`)
+  const sinTokens = rechazoTopeTokens(topes.tokens)
+  if (sinTokens) throw new Error(sinTokens)
+  // Cuota real del plan (17 dic 2026, cuota-plan.ts): cautela desde el 90 % de una ventana aplicable; sin dato no frena.
+  const adm = await admisionPorCuota(ad, registro, vivos, { modelo, urgente: p.urgente === true })
+  if (adm.juicio && !adm.juicio.lanzar) throw new Error(adm.juicio.error)
   // Semáforo de carga (27 nov 2026, semaforo-carga.ts): en rojo espera hasta un minuto y, si no baja, no lanza.
   const juicio = juicioDelegar((await esperarSemaforo()).semaforo, p.nombre)
   if (!juicio.lanzar) throw new Error(juicio.error)
-  const avisoCarga = juicio.aviso
+  const avisoCarga = [juicio.aviso, adm.juicio?.aviso].filter(Boolean).join('. ') || undefined
   // Mientras se prepara su copia y hasta que nace, el Taller lo ve como «Preparando» (preparando.ts, 2 nov 2026).
   return conPreparando({ nombre: p.nombre, harness: ad.nombre, origen: p.avisarA?.conversationId ?? null, aislamiento: p.aislamiento ?? null }, async () => {
     // el worktree nace solo si el lanzamiento pasó validación y topes: un rechazo no deja copias
@@ -416,21 +467,22 @@ export async function delegarSinPantalla(p: PedidoDelegar, o: { aislar?: PuertoA
     const sesion = ad.sesionPropia ? randomUUID() : undefined
     const permisos = permisosDefault()
     const skills = preludioSkills(cwd)
-    const encargo = p.encargo + (skills?.texto ?? '') + notaAutoria(p.nombre) + NOTA_EVIDENCIA + NOTA_SIN_PANTALLA + (hayPesado() ? NOTA_SEMAFORO : '')
+    const encargo = p.encargo + (skills?.texto ?? '') + notaAutoria(p.nombre) + NOTA_EVIDENCIA + NOTA_SIN_PANTALLA + (hayPesado() ? NOTA_SEMAFORO : '') + (adm.juicio?.nota ?? '')
     const dod = extraerDoD(p.encargo)
     let sub: Subagente | null = null
     // id, registro y proceso bajo el mismo candado: dos delegar a la vez no comparten id ni bitácora
     await mutarRegistroAsync(async l => {
       const id = siguienteId(l)
       if (existsSync(rutaBitacora(id))) throw new Error(`Ya existe la bitácora ${rutaBitacora(id)}; no la piso.`)
-      const cuenta = ad.nombre === 'claude' ? elegirCuenta(l, { vivos }) : undefined
+      // la cuenta se eligió y juzgó antes de preparar la copia (un rechazo no deja worktree)
+      const cuenta = adm.cuenta
       // Perfil de contexto (14 dic 2026): el subagente trabaja sin el retrato de Daniel (perfil-trabajo.ts).
       const contexto = perfilDeSubagente(p.nombre)
       const pid = await lanzarTurno({ id, harness: ad.nombre, cwd, modelo, esfuerzo: eleccion.esfuerzo, esfuerzoCli: eleccion.esfuerzoCli, permisos, perfil, sesion, texto: encargo, reanudar: false, ...(cuenta ? { cuenta } : {}), ...(contexto ? { contexto } : {}) })
       sub = {
         id, nombre: p.nombre.slice(0, 80), harness: ad.nombre, encargo: p.encargo.slice(0, 2000), cwd, creado: new Date().toISOString(), modo: 'sin-pantalla', pid, turno: 1, permisos,
         entrega: 'entregado', entregaNota: 'el encargo viajó como argumento del CLI (sin pantalla)', bitacora: rutaBitacora(id).replace(homedir(), '~'), ...(cuenta ? { cuenta } : {}), ...(contexto ? { contexto } : {}),
-        perfil, ...(ad.guardia ? {} : { sinGuardia: true }), ...(p.plan ? { plan: p.plan } : {}),
+        perfil, ...(ad.guardia ? {} : { sinGuardia: true }), ...(adm.cuota ? { cuota: resumenCuota(adm.cuota) } : {}), ...(p.plan ? { plan: p.plan } : {}),
         ...(skills || avisoCarga ? { aviso: [skills?.aviso, avisoCarga].filter(Boolean).join('. ') } : {}), ...(sesion ? { sesion } : {}), ...(modelo ? { modelo } : {}), ...(eleccion.esfuerzo ? { esfuerzo: eleccion.esfuerzo, ...(eleccion.esfuerzoCli ? { esfuerzoCli: eleccion.esfuerzoCli } : {}) } : {}), ...(p.avisarA ? { avisarA: p.avisarA } : {}),
         eleccion: eleccion.resumen, aislamiento: aislado.aislamiento, ...(aislado.rama ? { rama: aislado.rama } : {}),
         // La DoD completa, para el juez (el encargo se recorta a 2,000 caracteres y la DoD suele ir al final).
@@ -445,12 +497,16 @@ export async function delegarSinPantalla(p: PedidoDelegar, o: { aislar?: PuertoA
 
 export interface CambioTurno { modelo?: string; esfuerzo?: string }
 
+/** Lo del turno anterior que ya no vale al empezar otro: su pregunta y hasta dónde se avisó. La envoltura marca la salida en
+ *  segundos: sin soltar lo segundo, un turno que cierra en el mismo segundo que el anterior pasaba por ya avisado. */
+const TURNO_NUEVO = { ...SIN_PREGUNTA, avisadoHasta: undefined } satisfies Partial<Subagente>
+
 /**
  * Un turno más con la misma sesión, o a la cola si sigue trabajando (lo entrega el vigía al salir). `cambio` (29 oct
  * 2026, brecha 4): otro modelo o esfuerzo desde ESTE turno, validados igual que en delegar; el caso típico es un
  * subagente que falló en medium y se reintenta en high sin perder su contexto.
  */
-export async function retomarSinPantalla(id: number, texto: string, cambio: CambioTurno = {}): Promise<Seguimiento & { eleccion?: string }> {
+export async function retomarSinPantalla(id: number, texto: string, cambio: CambioTurno = {}, quien?: SubagenteOrigen): Promise<Seguimiento & { eleccion?: string }> {
   let r: Seguimiento & { eleccion?: string } = { encolado: false, confirmado: false }
   const cambia = !!(cambio.modelo || cambio.esfuerzo)
   await mutarRegistroAsync(async l => {
@@ -459,14 +515,17 @@ export async function retomarSinPantalla(id: number, texto: string, cambio: Camb
     if (sub.interactivo && await terminalViva(sub.interactivo)) throw new Error(`${DUENO_M} tiene abierta la sesión de este subagente a mano (terminal ${sub.interactivo}); no le escribo encima. Ciérrala o pídele que conteste ahí.`)
     const ad = adaptador(sub.harness)
     const eleccion = cambia && ad ? await elegir(ad, { modelo: cambio.modelo ?? sub.modelo ?? null, esfuerzo: cambio.esfuerzo ?? sub.esfuerzo ?? null }) : null
-    const e = await estadoDe(sub)
+    const e = await estadoDe(sub), adopta = adoptar(sub, quien)
     // el modelo y el esfuerzo se fijan al arrancar el turno: a mitad del paso no se cambian
     if (eleccion && e.corriendo) throw new Error('Sigue trabajando: el cambio de modelo o esfuerzo aplica desde un turno nuevo. Espera a que termine o detenlo, y retómalo con el cambio.')
     // Entrada en vivo: el mensaje entra al turno en curso (lo toma al terminar el paso, como en la terminal).
-    if (e.corriendo && entradaViva() && await entregarEnVivo(sub, texto)) { r = { encolado: false, confirmado: true, enVivo: true }; return null }
+    if (e.corriendo && entradaViva() && await entregarEnVivo(sub, texto)) {
+      r = { encolado: false, confirmado: true, enVivo: true }
+      return Object.keys(adopta).length ? l.map(s => s === sub ? { ...s, ...adopta } : s) : null
+    }
     if (e.corriendo) {
       r = { encolado: true, confirmado: true }
-      return l.map(s => s === sub ? { ...s, cola: [...(s.cola ?? []), texto.slice(0, 4000)] } : s)
+      return l.map(s => s === sub ? { ...s, ...adopta, cola: [...(s.cola ?? []), texto.slice(0, 4000)] } : s)
     }
     const sesion = e.sesion
     if (!sesion) throw new Error('El subagente todavía no reportó su sesión (¿su CLI falló al arrancar?). Mira su bitácora con mostrar trabajos.')
@@ -475,7 +534,7 @@ export async function retomarSinPantalla(id: number, texto: string, cambio: Camb
     const pid = await lanzarTurno({ id, harness: sub.harness, cwd: sub.cwd, modelo, esfuerzo, esfuerzoCli, permisos: sub.permisos, perfil: sub.perfil, ...(sub.contexto ? { contexto: sub.contexto } : {}), sesion, texto, reanudar: true, ...(sub.cuenta ? { cuenta: sub.cuenta } : {}) })
     r = { encolado: false, confirmado: true, ...(eleccion ? { eleccion: eleccion.resumen } : {}) }
     const nuevo = eleccion ? { modelo: modelo ?? undefined, esfuerzo: esfuerzo ?? undefined, esfuerzoCli: esfuerzoCli ?? undefined, eleccion: eleccion.resumen } : {}
-    return l.map(s => s === sub ? { ...s, ...nuevo, pid, sesion, turno: (s.turno ?? 1) + 1, pregunta: undefined, escalado: undefined, escaladoPor: undefined } : s)
+    return l.map(s => s === sub ? { ...s, ...nuevo, ...TURNO_NUEVO, ...adopta, pid, sesion, turno: (s.turno ?? 1) + 1 } : s)
   })
   olvidarFoto()
   return r
@@ -522,7 +581,7 @@ export async function entregarCola(id: number): Promise<boolean> {
     if (e.corriendo || !e.sesion) return null
     const pid = await lanzarTurno({ id, harness: sub.harness, cwd: sub.cwd, modelo: sub.modelo ?? null, esfuerzo: sub.esfuerzo ?? null, esfuerzoCli: sub.esfuerzoCli ?? null, permisos: sub.permisos, perfil: sub.perfil, ...(sub.contexto ? { contexto: sub.contexto } : {}), ...(sub.cuenta ? { cuenta: sub.cuenta } : {}), sesion: e.sesion, texto: sub.cola.join('\n\n'), reanudar: true })
     lanzado = true
-    return l.map(s => s === sub ? { ...s, pid, sesion: e.sesion, turno: (s.turno ?? 1) + 1, cola: [] } : s)
+    return l.map(s => s === sub ? { ...s, ...TURNO_NUEVO, pid, sesion: e.sesion, turno: (s.turno ?? 1) + 1, cola: [] } : s)
   })
   if (lanzado) olvidarFoto()
   return lanzado
@@ -562,6 +621,7 @@ export async function abrirInteractivo(id: number): Promise<{ terminal: number; 
 
 // ── Observación para el vigía y la vista «trabajos» ──
 export interface ObservacionSinPantalla {
+  detenido?: boolean
   vivo: true; trabajando: boolean; ultimaActividad: number | null; ultimaRespuesta: string | null; pregunta: string | null
   error: string | null; motivo: string; tokens: number | null; sesion?: string; turno: number
   /** «pediste max · corre medium»: lo que el CLI reportó no es lo que se pidió (va en el aviso al terminar). */
@@ -576,7 +636,7 @@ export async function observarSinPantalla(sub: Subagente): Promise<ObservacionSi
     : !e.turno!.salida ? 'su proceso desapareció sin cerrar el turno'
     : codigo === 0 ? `su proceso terminó el turno ${e.turno!.n} (salió con código 0)` : `su proceso salió con código ${codigo} en el turno ${e.turno!.n}`
   return {
-    vivo: true, trabajando: e.corriendo, ultimaActividad: e.finMs, ultimaRespuesta: e.terminado ? (respuesta || (e.error ? `(sin respuesta: ${e.error})` : null)) : null,
+    vivo: true, ...(e.detenido ? { detenido:true } : {}), trabajando: e.corriendo, ultimaActividad: e.finMs, ultimaRespuesta: e.terminado ? (respuesta || (e.error ? `(sin respuesta: ${e.error})` : null)) : null,
     pregunta: e.terminado && !e.error ? preguntaDeRespuesta(respuesta) : null, error: e.error, motivo, tokens: e.tokens, turno: e.turno?.n ?? 0, ...(e.sesion ? { sesion: e.sesion } : {}),
     desajuste: coherenciaDe(sub, e.turno).desajuste,
   }
@@ -610,15 +670,17 @@ export async function terminalesSinPantalla(registro: Subagente[], lineas: numbe
     const respuesta = respuestaDe(ultimo)
     // Lo que se pinta como medido sale del CLI; lo pedido va aparte, en `coherencia` (nunca un pedido pintado como medido)
     const coh = coherenciaDe(sub, ultimo)
+    const hechos = e ? hechosDe(sub, e, e.turno ? e.corriendo : await estaVivo(sub.pid)) : undefined
+    const medido = hechos ? estadoTablero(hechos, Date.now()) : undefined
+    const preguntaAnterior = sub.pregunta && ultimo && sub.pregunta.desde < ultimo.inicio
     const conversacion: Conversacion = {
       harness: sub.harness as Harness, modelo: coh.modelo.efectivo ?? sub.modelo ?? null, esfuerzo: coh.esfuerzo.efectivo, coherencia: coh, ctxPct: null, ctxVentana: null,
-      turno: e?.corriendo ? 'trabajando' : ultimo ? 'terminado' : null, pregunta: !!(e?.terminado && preguntaDeRespuesta(respuesta)), tokens: e?.tokens ?? null,
+      turno: e?.corriendo ? 'trabajando' : ultimo ? 'terminado' : null, pregunta: !!(e?.terminado && hechos?.pregunta), tokens: e?.tokens ?? null,
       mensajes, titulo: null, ...(e?.error ? { error: tachar(e.error) } : {}),
     }
     const herr = ultimo?.herramientas.at(-1)
-    const medido = e ? estadoTablero(hechosDe(sub, e, e.turno ? e.corriendo : await estaVivo(sub.pid)), Date.now()) : undefined
     const paso = ultimo?.paso ? tachar(pasoEnHumano(ultimo.paso.herramienta, ultimo.paso.detalle)) : undefined
-    const tablero = medido ? { ...medido, ...(paso ? { paso } : {}), ...(ultimo?.inicio ? { desde: ultimo.inicio } : {}) } : undefined
+    const tablero = medido ? { ...paraLectores(medido), ...(paso ? { paso } : {}), ...(ultimo?.inicio ? { desde: ultimo.inicio } : {}) } : undefined
     const cambios = await cambiosDe(sub)
     const hijos = resumenHijos(e?.b.hijos, !!e?.corriendo)
     return {
@@ -627,7 +689,7 @@ export async function terminalesSinPantalla(registro: Subagente[], lineas: numbe
       actividad: e?.corriendo ? `turno ${ultimo?.n ?? 1}${herr ? ` · ${herramientaLegible(herr)}` : ''}` : null,
       ultimaAccion: herr ? herramientaLegible(herr) : null,
       ultimas: tachar(respuesta).split('\n').map(x => x.trimEnd()).filter(Boolean).slice(-lineas),
-      conversacion, subagente: sub, ...(tablero ? { tablero } : {}), ...(cambios ? { cambios } : {}),
+      conversacion, subagente: preguntaAnterior ? { ...sub, ...SIN_PREGUNTA } : sub, ...(tablero ? { tablero } : {}), ...(cambios ? { cambios } : {}),
       ...(hijos ? { hijos: { ...hijos, lista: hijos.lista.map(h => ({ ...h, descripcion: tachar(h.descripcion), actividad: h.actividad && tachar(h.actividad) })) } } : {}),
     }
   }))
@@ -635,17 +697,7 @@ export async function terminalesSinPantalla(registro: Subagente[], lineas: numbe
 
 /** Los hechos medidos de un subagente sin pantalla para el tablero (tablero.ts decide la columna). */
 export function hechosDe(sub: Subagente, e: Estado, procesoVivo: boolean): Hechos {
-  const respuesta = respuestaDe(e.turno)
-  // Detenido y su proceso salió con error (28 oct 2026, un encargo en «Te espera» 21 días: Levy detuvo un `sleep`, el
-  // CLI cerró con `error_during_execution`, código 1). Un proceso que terminó con error no espera a nadie: es «falló».
-  const codigo = e.turno?.salida?.codigo
-  const errorDetenido = e.detenido && e.terminado && codigo ? `Lo detuvieron y su proceso salió con código ${codigo}` : null
-  return {
-    hayTurno: !!e.turno, cerroTurno: !!e.turno?.salida, procesoVivo, ultimaEscritura: e.mtime || null, creado: Date.parse(sub.creado) || 0,
-    error: e.error ? tachar(e.error) : errorDetenido, detenido: e.detenido,
-    pregunta: sub.pregunta?.texto ?? (e.terminado && !e.error ? preguntaDeRespuesta(respuesta) : null),
-    entregaFallo: sub.entrega === 'falló',
-  }
+  return hechosDelTurno(sub, e, procesoVivo, preguntaDeRespuesta(respuestaDe(e.turno)), tachar)
 }
 
 /** Actividad viva para la app (7 oct 2026): lo que haría su terminal, leído de la bitácora desde `desde`. */
@@ -654,5 +706,6 @@ export async function actividadSinPantalla(id: number, desde: number | null, tur
   if (!sub) return null
   const { leerActividad } = await import('./actividad.js')
   const [lectura, e] = await Promise.all([leerActividad(rutaBitacora(id), sub.harness, desde, tachar, turnoBase), estadoDe(sub).catch(() => null)])
+  if (e) marcarSalidas(lectura, e.b.turnos, sub.detenidoEn)
   return { ...lectura, corriendo: !!e?.corriendo, harness: sub.harness, ...(desde == null ? { encargo: tachar(sub.encargo).slice(0, 4000) } : {}) }
 }

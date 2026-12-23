@@ -1,9 +1,10 @@
 'use client'
 import { tr, trMarca } from '@/shared/i18n'
 import { useState } from 'react'
-import { Bot, Loader2, Check, Wrench, ChevronRight, X, AlertTriangle, Clock } from 'lucide-react'
+import { Loader2, Check, Wrench, ChevronRight, X, AlertTriangle, Clock } from 'lucide-react'
 import type { ToolCall, ToolOutput } from '../hooks/useChat'
-import type { GrupoRastro, LlamadaRastro } from '../lib/rastro'
+import { tipoDeGrupo, tipoDeLlamada, type GrupoRastro, type LlamadaRastro } from '../lib/rastro'
+import { IconoAccion } from './IconoAccion'
 import { imagenLeida, localImageThumbUrl, localImageUrl } from '@/lib/local-image-path'
 import { ImageLightbox } from '@/shared/components/ImageLightbox'
 import h from './herramientas.module.css'
@@ -239,7 +240,7 @@ export function GruposHerramientas({ grupos, soloUno }: {
       <ul className={h.bandeja} data-herramientas>
         <li data-grupo={enCurso.clave}>
           <button type="button" onClick={() => setDetalle(abierta ? null : l.tool.toolId)} aria-expanded={abierta} data-estado="corriendo" className={h.paso}>
-            {enCurso.agente ? <Bot className={h.icono} aria-label={tr('Agente trabajando')} /> : <span className={h.punto} aria-hidden />}
+            <IconoAccion tipo={tipoDeLlamada(l)} className={h.iconoAccion} />
             <span className={h.accion}>{tr(l.especifica ? l.etiqueta : l.unidad)}</span>
             <MiniaturasDe llamadas={[l]} />
             {l.detalle && <span className={h.detalle}>{l.detalle}</span>}
@@ -260,15 +261,14 @@ export function GruposHerramientas({ grupos, soloUno }: {
           <li key={g.id} data-grupo={g.clave}>
             <button type="button" onClick={() => uno ? setDetalle(abierto ? null : g.llamadas[0].tool.toolId) : alternar(g.id)}
               aria-expanded={abierto} data-estado={g.estado} className={h.paso}>
-              {g.agente
-                ? <Bot className={h.icono} aria-label={g.estado === 'corriendo' ? tr('Agente trabajando') : tr('Agente')} />
-                : <span className={h.punto} aria-hidden />}
+              {/* Un ícono por tipo de acción (mapa de T3): falló = CircleAlert en rojo, en curso late. */}
+              <IconoAccion tipo={tipoDeGrupo(g)} className={h.iconoAccion} />
+              {g.estado === 'error' && <span className={h.oculto}>{tr('Falló')}</span>}
               <span className={`${h.accion} ${h.accionLarga}`}>{tr(g.etiqueta)}</span>
               <MiniaturasDe llamadas={g.llamadas} />
               {g.cuenta
                 ? <span className={h.cuenta}>· {tr(g.cuenta)}</span>
                 : g.llamadas[0].detalle && <span className={h.detalle}>{g.llamadas[0].detalle}</span>}
-              {g.estado === 'error' && <AlertTriangle className={h.icono} data-falla aria-label={tr('Falló')} />}
               {!uno && <ChevronRight aria-hidden className={`${h.icono} ${h.flecha}`} />}
             </button>
             {uno && abierto && <ToolDetailCard tool={g.llamadas[0].tool} input={g.llamadas[0].input} output={g.llamadas[0].output} onClose={() => setDetalle(null)} />}
@@ -280,12 +280,12 @@ export function GruposHerramientas({ grupos, soloUno }: {
                     <li key={l.tool.toolId}>
                       <button type="button" onClick={() => setDetalle(abiertaLlamada ? null : l.tool.toolId)} aria-expanded={abiertaLlamada}
                         data-estado={l.estado} className={`${h.paso} ${h.pasoLlamada}`}>
-                        <span className={h.punto} aria-hidden />
+                        <IconoAccion tipo={l.estado === 'error' ? 'error' : tipoDeLlamada(l)} className={h.iconoAccion} />
                         {/* Dentro del grupo la intención ya está dicha: cada llamada dice qué es o lo suyo propio. */}
                         <span className={h.accion}>{tr(l.especifica ? l.etiqueta : l.unidad)}</span>
                         <MiniaturasDe llamadas={[l]} />
                         {l.detalle && <span className={h.detalle}>{l.detalle}</span>}
-                        {l.estado === 'error' && <AlertTriangle className={h.icono} data-falla aria-label={tr('Falló')} />}
+                        {l.estado === 'error' && <span className={h.oculto}>{tr('Falló')}</span>}
                       </button>
                       {abiertaLlamada && <ToolDetailCard tool={l.tool} input={l.input} output={l.output} onClose={() => setDetalle(null)} />}
                     </li>

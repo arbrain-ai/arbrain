@@ -3,8 +3,10 @@ import { getClaudeclawUrl, CLAUDECLAW_TOKEN } from '@/lib/claudeclaw'
 
 // Turnos EN CURSO de Daniel (1 oct 2026): una sola consulta al journal del daemon para pintar el
 // semáforo de TODA la lista, en vez de un /api/chat/turn por conversación cada pocos segundos.
-//   working  = Levy escribe/trabaja (queued, dispatching, running, uncertain)
+//   working  = Levy escribe/trabaja (dispatching, running, uncertain); queued = en fila
 //   waiting  = Levy espera tu respuesta (AskUserQuestion)
+// `waitReason` (opcional, 22 dic 2026): 'esperando_tareas' | 'en_fila_turno' cuando el turno está aceptado pero no trabaja.
+// Los turnos pasan tal cual llegan del daemon; `queued` sin `waitReason` también cuenta como fila (lib/turnos-activos).
 // Degradado, nunca error: si el daemon es de una versión sin /chat/active, está caído o tarda,
 // responde `{ available: false }` y el cliente cae a la heurística de la fila (last_role).
 export async function GET() {

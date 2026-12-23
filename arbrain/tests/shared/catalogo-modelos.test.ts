@@ -55,9 +55,9 @@ test('sin catálogo en el servidor, el respaldo deja Opus y Sonnet y quita alias
 })
 
 test('sin filtro (abliterated): su propio grupo, visible aun sin llave, y abre conversación nueva en su espacio', () => {
-  const sinLlave = m('deepseek-v4.1-flash-abliterated', { via: 'abliterated', cuenta: 'abliterated', disponible: false, motivo: 'Falta la llave', habilitado: true })
+  const sinLlave = m('deepseek-v4.1-flash-1214-uncensored', { via: 'abliterated', cuenta: 'abliterated', disponible: false, motivo: 'Falta la llave', habilitado: true })
   const g = modelosDelSelector({ consultadoEn: '', errorOpenRouter: null, modelos: [opus, deepseek, sinLlave] })
-  assert.deepEqual(g.abliterated.map(x => x.id), ['deepseek-v4.1-flash-abliterated'])
+  assert.deepEqual(g.abliterated.map(x => x.id), ['deepseek-v4.1-flash-1214-uncensored'])
   assert.equal(g.claude.some(x => x.via === 'abliterated') || g.openrouter.some(x => x.via === 'abliterated'), false)
   const lista = { ...sinLlave, disponible: true, motivo: null }
   assert.equal(cabeEnConversacion(lista, 'default'), false)

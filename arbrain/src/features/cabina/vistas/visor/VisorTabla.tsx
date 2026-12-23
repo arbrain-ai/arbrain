@@ -113,7 +113,7 @@ export function VisorTabla({ url, tipo, archivo, ruta, hash, bytes, grande, desc
   if (error) return <p className={v.aviso} role="alert">{error}<span className={t.accionesAviso}><BotonAbrirEnApp ruta={ruta} className={v.icono} /><BotonDescargar url={descarga} nombre={archivo} className={v.icono} /></span></p>
 
   const filas = tabla?.filas ?? 0
-  return <div ref={raiz} className={t.tabla} data-grande={grande || undefined} onKeyDown={alTeclado}>
+  return <div ref={raiz} className={t.tabla} data-grande={grande || undefined} data-visor-lleno={grande || undefined} onKeyDown={alTeclado}>
     <div className={t.barra} role="toolbar" aria-label={tr('Controles de la tabla')}>
       {visibles.length > 1 && <Pestanas hojas={visibles} actual={hoja} alElegir={i => setHoja(i)} />}
       {libro && visibles.length <= 1 && <span className={t.etiqueta}>{tipo === 'csv' ? <>CSV<i>{libro.separador === '\t' ? 'TSV' : tr('separado por {sep}', { sep: tr(libro.separador === ';' ? 'punto y coma' : libro.separador === '|' ? 'barra' : 'coma') })}</i></> : actual?.nombre}</span>}

@@ -9,10 +9,13 @@ import { isOnline, queueChatPrompt, syncChatQueue, acknowledgeQueuedChat, cancel
 import { esStatusTransitorio, reintentosVencidos, REVISION_COLA_MS } from '../lib/reintento-envios'
 import { useChatSettings } from './useChatSettings'
 import { isNonDefaultAccount, type ChatAccount } from '../stores/account-store'
-import { restoreTurnPair, snapshotMessage, type DurableSnapshot } from '../lib/durable-recovery'
+import { esCompacto } from '../lib/compacto'
+import { compactacionDeSnapshot, fundirGuardado, mensajeDesdeFila, mensajeGuardado, normalizarDetenido, restoreTurnPair, snapshotMessage, type DurableSnapshot } from '../lib/durable-recovery'
+import { vinculoEdicion } from '../lib/versiones-mensaje'
 import type { MetaTurno } from '../lib/meta'
-import { anotarHerramienta, anotarPensamiento, type PasoCronologia } from '../lib/rastro'
+import { anotarHerramienta, anotarPensamiento, anotarTexto, type PasoCronologia } from '../lib/rastro'
 import { offlineEnvelope, type ChatIntent } from '../lib/offline-envelope'
+import { enviarEnSuConversacion, fuenteDelDispositivo, type ResultadoEnSuConversacion } from '../lib/envio-tras-moverse'
 import { effortLabel } from '../lib/effort-labels'
 import { tr, trMarca } from '@/shared/i18n'
 import { cachedSelection, refreshSelection, invalidateSelection, selectionIsStale, selectionRevision, SELECTION_CHANGED } from '../lib/selection-cache'
@@ -22,13 +25,16 @@ import { herramientaEscribe, refrescarCabina } from '@/features/cabina/datos'
 import { marcarEnvioLocal } from '../lib/turnos-activos'
 import { marcarStreamLocal } from '@/lib/actividad-viva'
 import { useCommandStore } from '../stores/command-store'
-import { aLaFilaAlDetener, anclaDe, CIERRA_NOTAS, cerrarNotas, leerDesenlace, notaDelHost, trasTerminar, unirNotas, type DesenlaceEnvio, type InyeccionHost, type NotaInyectada } from '../lib/inyecciones'
+import { aLaFilaAlDetener, anclaDe, CIERRA_NOTAS, cerrarNotas, cuentaInyectable, leerDesenlace, notaDelHost, trasTerminar, unirNotas, type DesenlaceEnvio, type InyeccionHost, type NotaInyectada } from '../lib/inyecciones'
 
 // Espejo local del standing mode ultracode (el daemon no expone GET del estado).
 
 export interface CompactMeta {
   tokensBefore?: number
   tokensAfter?: number
+  contextTotal?: number
+  estimated?: boolean
+  nativeSessionId?: string
 }
 
 export interface ToolCall {
@@ -48,6 +54,7 @@ export interface ToolOutput {
 }
 
 export interface UsageMeta {
+  engine?: 'claude' | 'codex'
   costUsd: number
   inputTokens: number
   outputTokens: number
@@ -139,6 +146,8 @@ export interface MessageMetadata {
   // único en BD sobre (metadata->>'turnId', role) garantiza CERO duplicados
   // sin importar quién gane la carrera de guardado (cliente vs server).
   turnId?: string
+  /** Mensaje editado (22 dic 2026): turnId del mensaje de Daniel que este sustituye. Ver lib/versiones-mensaje. */
+  editTurnId?: string
   // Cuándo EMPEZÓ el turno (ms, created_at del journal del daemon), 1 oct 2026. Las filas se insertan al
   // terminar el turno; con su created_at un turno largo se ordenaba después del siguiente. Ver lib/orden-turnos.
   startedAt?: number
@@ -148,6 +157,8 @@ export interface MessageMetadata {
   questionPrompts?: QuestionPrompt[]
   suggestions?: string[]
   usage?: UsageMeta
+  compact?: CompactMeta
+  nativeSessionId?: string
   downgrade?: ModelDowngrade
   // Detalle expandible de tools (30 jul 2026): pills tocables → nombre completo
   // + input + output. Persistidos (con caps por tool) para que las sesiones
@@ -173,6 +184,7 @@ export interface ChatMessage {
   audioUrl?: string
   imageUrl?: string
   compact?: CompactMeta
+  nativeSessionId?: string
   metadata?: MessageMetadata | null
   fileAttachments?: FileAttachmentMeta[]
   toolCalls?: ToolCall[]
@@ -183,12 +195,17 @@ export interface ChatMessage {
   toolSummaries?: string[]                 // resúmenes display-friendly de batches de tools (SDK 0.3.179+)
   questionPrompts?: QuestionPrompt[]       // preguntas interactivas (AskUserQuestion) del turno
   thinking?: string                        // bloque thinking acumulado durante streaming
-  cronologia?: PasoCronologia[]            // pensamiento (offsets sobre `thinking`) y herramientas en el orden real
+  cronologia?: PasoCronologia[]            // pensamiento (offsets sobre `thinking`), textos y herramientas en el orden real
+  /** Solo presentación. La solicitud no acredita que el motor la haya aceptado. */
+  solicitaCompacto?: boolean
+  compactandoDesde?: number
   status?: string | null                   // 'requesting' | 'compacting' | etc — null cuando termina
   fila?: FilaTurno | null                  // con status 'en_fila_turno': qué tiene delante (avisos, mensajes, pregunta)
   usage?: UsageMeta
   downgrade?: ModelDowngrade               // el modelo pedido ≠ el que respondió (ej. Fable→Opus por seguridad)
   streaming?: boolean
+  /** El envío quedó guardado en el dispositivo y el servidor aún no lo acepta. Una edición así no sustituye al original. */
+  sinAceptar?: boolean
   terminalStatus?: string
   diagnostic?: string
   runtimeItems?: Record<string, Record<string, unknown>>
@@ -213,7 +230,12 @@ type SSEEvent =
   | { type: 'tool_result'; toolId: string; content: string; isError?: boolean; kind?: string; durationMs?: number }
   | { type: 'todos_update'; todos: TodoItem[] }
   | { type: 'status'; status: string; fila?: unknown }
-  | { type: 'compact'; tokensBefore?: number; tokensAfter?: number }
+  | ({ type: 'compact' } & CompactMeta)
+  | { type: 'native_update'; update: {
+      type: string; resultado?: DurableSnapshot['compactacion']
+      item?: { id: string; kind: string; phase?: string; text: string }
+      itemId?: string; field?: string; delta?: string
+    } }
   | { type: 'usage'; costUsd: number; inputTokens: number; outputTokens: number; durationMs: number; numTurns: number; model?: string; contextUsed?: number; contextTotal?: number; effort?: string; engine?: 'claude' | 'codex' }
   | { type: 'result'; text: string; terminalReason?: string }
   // La meta de Claude (27 oct 2026): tras una revisión, el texto que sigue es de su vuelta (lib/meta).
@@ -239,7 +261,7 @@ type SSEEvent =
   | { type: 'ask_user_question'; requestId: string; questions: UserQuestion[] }
   | { type: 'question_resolved'; requestId: string; outcome: 'answered' | 'skipped' | 'timeout' }
   // Primer evento de /api/chat/live: meta del turno en vuelo (resume).
-  | { type: 'resume_meta'; protocol?: string; turnId: string | null; userMessage: string; audioUrl?: string | null; imageUrl?: string | null; startedAt?: number; origen?: MessageMetadata['origen']; inyectados?: InyeccionHost[] }
+  | { type: 'resume_meta'; protocol?: string; turnId: string | null; userMessage: string; audioUrl?: string | null; imageUrl?: string | null; startedAt?: number; editTurnId?: string | null; origen?: MessageMetadata['origen']; inyectados?: InyeccionHost[] }
   // Inyección a mitad de turno (7 oct 2026): el motor tomó el mensaje / desenlace al cerrar el turno.
   | { type: 'user_injected'; injectionId: string; message: string; afterToolId?: string | null; at: number }
   | { type: 'injections_settled'; leidas: string[]; sinLeer: InyeccionHost[] }
@@ -269,6 +291,8 @@ export interface TurnExtras {
    *  adivina al final. */
   sessionId?: string
   turnId?: string
+  /** Si el mensaje es una edición: a qué turno sustituye. Va en la metadata de la fila de Daniel. */
+  editTurnId?: string
   audioUrl?: string
   imageUrl?: string
   assistantAudioUrl?: string
@@ -278,6 +302,8 @@ export interface TurnExtras {
   questionPrompts?: QuestionPrompt[]
   suggestions?: string[]
   usage?: UsageMeta
+  compact?: CompactMeta
+  nativeSessionId?: string
   downgrade?: ModelDowngrade
   toolCalls?: ToolCall[]
   toolInputs?: Record<string, string>
@@ -365,12 +391,10 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   }, [])
   // Borradores que salen por la cola (conversación por crear o sin red) hasta que el reenganche los adopta o se
   // rinde: `loading` ya se soltó, pero la conversación sigue ocupada con ese turno.
-  const despachosRef = useRef(0)
+  // Cada cierre sólo libera su propio despacho, incluso si al volver ya
+  // empezó otro. Soltar la vista no cancela la cola durable.
+  const despachosRef = useRef(new Set<string>())
   const [despachando, setDespachando] = useState(false)
-  const marcarDespacho = useCallback((delta: 1 | -1) => {
-    despachosRef.current = Math.max(0, despachosRef.current + delta)
-    setDespachando(despachosRef.current > 0)
-  }, [])
   /** Un turno aceptado que esta pantalla no pudo seguir en vivo no se queda como burbuja vacía ni colgada. */
   const avisarSinSeguimiento = useCallback((assistantId: string) => {
     setMessages(prev => prev.map(m => m.id === assistantId && !m.streaming && !m.error && !m.diagnostic?.startsWith('Turno')
@@ -404,6 +428,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   // Follow-up suggestions del último turno (promptSuggestions del SDK).
   // Se limpian al enviar el siguiente mensaje o al cambiar de sesión.
   const [suggestions, setSuggestions] = useState<string[]>([])
+  const resumingRef = useRef<{ target: string; ac: AbortController } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const activeSubmissionRef = useRef<{ turnId: string; cancelled: boolean; controller: AbortController } | null>(null)
   const pendingSubmissionRef = useRef<{ queueId?: string; turnId: string; sessionId: string } | null>(null)
@@ -436,23 +461,38 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   // ref, el evento `result` pisaría el estado 'answered' con el 'pending' viejo.
   const questionStatusRef = useRef<Map<string, { status: QuestionPrompt['status']; answers?: Record<string, string> }>>(new Map())
 
+  // /live puede tener lector antes de resume_meta, con loading en false y
+  // abortRef vacío. Revocamos su identidad antes de abortar para descartar
+  // incluso los eventos ya en cola cuando se vuelve a la misma conversación.
+  const soltarLectura = useCallback(() => {
+    activeSubmissionRef.current = null
+    despachosRef.current.clear()
+    resumingRef.current?.ac.abort()
+    resumingRef.current = null
+    abortRef.current?.abort()
+    abortRef.current = null
+    streamSessionRef.current = null
+    pendingSubmissionRef.current = null
+    pendingTurnRef.current = null
+    reengancheTrasTurnoRef.current = null
+  }, [])
+
   // Abort in-flight request on unmount
   useEffect(() => {
     return () => {
-      abortRef.current?.abort()
+      soltarLectura()
       if (loadingRef.current) { loadingRef.current = false; marcarStreamLocal(false) }
     }
-  }, [])
+  }, [soltarLectura])
 
   // Detach stream when user switches to a different session.
   // ClaudeClaw keeps processing in background and saves via /api/chat/complete.
   const detachStream = useCallback(() => {
-    if (!loading) return
-    intentionalStopRef.current = false // not intentional stop, it's a session switch
-    abortRef.current?.abort()
-    abortRef.current = null
-    setLoading(false) // free the UI immediately so user can send in new session
-  }, [loading])
+    soltarLectura()
+    setDespachando(false)
+    intentionalStopRef.current = false
+    setLoading(false)
+  }, [soltarLectura, setLoading])
 
   // Stopping is not undo: preserve history and partial output, and distinguish
   // a local request, a host receipt and a confirmed terminal state.
@@ -549,12 +589,15 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     let thinkingVisible = false
     // Razonamiento y herramientas en el orden en que llegan (lib/rastro · lineaDeTiempo).
     let cronologia: PasoCronologia[] = []
+    let runtimeItems: ChatMessage['runtimeItems']
     // Hay una nota inyectada esperando su lugar en el texto (se cierra con CIERRA_NOTAS).
     let notasAbiertas = false
     const toolInputs: Record<string, string> = {}
     const toolOutputs: Record<string, ToolOutput> = {}
     let latestTodos: TodoItem[] | undefined
+    let nativeSessionId: string | undefined
     let compactMeta: CompactMeta | undefined
+    let resultadoNativo: DurableSnapshot['compactacion']
     let usageMeta: UsageMeta | undefined
     let downgradeMeta: ModelDowngrade | undefined
     let toolCalls: ToolCall[] = []
@@ -582,13 +625,14 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
 
     const flushText = () => {
       pendingFlush = false
+      if (ctx.isCurrent && !ctx.isCurrent()) return
       const text = accumulatedText
       const thinking = thinkingVisible ? accumulatedThinking : undefined
       const inputs = Object.keys(toolInputs).length ? { ...toolInputs } : undefined
       const meta = metaTurno ? { ...metaTurno, vueltas: metaTurno.vueltas.map(v => ({ ...v })) } : undefined
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === assistantId ? { ...m, content: text, thinking, toolInputs: inputs, cronologia: cronologia.slice(), ...(meta ? { meta } : {}) } : m
+          m.id === assistantId ? { ...m, content: text, thinking, toolInputs: inputs, cronologia: cronologia.slice(), runtimeItems, ...(meta ? { meta } : {}) } : m
         )
       )
     }
@@ -644,6 +688,12 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
           case 'resume_meta':
             durable = event.protocol === 'durable-v1'
             if (!ctx.turnId && typeof event.turnId === 'string') ctx.turnId = event.turnId
+            if (ctx.turnId) {
+              const previo = messagesRef.current.find(m => m.role === 'assistant' && m.metadata?.turnId === ctx.turnId)
+              nativeSessionId = previo?.nativeSessionId
+              compactMeta = previo?.compact
+              usageMeta = previo?.usage
+            }
             ctx.onResumeMeta?.(event)
             if (event.inyectados?.length) {
               const notas = event.inyectados.map(notaDelHost).filter((n): n is NotaInyectada => !!n)
@@ -678,13 +728,21 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             break
 
           case 'resume_snapshot': {
+            // Un reenganche puede partir de un checkpoint más viejo que los
+            // eventos ya vistos. No retroceder el anillo al reproducirlo.
+            const contextoMasReciente = ctx.turnId && event.cursor < (appliedCursorRef.current.get(ctx.turnId) ?? 0)
+              && (nativeSessionId || compactMeta || usageMeta)
             // The snapshot state already contains every event up to its cursor.
             if (ctx.turnId && typeof event.cursor === 'number') appliedCursorRef.current.set(ctx.turnId, Math.max(appliedCursorRef.current.get(ctx.turnId) ?? 0, event.cursor))
-            const restored = snapshotMessage(event.state)
+            // Sin cronología en este snapshot, plegarTurno debe leer el texto
+            // recuperado, no los tramos de la visita anterior.
+            const restored = { cronologia: undefined, ...snapshotMessage(event.state) }
+            if (contextoMasReciente) Object.assign(restored, { nativeSessionId, compact: compactMeta, usage: usageMeta })
             accumulatedText = restored.content ?? ''
             accumulatedThinking = restored.thinking ?? ''
             thinkingVisible = !!restored.thinking
             cronologia = restored.cronologia ? restored.cronologia.map(p => ({ ...p })) : []
+            runtimeItems = restored.runtimeItems
             Object.assign(toolInputs, restored.toolInputs)
             Object.assign(toolOutputs, restored.toolOutputs)
             toolCalls = restored.toolCalls ?? []
@@ -692,6 +750,8 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             questionPrompts = restored.questionPrompts ?? []
             toolSummaries = restored.toolSummaries ?? []
             fileAttachments = restored.fileAttachments ?? []
+            nativeSessionId = restored.nativeSessionId
+            compactMeta = restored.compact
             usageMeta = restored.usage
             metaTurno = restored.meta ? { ...restored.meta, vueltas: restored.meta.vueltas.map(v => ({ ...v })) } : null
             turnSuggestions = event.state.suggestions ?? []
@@ -741,7 +801,8 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             // Tras una revisión de la meta, el texto es de su vuelta: la respuesta principal queda arriba, intacta.
             const vuelta = metaTurno?.vueltas.at(-1)
             if (vuelta) vuelta.texto += event.text
-            else accumulatedText += event.text
+            // Cada bloque de texto es su paso en la cronología y su párrafo en el texto vivo (lib/rastro · anotarTexto).
+            else accumulatedText += anotarTexto(cronologia, event.text, accumulatedText)
             if (!pendingFlush) {
               pendingFlush = true
               rafId = requestAnimationFrame(flushText)
@@ -941,24 +1002,51 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
                 ),
               )
             } else {
+              const inicio = event.status === 'compacting' ? Date.now() : undefined
               const fila = event.status === 'en_fila_turno' ? leerFila(event.fila) : null
               setMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, status: event.status, fila } : m)),
+                prev.map((m) => (m.id === assistantId ? { ...m, status: event.status, fila,
+                  compactandoDesde: inicio == null ? undefined : m.compactandoDesde ?? inicio } : m)),
               )
             }
             break
 
-          case 'compact':
-            compactMeta = { tokensBefore: event.tokensBefore, tokensAfter: event.tokensAfter }
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId ? { ...m, compact: compactMeta } : m
-              )
-            )
+          case 'native_update':
+          case 'compact': {
+            if (event.type === 'native_update') {
+              // El evento nativo precede a text_delta. Solo necesitamos las marcas de
+              // avance, incluso si la fase se confirma al cerrar el bloque sin otro delta.
+              const { type, item, itemId, field, delta } = event.update
+              if (type === 'item' && item?.kind === 'agentMessage' && item.phase === 'commentary') {
+                const { id, kind, phase, text } = item
+                runtimeItems = { ...runtimeItems, [id]: { kind, phase, text } }
+                if (!pendingFlush && text) {
+                  pendingFlush = true
+                  rafId = requestAnimationFrame(flushText)
+                }
+              } else if (type === 'delta' && field === 'text' && itemId && delta) {
+                const previo = runtimeItems?.[itemId]
+                if (previo?.kind === 'agentMessage' && previo.phase === 'commentary') {
+                  runtimeItems = { ...runtimeItems, [itemId]: { ...previo, text: String(previo.text ?? '') + delta } }
+                }
+              }
+              if (event.update.type !== 'compaction' || !event.update.resultado) break
+              if (nativeSessionId && event.update.resultado.threadId !== nativeSessionId) break
+              resultadoNativo = event.update.resultado
+            }
+            const compact = compactacionDeSnapshot({
+              compact: event.type === 'compact' ? event : undefined, compactacion: resultadoNativo,
+            })
+            if (!compact || (compact.nativeSessionId && nativeSessionId && compact.nativeSessionId !== nativeSessionId)) break
+            compactMeta = compact
+            usageMeta = undefined
+            setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, compact, usage: undefined } : m))
             break
+          }
 
           case 'usage':
             usageMeta = {
+              engine: event.engine,
               costUsd: event.costUsd,
               inputTokens: event.inputTokens,
               outputTokens: event.outputTokens,
@@ -968,6 +1056,11 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
               contextTotal: event.contextTotal,
               ...(event.model ? { model: event.model } : {}),
               ...(event.effort ? { effort: event.effort } : {}),
+            }
+            // Codex emite lecturas válidas durante el turno, a veces minutos antes de result.
+            if (event.engine === 'codex') {
+              const usage = usageMeta
+              setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, usage } : m))
             }
             if (event.model) setCurrentModel(event.model)
             break
@@ -1008,9 +1101,12 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
                       usage: usageMeta,
                       downgrade: downgradeMeta,
                       compact: compactMeta,
+                      // El stream antiguo cierra con result. El durable aún debe confirmar terminal.
+                      ...(compactMeta && !durable && { terminalStatus: event.terminalReason || 'completed' }),
                       toolCalls: [...toolCalls],
                       thinking: finalThinking,
                       cronologia: cronologia.length ? cronologia.slice() : m.cronologia,
+                      runtimeItems,
                       toolInputs: finalInputs,
                       toolOutputs: finalOutputs,
                       todos: latestTodos,
@@ -1075,6 +1171,13 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             break
 
           case 'init':
+            if (event.sessionId) {
+              const rota = nativeSessionId && nativeSessionId !== event.sessionId
+              if (rota) { usageMeta = undefined; compactMeta = undefined; resultadoNativo = undefined }
+              nativeSessionId = event.sessionId
+              setMessages(prev => prev.map(m => m.id === assistantId
+                ? { ...m, nativeSessionId: event.sessionId, ...(rota ? { usage: undefined, compact: undefined } : {}) } : m))
+            }
             // Lista real de comandos del SDK: alimenta la paleta «/» (nombres, sin descripción).
             if (Array.isArray(event.slashCommands)) useCommandStore.getState().setInitNames(ctx.account ?? account ?? 'default', event.slashCommands)
             break
@@ -1114,7 +1217,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
-                  ? { ...m, questionPrompts, content: accumulatedText || event.message || tr('Error del agente'), diagnostic: event.message, error: true, streaming: false }
+                  ? { ...m, questionPrompts, content: accumulatedText || event.message || tr('Error del agente'), cronologia: cronologia.slice(), runtimeItems, diagnostic: event.message, error: true, streaming: false }
                   : m
               )
             )
@@ -1146,6 +1249,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       onSave(ctx.userText, accumulatedText.trim(), {
         sessionId: ctx.sessionId ?? undefined,
         turnId: ackTurnId ?? undefined,
+        ...vinculoEdicion(messagesRef.current.find(m => m.role === 'user' && !!ackTurnId && m.metadata?.turnId === ackTurnId)?.metadata?.editTurnId, ackTurnId),
         audioUrl: ctx.audioUrl,
         imageUrl: ctx.imageUrl,
         assistantAudioUrl,
@@ -1154,7 +1258,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
         toolSummaries: toolSummaries.length > 0 ? toolSummaries : undefined,
         questionPrompts: finalPrompts.length > 0 ? finalPrompts : undefined,
         suggestions: turnSuggestions.length > 0 ? turnSuggestions : undefined,
-        usage: usageMeta,
+        usage: usageMeta, compact: compactMeta, nativeSessionId,
         downgrade: downgradeMeta,
         // Detalle expandible de tools: el turno terminó, nada sigue 'running'.
         toolCalls: toolCalls.length > 0 ? toolCalls.map((t) => (t.status === 'running' ? { ...t, status: 'done' as const } : t)) : undefined,
@@ -1184,7 +1288,6 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   // tail en vivo con el MISMO pipeline del stream normal. Si no hay turno
   // vivo devuelve false y el caller reconcilia desde la BD/transcript.
   // Un solo reenganche a la vez, atado a su conversación: uno lento de la que dejaste no bloquea el de la que abriste.
-  const resumingRef = useRef<{ target: string; ac: AbortController } | null>(null)
   const resumeStream = useCallback(async (targetSessionId: string, targetAccount: string | null = account ?? null): Promise<boolean> => {
     if (!targetSessionId) return false
     if (loadingRef.current) return false // ya hay un stream vivo en esta UI
@@ -1210,7 +1313,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
         return false // {live:false} — nada que reenganchar
       }
       // Doble-check post-fetch: la sesión pudo cambiar mientras esperábamos.
-      if (loadingRef.current || (isSessionActive && !isSessionActive(targetSessionId))) {
+      if (ac.signal.aborted || resumingRef.current?.ac !== ac || loadingRef.current || (isSessionActive && !isSessionActive(targetSessionId))) {
         ac.abort()
         return false
       }
@@ -1231,7 +1334,8 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
         onResumeMeta?: (meta: Extract<SSEEvent, { type: 'resume_meta' }>) => void
       } = {
         assistantId,
-        isCurrent: () => activeSubmissionRef.current === resumedSubmission,
+        isCurrent: () => activeSubmissionRef.current === resumedSubmission && !ac.signal.aborted
+          && (!isSessionActive || isSessionActive(targetSessionId)),
         turnId: null,
         userText: '',
         // El reenganche también sabe de quién es el turno: es la sesión que se
@@ -1304,7 +1408,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
                 timestamp: new Date(),
                 audioUrl: meta.audioUrl ?? undefined,
                 imageUrl: meta.imageUrl ?? undefined,
-                ...(meta.turnId ? { metadata: { turnId: meta.turnId } } : {}),
+                ...(meta.turnId ? { metadata: { turnId: meta.turnId, ...vinculoEdicion(meta.editTurnId, meta.turnId) } } : {}),
               },
               assistantPlaceholder,
             ]
@@ -1315,7 +1419,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
 
       const reader = res.body.getReader()
       const outcome = await consumeStream(reader, ctx)
-      if (!attached && isOnline()) setConnection('online') // nada vivo que reenganchar: la red está bien
+      if (!attached && !ac.signal.aborted && isOnline()) setConnection('online') // nada vivo que reenganchar: la red está bien
       // A finished latest turn is not a substitute for the whole history:
       // the caller must still fetch intermediate turns completed while away.
       return attached && !outcome.sawResult
@@ -1354,14 +1458,19 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     const turnId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID()
       : `t-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    // Un envío propio tiene prioridad sobre un /live que espera su primer evento.
+    resumingRef.current?.ac.abort()
+    resumingRef.current = null
     const submission = { turnId, cancelled: false, controller: new AbortController() }
     activeSubmissionRef.current = submission
     pendingSubmissionRef.current = null
     const isCurrent = () => activeSubmissionRef.current === submission
 
+    // Una edición guarda a quién sustituye, en pantalla y en la fila: es lo que permite volver a la versión anterior.
+    const userMetadata: MessageMetadata = { turnId, ...vinculoEdicion(opts?.editTurnId, turnId) }
     const userMsg: ChatMessage = {
       id: `u-${turnId}`,
-      metadata: { turnId },
+      metadata: userMetadata,
       role: 'user',
       content: trimmed,
       timestamp: new Date(),
@@ -1373,6 +1482,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       id: assistantId,
       metadata: { turnId },
       role: 'assistant',
+      solicitaCompacto: esCompacto(trimmed),
       content: '',
       timestamp: new Date(),
       streaming: true,
@@ -1521,7 +1631,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       // A saved draft is a STATE, not an answer. Its single representation is
       // the draft card (ChatDraftStatus); the assistant placeholder stays empty
       // so the same fact is not told three times.
-      setMessages(previous => previous.map(message => message.id === assistantId ? { ...message, streaming: false, status: null, content: '', diagnostic: undefined } : message))
+      setMessages(previous => previous.map(message => message.id === assistantId ? { ...message, streaming: false, sinAceptar: true, status: null, content: '', diagnostic: undefined } : message))
       if (isCurrent()) setLoading(false)
       if (isCurrent()) pendingTurnRef.current = null
       return
@@ -1540,6 +1650,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
                   // representation (no duplicate status prose).
                   diagnostic: isOnline() ? trMarca('Enviando el mensaje guardado…') : undefined,
                   streaming: false,
+                  sinAceptar: true,
                   status: null,
                 }
               : m
@@ -1560,12 +1671,17 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       if (isOnline() && profile?.id) {
         // Mientras el borrador sale y el reenganche lo adopta, la conversación está ocupada: otro Enter va a la
         // fila, no a un turno paralelo que el servidor formaría detrás de este (duplicado del 2 oct 2026).
-        marcarDespacho(+1)
+        const despachos = despachosRef.current
+        despachos.add(turnId)
+        setDespachando(true)
         void syncChatQueue(profile.id)
-          .then(() => chatSessionId ? resumeStream(chatSessionId, opts?.account ?? account ?? null) : false)
-          .then(enganchado => { if (!enganchado) avisarSinSeguimiento(assistantId) })
-          .catch(() => avisarSinSeguimiento(assistantId))
-          .finally(() => marcarDespacho(-1))
+          .then(() => despachos.has(turnId) && chatSessionId ? resumeStream(chatSessionId, opts?.account ?? account ?? null) : false)
+          .catch(() => false)
+          .then(enganchado => {
+            if (!despachos.delete(turnId)) return
+            setDespachando(despachos.size > 0)
+            if (!enganchado) avisarSinSeguimiento(assistantId)
+          })
       }
       return
     }
@@ -1597,7 +1713,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
             content: trimmed,
             audioUrl: opts?.audioUrl,
             imageUrl: opts?.imageUrl,
-            metadata: { turnId },
+            metadata: userMetadata,
           }],
         }),
       }).catch(() => { /* sin red/500: el guardado de completion sigue siendo el respaldo */ })
@@ -1684,6 +1800,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
         shouldAttemptResume = true
       }
     } catch (err) {
+      if (!isCurrent()) return
       const isAbort = err instanceof Error && err.name === 'AbortError'
       // Network errors (screen lock, app backgrounded, WiFi drop) are NOT user errors —
       // ClaudeClaw continues processing in background and saves via /api/chat/complete.
@@ -1733,43 +1850,18 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       const sid = isCurrent() ? chatSessionId : null
       if (sid) {
         setTimeout(() => {
+          if (!isCurrent()) return
           void resumeStream(sid, opts?.account ?? account ?? null)
             .then(enganchado => { if (!enganchado) avisarSinSeguimiento(assistantId) })
         }, 600)
       }
     }
-  }, [loading, onSave, setLoading, consumeStream, resumeStream, marcarDespacho, avisarSinSeguimiento, profile?.id, account, sessionId, liveWorkspace])
-
-  // Reconstruye un ChatMessage desde la fila persistida, incluyendo los extras
-  // del turno guardados en metadata (tasks, summaries, preguntas, usage).
-  const fromPersisted = (m: { id: string; role: 'user' | 'assistant'; content: string; created_at: string; audio_url?: string | null; image_url?: string | null; metadata?: MessageMetadata | null }): ChatMessage => ({
-    id: m.id,
-    role: m.role,
-    content: m.content,
-    timestamp: new Date(m.created_at),
-    audioUrl: m.audio_url ?? undefined,
-    imageUrl: m.image_url ?? undefined,
-    metadata: m.metadata ?? undefined,
-    fileAttachments: m.metadata?.fileAttachments ?? undefined,
-    tasks: m.metadata?.tasks ?? undefined,
-    toolSummaries: m.metadata?.toolSummaries ?? undefined,
-    questionPrompts: m.metadata?.questionPrompts ?? undefined,
-    usage: m.metadata?.usage ?? undefined,
-    downgrade: m.metadata?.downgrade ?? undefined,
-    // Tools expandibles en sesiones recargadas (turnos post-30 jul 2026; los
-    // viejos no guardaron toolCalls/inputs/outputs y simplemente no traen pills).
-    toolCalls: m.metadata?.toolCalls ?? undefined,
-    toolInputs: m.metadata?.toolInputs ?? undefined,
-    toolOutputs: m.metadata?.toolOutputs ?? undefined,
-    ...(m.metadata?.runtimeSnapshot ? snapshotMessage({ ...m.metadata.runtimeSnapshot, text: m.content }) : {}),
-    terminalStatus: m.metadata?.terminalStatus,
-    diagnostic: m.metadata?.error ?? undefined,
-  })
+  }, [loading, onSave, setLoading, consumeStream, resumeStream, avisarSinSeguimiento, profile?.id, account, sessionId, liveWorkspace])
 
   const loadMessages = useCallback((
     persisted: Array<{ id: string; role: 'user' | 'assistant'; content: string; created_at: string; audio_url?: string | null; image_url?: string | null; metadata?: MessageMetadata | null }>,
   ) => {
-    setMessages(persisted.map(fromPersisted))
+    setMessages(persisted.map(mensajeDesdeFila))
     // Restaurar las sugerencias del último turno guardado — al reabrir la
     // sesión los chips reaparecen como en Claude (antes eran efímeras).
     const last = persisted[persisted.length - 1]
@@ -1785,7 +1877,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
   ) => {
     setMessages((prev) => {
       const existing = new Set(prev.map((m) => m.id))
-      const older = persisted.filter((m) => !existing.has(m.id)).map(fromPersisted)
+      const older = persisted.filter((m) => !existing.has(m.id)).map(mensajeDesdeFila)
       return older.length ? [...older, ...prev] : prev
     })
   }, [])
@@ -1856,23 +1948,16 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     setMessages((prev) => prev.filter((m) => !idSet.has(m.id)))
   }, [])
 
-  const appendMessage = useCallback((msg: ChatMessage) => {
+  const appendMessage = useCallback((entrante: ChatMessage) => {
+    const msg = normalizarDetenido(entrante)
     setMessages((prev) => {
       const turnId = msg.metadata?.turnId
       const byIdentity = prev.findIndex(message => message.role === msg.role && (message.id === msg.id || (!!turnId && message.metadata?.turnId === turnId)))
       if (byIdentity >= 0) {
-        return prev.map((existing, index) => index === byIdentity ? {
-          ...existing, ...msg,
-          ...(msg.metadata?.runtimeSnapshot ? snapshotMessage({ ...msg.metadata.runtimeSnapshot, text: msg.content }) : {}),
-          // The stream closure still addresses this ID. Changing it to a DB
-          // UUID mid-stream would detach all subsequent deltas from the row.
-          id: existing.id, timestamp: existing.timestamp,
-          streaming: existing.streaming && loadingRef.current,
-          audioUrl: msg.audioUrl ?? existing.audioUrl, imageUrl: msg.imageUrl ?? existing.imageUrl,
-          fileAttachments: msg.fileAttachments ?? msg.metadata?.fileAttachments
-            ?? (msg.metadata?.runtimeSnapshot?.fileAttachments?.length ? msg.metadata.runtimeSnapshot.fileAttachments : existing.fileAttachments),
-          metadata: { ...existing.metadata, ...msg.metadata },
-        } : existing)
+        return prev.map((existing, index) => index === byIdentity ? fundirGuardado(existing, msg, loadingRef.current) : existing)
+      }
+      if (turnId && msg.metadata?.runtimeSnapshot) {
+        return [...prev, { ...msg, ...mensajeGuardado(msg.metadata.runtimeSnapshot, msg.content, msg.metadata.error ?? msg.diagnostic) }]
       }
       if (turnId) return [...prev, msg]
       // Deduplicate by ID (exact match)
@@ -1931,11 +2016,10 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
     window.setTimeout(() => { void resumeStream(pendiente.sessionId, pendiente.account) }, 400)
   }, [loading, resumeStream])
 
-  /** ¿Hay un turno de Claude transmitiendo en esta pantalla al que se le puede inyectar? (lib/inyecciones) */
+  /** ¿Hay un turno transmitiendo en esta pantalla al que se le puede inyectar? (lib/inyecciones) */
   const turnoInyectable = useCallback((): boolean => {
     const turno = pendingTurnRef.current
-    const cuenta = account ?? 'default'
-    return loadingRef.current && !!turno?.assistantId && !!streamSessionRef.current && (cuenta === 'default' || cuenta === 'bro')
+    return loadingRef.current && !!turno?.assistantId && !!streamSessionRef.current && cuentaInyectable(account)
   }, [account])
 
   /** Enter con Levy trabajando (7 oct 2026): el mensaje entra al turno EN CURSO, como en Claude Code. La nota
@@ -1993,7 +2077,7 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
 
   /** Verdad síncrona de «hay un turno en esta UI»: `loading` pinta un render después;
    *  quien decide si un envío va a la fila lee esto para no perderlo en ese hueco. */
-  const ocupado = useCallback(() => loadingRef.current || despachosRef.current > 0, [])
+  const ocupado = useCallback(() => loadingRef.current || despachosRef.current.size > 0, [])
 
   /** Cambia el esfuerzo (o Ultracode) de una conversación YA creada directo en el daemon, sin pasar por
    *  /chat/stream (2 oct 2026): por el stream, `sendMessage` descartaba el cambio en silencio si había un
@@ -2015,5 +2099,19 @@ export function useChat({ sessionId, onSave, onRestoreInput, isSessionActive, ac
       if (isOnline()) void refreshSelection(scope).catch(() => {})
     }
   }, [account, profile?.id, setCurrentEffort, setUltracodeView, setFastView])
-  return { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, setCurrentEffort, removeMessages, suggestions, answerQuestion }
+  // Un envío que ya no es de la conversación a la vista (Daniel se cambió de conversación mientras subían sus fotos,
+  // 15 dic 2026): sale en la suya por la cola durable, sin pintar nada aquí. Ver lib/envio-tras-moverse.
+  const enviarEnSegundoPlano = useCallback(async (text: string, opts: { chatSessionId: string; account: string; imageUrl?: string; effort?: string; createConversation?: boolean }): Promise<ResultadoEnSuConversacion> => {
+    if (!profile?.id) return { ok: false, motivo: tr('Sin sesión iniciada en este dispositivo.') }
+    return enviarEnSuConversacion({
+      owner: profile.id, ...opts, message: text,
+      source: typeof window !== 'undefined' ? fuenteDelDispositivo(window.navigator.userAgent) : 'desktop',
+      route: typeof window !== 'undefined' ? window.location.pathname : '/chat',
+    }, {
+      turnId: () => crypto.randomUUID(), isOnline, cachedSelection, selectionRevision, refreshSelection,
+      queueChatPrompt, confirmQueuedChatSelection, syncChatQueue,
+      marcar: id => { marcarEnvioLocal(id); anotarEscritura(id) },
+    })
+  }, [profile?.id])
+  return { changeEffort, connection, messages, loading, despachando, ocupado, inyectar, enviarAFilaServidor, retirarDeFilaServidor, turnoInyectable, sendMessage, enviarEnSegundoPlano, resumeStream, loadMessages, prependMessages, clearMessages, restoreMessages, appendMessage, stopStreaming, pauseStreaming, detachStream, currentModel, currentEffort, ultracode, fast, setCurrentEffort, removeMessages, suggestions, answerQuestion }
 }

@@ -2,7 +2,7 @@
 // con la regla vieja de respaldo, y resume la píldora sin perder a los muertos.
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { COLUMNA, GRUPO, GRUPO_DE, VEREDICTO, VENTANA_MS, armarTablero, cuentas, filasDeGrupo, razonHumana, recortarMedio, columnaDe, demoTablero, entregablesDe, filaDe, laten, latidoEnPalabras, pasoDesdeAccion, resumenPildora, senal, tiempoDe, totalTablero } from '../../src/features/cabina/tablero-modelo'
+import { COLUMNA, GRUPO, GRUPO_DE, VEREDICTO, VENTANA_MS, actividadTaller, armarTablero, cuentas, filasDeGrupo, razonHumana, recortarMedio, columnaDe, demoTablero, entregablesDe, filaDe, laten, latidoEnPalabras, pasoDesdeAccion, resumenPildora, senal, relojEncargo, tiempoDe, totalTablero } from '../../src/features/cabina/tablero-modelo'
 import type { EstadoTablero, TareaInterna, Terminal, Trabajos } from '../../src/features/cabina/trabajos-modelo'
 
 const T = Date.parse('2026-10-27T20:00:00Z')
@@ -175,8 +175,9 @@ test('los grupos solo muestran lo abierto o lo de las últimas 24 h; lo viejo va
   assert.equal(c.listos, 1)
   assert.equal(c.anteriores, 3)
   assert.equal(c.mas, 3)
-  // la píldora del chat tampoco suma lo viejo
-  assert.deepEqual(resumenPildora(t).map(p => p.texto), ['1 te pregunta algo', '1 sin terminar', '1 listo'])
+  // el resumen tampoco suma lo viejo, ni le atribuye al dueño la pregunta de un encargo: es de Levy
+  assert.deepEqual([c.conLevy, c.preguntan], [1, 0])
+  assert.deepEqual(resumenPildora(t).map(p => p.texto), ['1 sin terminar', '1 listo'])
 })
 
 test('tareas internas y sesiones tuyas entran en la misma cuenta; los comandos van aparte', () => {
@@ -299,3 +300,54 @@ test('el renglón dice su modelo en corto; lo pedido sin medir no se pinta como 
   assert.deepEqual(modeloCorto(filaDe(term(20, { conversacion: conv }))), { texto: 'Opus 5.5', medido: true })
 })
 
+
+test('Taller global: 1 del hilo y 2 sin origen, 10 finalizados solo en historial', () => {
+  const d = datos([term(1), term(2, {}, ''), term(3, {}, ''), term(4, { tablero: tab('falló', false) }),
+    term(5, { tablero: tab('te-espera') }),
+    ...Array.from({ length: 10 }, (_, i) => term(10 + i, { tablero: tab('listo', false) }))])
+  const { actual, terminados } = actividadTaller(d, T)
+  assert.equal(cuentas(actual).trabajando, 3)
+  assert.equal(cuentas(actual).espera, 2)
+  assert.equal(cuentas(actual).listos, 0)
+  assert.equal(terminados.length, 10)
+  assert.equal(totalTablero(actual) + terminados.length, totalTablero(armarTablero(d, undefined, T)))
+  const soloFin = actividadTaller(datos([term(7, { tablero: tab('listo', false) })]), T)
+  assert.deepEqual(resumenPildora(soloFin.actual), [])
+  assert.equal(soloFin.terminados.length, 1)
+})
+
+test('reanudado a las 08:24:40 conserva el origen del encargo y las pausas', () => {
+  const a = (hora: string) => Date.parse(`2026-12-20T${hora}-06:00`)
+  const inicio = a('07:39:30'), fin = a('08:22:52'), turno = a('08:24:40'), ahora = a('08:46:00')
+  const t = term(6, { tablero: { ...tab('trabajando'), desde: inicio } })
+  t.subagente!.creado = new Date(inicio).toISOString()
+  t.tablero!.latido.ultimaEscritura = fin
+  const primero = filaDe(t)
+  assert.equal(relojEncargo(primero, fin).actual, '43 min')
+  assert.equal(tiempoDe(primero, fin).texto, '43 min')
+  for (const columna of ['te-espera', 'murió', 'listo', 'falló'] as const) {
+    const detenido = { ...primero, columna }
+    assert.equal(tiempoDe(detenido, ahora + 86400000).texto, '43 min')
+    assert.equal(relojEncargo(detenido, ahora).hasta, fin)
+  }
+  t.tablero!.desde = turno
+  const segundo = filaDe(t)
+  assert.deepEqual(relojEncargo(segundo, ahora), { activo: true, inicio, turno, hasta: ahora, actual: '21 min', total: '1 h 06 min' })
+  assert.equal(tiempoDe(segundo, ahora).texto, '1 h 06 min')
+  for (const tipo of ['proceso', 'interna', 'tuya', 'preparando'] as const)
+    assert.equal(tiempoDe({ ...segundo, tipo }, ahora).texto, '21 min')
+  assert.equal(relojEncargo({ ...segundo, columna: 'murió' }, ahora).total, null, 'la señal del primer turno no cierra el segundo')
+})
+
+test('el reloj no fabrica un inicio ni un fin con los sustitutos de clasificación', () => {
+  const f = filaDe(term(60))
+  assert.equal(relojEncargo(f, T).actual, null)
+  assert.equal(relojEncargo({ ...f, columna: 'listo' }, T).total, null)
+  for (const creado of ['', 'inválido', new Date(T + 1).toISOString()]) {
+    assert.equal(tiempoDe({ ...f, creado }, T).texto, '—')
+  }
+  for (const t of [0, -1, NaN, Infinity, T + 1, T - 90_000]) {
+    assert.equal(relojEncargo({ ...f, inicioTurno: t }, T).actual, null)
+    assert.equal(relojEncargo({ ...f, columna: 'te-espera', latido: { ...tab('listo').latido, ultimaEscritura: t } }, T).total, null)
+  }
+})

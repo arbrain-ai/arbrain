@@ -9,6 +9,7 @@ import { dirClaudeAlternaO } from '../cuentas-alternas.js'
 import { ESPACIO_ABLITERATED, entornoAbliterated } from './abliterated-chat.js'
 import { logger } from '../logger.js'
 import { tr } from '../i18n/tr.js'
+import { anotarRateLimit } from '../cabina/cuota-plan.js'
 
 class Mailbox<T> implements AsyncIterable<T> {
   private values: T[] = []
@@ -37,6 +38,18 @@ class Mailbox<T> implements AsyncIterable<T> {
 const BACKGROUND_SILENCE_MS = 30 * 60_000
 /** Tras un Stop, cuánto se espera a que el CLI corra (y se detenga) lo inyectado que tenía en cola. */
 const STOP_DRAIN_MS = 5_000
+
+/** task_id si este tool_result es un Bash que el CLI mandó solo al fondo por tiempo vencido. Lo dice el dato estructurado
+ * del SDK (BashOutput.timedOutAfterMs), nunca el texto: `run_in_background` y Ctrl+B traen backgroundTaskId sin esa marca. */
+function timedOutBashTask(message: SDKMessage): { taskId: string; toolUseId: string } | undefined {
+  if (message.type !== 'user' || message.parent_tool_use_id) return undefined
+  const output = message.tool_use_result as { backgroundTaskId?: unknown; timedOutAfterMs?: unknown; backgroundedByUser?: unknown } | null | undefined
+  if (!output || typeof output !== 'object' || typeof output.backgroundTaskId !== 'string' || typeof output.timedOutAfterMs !== 'number' || output.backgroundedByUser) return undefined
+  const content = message.message.content
+  const results = Array.isArray(content) ? content.filter(block => block.type === 'tool_result') : []
+  // Con más de un resultado no se sabe de cuál habla el dato estructurado: no se toca nada.
+  return results.length === 1 ? { taskId: output.backgroundTaskId, toolUseId: results[0].tool_use_id } : undefined
+}
 
 /** esperando = en la cola del CLI; leido = un result lo consumió; sin_leer = Stop antes de que el modelo lo leyera. */
 export type InjectionState = 'esperando' | 'leido' | 'sin_leer'
@@ -120,7 +133,13 @@ export class ClaudeInteractiveSession {
     /** Daniel detuvo el turno: lo inyectado que el CLI aún no plegó no debe correr después del Stop. */
     stopping?: Set<string>
     /** Texto de los result intermedios (inyección que llegó tarde): el result final los lleva delante. */
-    partials?: string[] }
+    partials?: string[]
+    /** Comandos Bash del hilo principal lanzados en este turno: task_id → tool_use_id. */
+    turnBash?: Map<string, string>
+    /** De esos, los que el CLI mandó solo al fondo al vencer su tiempo y siguen vivos: Stop los detiene. */
+    timedOutBash?: Set<string>
+    /** Stop ya pedido: un comando que pase al fondo mientras el CLI se detiene también se limpia. */
+    stopRequested?: boolean }
   /** Avisos de tareas de fondo sin turno desde el último result: explican por qué el CLI despierta. */
   private prelude: SDKMessage[] = []
   /** Quien convierte las respuestas espontáneas en turnos visibles (lo fija el pool). */
@@ -134,6 +153,8 @@ export class ClaudeInteractiveSession {
   private taskOwners = new Map<string, string>()
   private toolOwners = new Map<string, string>()
   private backgroundTasks = new Set<string>()
+  /** Tareas que detuvo el Stop: su aviso `stopped` es pasivo, el CLI no abre ninguna respuesta por él. */
+  private stoppedByStop = new Set<string>()
   /** The CLI answers a task notification on its own (init … result) outside any foreground turn. */
   private backgroundReply = false
   private lastMessageAt = Date.now()
@@ -194,7 +215,7 @@ export class ClaudeInteractiveSession {
   /** ¿Este mensaje sin turno abre una respuesta del CLI? Solo entonces se crea el turno sintético. */
   private startSpontaneous(message: SDKMessage): boolean {
     const kind = message as { type: string; subtype?: string; status?: string | null; parent_tool_use_id?: string | null }
-    if (kind.parent_tool_use_id) return false
+    if (kind.parent_tool_use_id || this.isStopNotice(message)) return false
     if (kind.type === 'system' && kind.subtype === 'task_notification') {
       // Aún no es respuesta: se recuerda para contar por qué despertó y sigue al sink de fondo.
       this.prelude.push(message); if (this.prelude.length > 20) this.prelude.shift()
@@ -222,6 +243,9 @@ export class ClaudeInteractiveSession {
     if (message.type === 'result') this.closeSpontaneous(reply)
     return true
   }
+  private isStopNotice(message: SDKMessage): boolean {
+    return message.type === 'system' && message.subtype === 'task_notification' && message.status === 'stopped' && this.stoppedByStop.has(message.task_id)
+  }
   private closeSpontaneous(reply: NonNullable<ClaudeInteractiveSession['active']>): void {
     reply.terminal = true; reply.output.end()
     if (this.active === reply) this.active = undefined
@@ -232,7 +256,7 @@ export class ClaudeInteractiveSession {
 
   private idle(message: SDKMessage, turnId?: string): void {
     const kind = message as { type: string; subtype?: string; parent_tool_use_id?: string | null }
-    if (!kind.parent_tool_use_id && kind.type === 'system' && (kind.subtype === 'task_notification' || kind.subtype === 'init')) this.backgroundReply = true
+    if (!kind.parent_tool_use_id && kind.type === 'system' && (kind.subtype === 'task_notification' || kind.subtype === 'init') && !this.isStopNotice(message)) this.backgroundReply = true
     if (!kind.parent_tool_use_id && kind.type === 'result') this.backgroundReply = false
     this.emitBackground({ type: 'message', message, ...(turnId ? { turnId } : {}) })
   }
@@ -246,6 +270,11 @@ export class ClaudeInteractiveSession {
       for await (let message of this.query) {
         const event = message as SDKMessage & { subtype?: string; session_id?: string; user_message_uuid?: string; task_id?: string; parent_tool_use_id?: string | null; tasks?: Array<{ task_id?: unknown }> }
         this.lastMessageAt = Date.now()
+        // Cuota real del plan (cuota-plan.ts): foto local fuera del bucle del turno, a lo más cada 30 s si no cambia.
+        if ((event as { type: string }).type === 'rate_limit_event' && (this.scope.account === 'default' || this.scope.account === 'bro')) {
+          const cuenta = this.scope.account, info = (event as { rate_limit_info?: unknown }).rate_limit_info
+          setImmediate(() => anotarRateLimit(cuenta, info))
+        }
         if (event.type === 'system' && event.subtype === 'init') {
           if (this.nativeSessionId && event.session_id !== this.nativeSessionId) throw new Error('Claude session identity changed')
           this.nativeSessionId = event.session_id; this.initMessage = message
@@ -269,6 +298,7 @@ export class ClaudeInteractiveSession {
         if (event.type === 'system' && event.subtype === 'background_tasks_changed' && Array.isArray(event.tasks)) {
           this.backgroundTasks = new Set(event.tasks.flatMap(task => typeof task?.task_id === 'string' ? [task.task_id] : []))
         }
+        if (active && !active.spontaneous && !active.terminal) this.trackTimedOutBash(active, message)
         const taskOwner = event.task_id ? this.taskOwners.get(event.task_id) : undefined
         if (event.parent_tool_use_id) { this.idle(message, parentOwner); continue }
         if (active?.spontaneous && !active.terminal) {
@@ -333,6 +363,39 @@ export class ClaudeInteractiveSession {
     } catch (error) { this.fail(error instanceof Error ? error : new Error('Claude transport failed')) }
   }
 
+  /** Sigue los Bash de ESTE turno que el CLI pasó solos al fondo. Exige las dos pruebas (nació como local_bash
+   * de una herramienta del turno, y su resultado trae la marca de tiempo vencido); si falta una, no se toca.
+   * `is_backgrounded` no sirve para descartar: con tiempos cortos el CLI anuncia ya en el fondo al que venció (2.1.354). */
+  private trackTimedOutBash(active: NonNullable<ClaudeInteractiveSession['active']>, message: SDKMessage): void {
+    if (message.type === 'system' && message.subtype === 'task_started') {
+      const owner = message.tool_use_id ? this.toolOwners.get(message.tool_use_id) : undefined
+      if (message.task_type !== 'local_bash' || message.parent_task_id || !message.tool_use_id) return
+      if (owner && (owner === active.id || active.injected?.has(owner))) (active.turnBash ??= new Map()).set(message.task_id, message.tool_use_id)
+      return
+    }
+    if (message.type === 'system' && message.subtype === 'task_notification') {
+      active.turnBash?.delete(message.task_id); active.timedOutBash?.delete(message.task_id)
+      return
+    }
+    const timedOut = timedOutBashTask(message)
+    if (!timedOut || active.turnBash?.get(timedOut.taskId) !== timedOut.toolUseId) return
+    ;(active.timedOutBash ??= new Set()).add(timedOut.taskId)
+    if (active.stopRequested) this.stopTimedOutBash(active)
+  }
+
+  /** Stop del turno: sin esto, un comando colgado que pasó al fondo por tiempo vencido sobrevive al Stop y
+   * `hasBackgroundWork` deja en espera los mensajes siguientes (22 dic 2026: una búsqueda retuvo la fila 21 min). */
+  private stopTimedOutBash(active: NonNullable<ClaudeInteractiveSession['active']>): void {
+    for (const taskId of active.timedOutBash ?? []) {
+      active.timedOutBash!.delete(taskId); this.stoppedByStop.add(taskId)
+      // Pudo terminar solo en ese instante: el rechazo no debe afectar al Stop.
+      void (async () => this.query.stopTask(taskId))().then(
+        () => logger.info({ turnId: active.id, taskId }, 'stop: comando con tiempo vencido detenido'),
+        error => { this.stoppedByStop.delete(taskId); logger.warn({ err: error, turnId: active.id, taskId }, 'stop: no se pudo detener el comando con tiempo vencido') },
+      )
+    }
+  }
+
   /** Entrega un mensaje del turno activo; con `result`, lo cierra (uniendo el texto de los result retenidos). */
   private finishActive(active: NonNullable<ClaudeInteractiveSession['active']>, message: SDKMessage, ownsReply = false): void {
     if (message.type === 'result' && active.partials?.length) {
@@ -372,8 +435,16 @@ export class ClaudeInteractiveSession {
     if (this.active) throw new Error(tr('Esta conversación ya tiene un turno en curso.'))
     if (this.ended) throw this.failure ?? new Error('Claude session closed')
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Stable UUID required before Claude submission')
-    const active = { id, output: new Mailbox<SDKMessage>(), terminal: false, submitted: false, detached: false, observer: new AbortController() }
+    const active: NonNullable<ClaudeInteractiveSession['active']> = { id, output: new Mailbox<SDKMessage>(), terminal: false, submitted: false, detached: false, observer: new AbortController() }
     this.active = active
+    // La señal es el Stop de ESTE turno. Uno que aún espera en la cola del pool no llega aquí, y el freno de la meta
+    // (query.interrupt sin señal) tampoco: ninguno de los dos detiene comandos.
+    const onStop = () => {
+      if (this.active !== active || active.terminal || !active.submitted) return
+      active.stopRequested = true
+      this.stopTimedOutBash(active)
+    }
+    signal?.addEventListener('abort', onStop, { once: true })
     let onCancel: () => void = () => {}
     const cancelled = new Promise<boolean>(resolve => { onCancel = () => resolve(false); signal?.addEventListener('abort', onCancel, { once: true }) })
     try {
@@ -391,6 +462,7 @@ export class ClaudeInteractiveSession {
       throw error
     } finally {
       signal?.removeEventListener('abort', onCancel)
+      signal?.removeEventListener('abort', onStop)
       // Also drain when a result arrived before the observer called return().
       this.detach(id)
     }

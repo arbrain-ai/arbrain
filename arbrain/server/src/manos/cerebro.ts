@@ -36,10 +36,10 @@ import { capa } from './herramientas.js'
 import { REGLA_INSISTENCIA } from './decisores/insistencia.js'
 import { Repeticiones, avisoTurnos } from './decisores/repeticion.js'
 import { elegirReceta, objetivoDelPedido } from './decisores/atajos.js'
-import { SesionWeb, apagarMarcoWeb, ejecutarWeb, perfilDelPedido, sostenerMarcoWeb, type MarcoWeb } from './web/herramientas-web.js'
+import { SesionWeb, apagarMarcoWeb, ejecutarWeb, entregarSesion, grupoDe, perfilDelPedido, sostenerMarcoWeb, type MarcoWeb, type ResultadoEntrega } from './web/herramientas-web.js'
 import { enlazarFrenoWeb } from './web/ventanas-web.js'
 import { dirWeb } from './web/puente.js'
-import { correrRecetaWeb, recetaWebDelPedido } from './web/recetas-web.js'
+import { correrRecetaWeb, recetaWebDelPedido, soloAbrir } from './web/recetas-web.js'
 import { faltaParaHecho } from './cierre.js'
 
 export const MODELO_SONNET = () => process.env.MANOS_CEREBRO_MODELO || 'claude-sonnet-5-5'
@@ -74,6 +74,8 @@ Reglas:
 - Si una app tiene varias instancias o ventanas, trabaja con la que está en pantalla (en_pantalla true); la que está en otro escritorio no responde.
 - Web: si tienes web_abrir, úsalo (extensión Arbrain: pestaña propia en segundo plano, árbol por índices). Ve por URL directa siempre que exista: canal https://www.youtube.com/@canal/videos, búsqueda https://www.youtube.com/results?search_query=…, guardados de X https://x.com/i/bookmarks, y para abrir un elemento de una lista navega a su enlace (permalink) con web_navegar. Encadena varias acciones en un solo web_actuar con pasos. Sin web_abrir, usa navegar (ventana propia) y observar.
 - Si un sitio no carga (error de red o SSL, página bloqueada), NO lo rodees con espejos, otros dominios u otros navegadores: puede ser un bloqueador de ${DUENO} o su red. Termina con aclaracion diciendo qué error leíste.
+- Varias páginas a la vez, o «en el monitor izquierdo/derecho/principal»: web_abrir_grupo con todas las URLs en UNA llamada. SÍ puedes crear una ventana nueva y propia: web_abrir_grupo la crea sin foco, la pone en ese monitor, reserva las pestañas en orden, las carga a la vez y deja seleccionada la que pidan (seleccionada: 1 = la primera). Lee sus condiciones (sí/no) y repórtalas tal cual.
+- Si el resultado del pedido ES dejar páginas abiertas («ábreme…», «déjame abierto…»), entrégalas: web_abrir_grupo ya las entrega; con web_abrir usa web_entregar. Lo que no entregues ni muestres se cierra al terminar, y lo entregado se recuenta después de limpiar: si no sobrevive, el encargo no es «hecho».
 - Si el mensaje trae «YA ABIERTO», ese árbol es fresco: actúa con sus refs o índices sin volver a observar.
 - Observa → actúa por ref → vuelve a observar (solo_cambios) antes del siguiente ref. En páginas grandes usa consulta para filtrar. Si son varios controles estables de la misma lectura (botones de una calculadora, campos de un formulario), usa actuar_lote: una llamada en vez de una por paso.
 - Todo en segundo plano, con el Halo como tu cursor: el ratón y el teclado de ${DUENO} nunca se tocan. Si ${DUENO} dijo «quiero verte» o «muéstrame cómo», la ventana de trabajo pasa al frente sola al actuar y él ve moverse al Halo. Si dijo «ponme» o «muéstrame», al final usa mostrar (o web_mostrar) con la ventana o pestaña tuya.
@@ -121,6 +123,11 @@ export interface OpcionesPedir {
   presupuestoMs?: number
   /** Daniel detuvo el encargo (MCP `notifications/cancelled`): se corta el intento en curso y no se abren más. */
   senal?: AbortSignal
+  /**
+   * Cerrar lo propio, entregar y recontar al terminar (17 dic 2026). Por defecto sí con la sesión web propia del pedido y
+   * no con una inyectada (pruebas y demos que siguen operando la pestaña después).
+   */
+  entregarWeb?: boolean
 }
 
 /** Un evento de avance. `pasos` = pasos registrados hasta ahora; `ms` desde el inicio del pedido. */
@@ -308,6 +315,12 @@ export async function pedir(pedido: string, op: OpcionesPedir = {}): Promise<Res
     if (perfil) s.perfil = perfil
     // Las rutas que se pueden subir a una web salen de aquí: el pedido y la cita (archivo-web.ts).
     s.textosEncargo = [pedido, op.cita ?? ''].filter(Boolean)
+    // La llave de la sesión (ventana, grupo, marco) sale de la autoridad desde el primer latido: el encargo nuevo limpia
+    // una detención vieja de ESTA llave y no de otra (antes el primer latido iba a una llave sin pedido).
+    s.pedido = autoridad
+    // (Las pruebas antiguas inyectan sesiones de pato sin estos campos: todo lo de la entrega va con cuidado.)
+    s.nuevoEncargo?.()
+    s.enEncargo = true
     if (await webViva(s)) web = s
     else if (!op.web) await s.canal.cerrar().catch(() => null)
   }
@@ -318,6 +331,15 @@ export async function pedir(pedido: string, op: OpcionesPedir = {}): Promise<Res
   if (marcoWeb) marcoWeb.alDetener = motivo => parada.abort(motivo)
   if (op.senal) { if (op.senal.aborted) parada.abort(op.senal.reason); else op.senal.addEventListener('abort', () => parada.abort(op.senal!.reason), { once: true }) }
   op = { ...op, senal: parada.signal }
+  if (web) {
+    const w = web
+    // Avance real de la web (ventana ubicada, «2 de 3 cargadas»): la voz y el chat lo dicen en cuanto pasa.
+    w.avance = m => avisar('paso', m, m)
+    w.senal = parada.signal
+    // Cancelado por otra vía (Detener en el chat, turno interrumpido): la extensión deja de aceptar órdenes de esta sesión,
+    // también las que ya iban en camino. Si fue la franja, la sesión ya está detenida y esto no cambia nada.
+    parada.signal.addEventListener('abort', () => { void w.canal.llamar('cancelar', { sesion: grupoDe(w) }, 2000).catch(() => null) }, { once: true })
+  }
   // Última observación por ventana: la usa el respaldo por coordenadas de un clic que no entra.
   const ultimas = new Map<number, Observacion>()
   const memoria = recordar(manos, ultimas)
@@ -338,7 +360,7 @@ export async function pedir(pedido: string, op: OpcionesPedir = {}): Promise<Res
     log(`▶ receta web «${rw.nombre}» → ${r.estado} en ${r.ms} ms`)
     intentos.push({ modelo: 'receta', estado: r.estado, detalle: r.estado === 'hecho' ? `${r.detalle} (receta ${rw.nombre}, sin modelo)` : `receta web ${rw.nombre}: ${r.detalle}`, evidencia: r.evidencia, ms: r.ms })
     // El resultado vive en esa pestaña (un borrador): no se cierra al terminar.
-    if (r.estado === 'hecho') { recetaWeb = true; escalado = undefined; if (r.pestana != null) pestanasMostradas.add(r.pestana) }
+    if (r.estado === 'hecho' || r.estado === 'aclaracion') { recetaWeb = true; escalado = undefined; if (r.pestana != null && r.estado === 'hecho' && !web.entregadas?.size) pestanasMostradas.add(r.pestana) }
   }
   const sinkPre: SinkBitacora = { paso: p => registro.paso({ ...p, decidio: 'precalentar' }) }
   // El precalentado arranca ya; el primer intento lo espera dentro de su prompt (en paralelo al arranque del modelo).
@@ -368,7 +390,7 @@ export async function pedir(pedido: string, op: OpcionesPedir = {}): Promise<Res
   // Segunda llave (encargar no cierra «hecho» sin verificar): la bitácora entera del encargo, todos los intentos.
   const falta = ult?.estado === 'hecho' && ult.modelo !== 'receta' ? faltaParaHecho(registro.pasos) : null
   if (falta) { ult = { ...ult, estado: 'fallo', detalle: `sin verificar: ${falta}. Lo que dijo el cerebro: ${ult.detalle}` }; intentos[intentos.length - 1] = ult }
-  const ok = ult?.estado === 'hecho'
+  let ok = ult?.estado === 'hecho'
   let aprendida: string | undefined
   if (ok && grabadora && !op.sinAprender && !recetaWeb) {
     const espera = ult.espera?.length ? [{ tipo: 'pantalla' as const, espera: ult.espera }] : undefined
@@ -401,10 +423,27 @@ export async function pedir(pedido: string, op: OpcionesPedir = {}): Promise<Res
     const r = await manos.actuar({ pid: v.pid, ventana: w, accion: 'tecla', tecla: 'w', modificadores: ['cmd'] }).catch(e => ({ ok: false, efecto: 'fallo' as const, detalle: (e as Error).message }))
     registro.paso({ herramienta: 'limpieza', accion: 'cerrar ventana propia', app: v.app, resultado: r.ok ? 'ok' : 'fallo', ms: 0, ...(r.ok ? {} : { detalle: r.detalle?.slice(0, 120) }) })
   }
-  if (web && !op.web) {
-    const propias = await web.canal.llamar<{ pestana: number }[]>('pestanas').catch(() => [])
-    for (const p of propias.filter(p => !pestanasMostradas.has(p.pestana))) await ejecutarWeb('web_pestanas', { cerrar: p.pestana }, web).catch(() => null)
-    await web.canal.cerrar().catch(() => null)
+  // Web (17 dic 2026): se cierra solo lo que abrió ESTE encargo, se suelta lo entregado y se recuenta por id después de
+  // limpiar (entregarSesion). Antes se cerraban todas las propias de la extensión (también las de otro encargo) y lo que
+  // el pedido quería dejar abierto desaparecía sin rastro en la bitácora.
+  let entrega: ResultadoEntrega | null = null
+  // Un pedido que es SOLO abrir («ábreme X») cerrado «hecho» sin entregar nada: lo abierto es el resultado, no se cierra.
+  if (web?.entregadas && web.creadas && ult?.estado === 'hecho' && !web.entregadas.size && !pestanasMostradas.size && web.ultimaPestana != null && web.creadas.has(web.ultimaPestana) && soloAbrir(autoridad)) {
+    web.entregadas.add(web.ultimaPestana); web.seleccionada ??= web.ultimaPestana
+    if (final.url_final) web.urlsEntregadas.set(web.ultimaPestana, final.url_final)
+  }
+  if (web) web.enEncargo = false
+  if (web && (op.entregarWeb ?? !op.web)) {
+    entrega = await entregarSesion(web, { conservar: pestanasMostradas, sink: { paso: p => registro.paso(p) }, quien: 'cierre' }).catch(e => ({ ok: false, entregadas: [], cerradas: [], condiciones: {}, detalle: `no pude cerrar ni recontar: ${(e as Error).message.slice(0, 160)}` }))
+    if (!op.web) await web.canal.cerrar().catch(() => null)
+  }
+  if (entrega?.entregadas.length && ult) {
+    // «Hecho» exige que lo entregado sobreviva al cierre y, si se pidió un monitor, que la ventana esté ahí.
+    const m = web?.monitorEntrega
+    if (ult.estado === 'hecho' && !entrega.ok) { ult = { ...ult, estado: 'fallo', detalle: `la entrega no sobrevivió al cierre: ${entrega.detalle}. Lo que dijo quien cerró: ${ult.detalle}` }; intentos[intentos.length - 1] = ult }
+    else if (ult.estado === 'hecho' && m && entrega.condiciones.monitor !== 'sí') { ult = { ...ult, estado: 'aclaracion', detalle: `${ult.detalle} · Quedaron abiertas y comprobadas tras limpiar, pero NO en el monitor ${m.pedido}: ${m.motivo ?? 'la ventana no quedó ahí'}. ¿Las dejo así o dime en cuál monitor?` }; intentos[intentos.length - 1] = ult }
+    else if (ult.estado === 'hecho') ult = { ...ult, evidencia: `${ult.evidencia ? `${ult.evidencia} · ` : ''}tras limpiar: ${entrega.detalle}` }
+    ok = ult.estado === 'hecho'
   }
   freno?.soltarWeb()
   const modelos = intentos.map(i => i.modelo)
@@ -525,7 +564,9 @@ async function intento(pedido: string, modelo: string, nota: string, pre: Promis
     tool('web_observar', 'Lee la página por índices; por defecto solo lo que cambió. completo: true da todo.', { pestana: z.number().int().optional(), completo: z.boolean().optional(), consulta: z.string().optional(), max: z.number().int().optional() }, a => correrWeb('web_observar', a)),
     tool('web_actuar', 'Actúa por índice: click, escribir, tecla, scroll, valor o archivo. Hasta 8 pasos en una llamada (pasos) con una sola lectura al final (devuelve lo que cambió). Lo que se pulsa sin rol sale como `[n] clicable «…»`; si algo visible no tiene índice, click con texto_visible (el texto que se ve). archivo sube un archivo sin el panel «Abrir» de macOS: ruta = la ruta absoluta tal cual la nombra el pedido, indice = el botón «Subir»/«Cambiar» o el input de archivo (sin indice: el selector que la página ya pidió). El freno detiene enviar/publicar/pagar/borrar.', { pestana: z.number().int().optional(), pasos: z.array(paso).optional(), accion: z.enum(['click', 'escribir', 'tecla', 'scroll', 'valor', 'archivo']).optional(), indice: z.number().int().optional(), texto_visible: z.string().optional(), texto: z.string().optional(), tecla: z.string().optional(), direccion: z.enum(['arriba', 'abajo', 'izquierda', 'derecha']).optional(), cantidad: z.number().int().optional(), valor: z.string().optional(), ruta: z.string().optional(), confirmacion: z.string().optional(), max: z.number().int().optional() }, a => correrWeb('web_actuar', a)),
     tool('web_verificar', 'Comprueba sin pantalla: URL o título que contienen un texto, texto visible, o estado del video. imagenes_subidas: true comprueba por el src que cada archivo que subiste quedó guardado en la página (no solo en vista previa); úsalo tras guardar y recargar. vista_previa_basta solo si el pedido es adjuntar sin guardar.', { pestana: z.number().int().optional(), url_contiene: z.string().optional(), titulo_contiene: z.string().optional(), texto_contiene: z.string().optional(), video: z.enum(['pausado', 'reproduciendo', 'silenciado']).optional(), imagenes_subidas: z.boolean().optional(), vista_previa_basta: z.boolean().optional() }, a => correrWeb('web_verificar', a)),
-    tool('web_mostrar', `Trae al frente tu pestaña propia. Solo si ${DUENO} dijo «ponme» o «muéstrame».`, { pestana: z.number().int().optional(), reproducir: z.boolean().optional() }, a => correrWeb('web_mostrar', a)),
+    tool('web_mostrar', `Trae al frente tu pestaña propia y su ventana (con el foco). Solo si las palabras de ${DUENO} piden verla («ponme», «muéstrame», «quiero verlo»; negado no cuenta).`, { pestana: z.number().int().optional(), reproducir: z.boolean().optional() }, a => correrWeb('web_mostrar', a)),
+    tool('web_abrir_grupo', `Abre varias URLs (1 a 8) a la vez en una ventana NUEVA y propia, en orden, agrupadas, silenciadas y sin foco; monitor la pone en el monitor izquierdo, derecho o principal; seleccionada (1 = la primera) queda al frente de esa ventana. Quedan entregadas (siguen abiertas al terminar). Devuelve las condiciones leídas de Chrome (sí/no).`, { urls: z.array(z.string()).min(1).max(8), monitor: z.enum(['izquierda', 'derecha', 'principal']).optional(), seleccionada: z.number().int().optional() }, a => correrWeb('web_abrir_grupo', a)),
+    tool('web_entregar', `Deja pestañas propias abiertas para ${DUENO} al terminar (entrega): sin marco ni depurador, recontadas tras limpiar. Sin pestanas: la última.`, { pestanas: z.array(z.number().int()).optional(), seleccionada: z.number().int().optional() }, a => correrWeb('web_entregar', a)),
   ] : []
   const servidor = createSdkMcpServer({
     name: 'manos', version: '1.0.0',
@@ -590,7 +631,7 @@ async function intento(pedido: string, modelo: string, nota: string, pre: Promis
       }),
     ],
   })
-  const nombres = ['observar', 'actuar', 'actuar_lote', ...(c.web ? [] : ['navegar']), 'mostrar', 'ventanas', 'apps', 'verificar', 'listar_recetas', 'correr_receta', 'leer_ajuste', ...(c.web ? ['web_abrir', 'web_navegar', 'web_observar', 'web_actuar', 'web_verificar', 'web_mostrar'] : []), 'escalar', 'terminar'].map(n => `mcp__manos__${n}`)
+  const nombres = ['observar', 'actuar', 'actuar_lote', ...(c.web ? [] : ['navegar']), 'mostrar', 'ventanas', 'apps', 'verificar', 'listar_recetas', 'correr_receta', 'leer_ajuste', ...(c.web ? ['web_abrir', 'web_navegar', 'web_observar', 'web_actuar', 'web_verificar', 'web_mostrar', 'web_abrir_grupo', 'web_entregar'] : []), 'escalar', 'terminar'].map(n => `mcp__manos__${n}`)
   let costo = 0
   // Prompt en streaming: el proceso del modelo arranca YA y el texto llega cuando el precalentado termina.
   const base = `PEDIDO DE ${DUENO.toLocaleUpperCase('es')}: «${pedido}»${c.citaAparte ? `\nSUS PALABRAS TEXTUALES (lo único que vale como confirmacion del freno): «${c.autoridad}»` : ''}${nota ? `\n\n${nota}` : ''}${modelo === MODELO_OPUS() ? `\n\nEres el modelo escalado (no hay a quién más escalar). Si el pedido sigue sin poder resolverse sin adivinar, investiga lo que puedas en modo lectura y termina con estado aclaracion y la pregunta concreta para ${DUENO}.` : ''}`

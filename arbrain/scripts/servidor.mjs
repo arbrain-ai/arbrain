@@ -44,7 +44,8 @@ import {
   llavesVapidDe,
 } from './servidor/rutas.mjs'
 import { PRELUDIO_WEB } from './servidor/preludio-web.mjs'
-import { armarPaquete, programaYaCompilado } from './servidor/programa.mjs'
+import { empaquetarManosMac } from './empaquetar-manos-mac.mjs'
+import { appManos, armarPaquete, manosListas, programaYaCompilado } from './servidor/programa.mjs'
 import { apartarMarcadoresVacios } from './servidor/marcadores-sandbox.mjs'
 import * as telefono from './servidor/telefono.mjs'
 import * as conectar from './servidor/conectar.mjs'
@@ -325,9 +326,11 @@ async function compilarWeb(forzar) {
   writeFileSync(marca, JSON.stringify({ huella: h, version: versionRepo(), compilado: ahora() }) + '\n')
 }
 
-function compilarDaemon(forzar) {
+function compilarDaemon(forzar, empaquetando = false) {
   // manos-linux (1 nov 2026) viaja junto al daemon compilado (empaquetado.json › extras): si cambia, se vuelve a copiar.
-  const h = huella(['arbrain/server/src', 'arbrain/server/package-lock.json', 'arbrain/server/empaquetado.json', 'arbrain/EDICION', 'arbrain/server/manos-linux'])
+  const h = huella(['arbrain/server/src', 'arbrain/server/package-lock.json', 'arbrain/server/empaquetado.json', 'arbrain/EDICION', 'arbrain/server/manos-linux',
+    'arbrain/server/scripts/build-cliente.mjs', 'arbrain/server/scripts/copiar-recursos.mjs',
+    ...(process.platform === 'darwin' ? ['VERSION', 'arbrain/server/manos-casa', 'arbrain/scripts/empaquetar-manos-mac.mjs'] : [])])
   privada(R.programa)
   const destino = join(R.programa, `daemon-${h}`)
   const listo = existsSync(join(destino, 'dist', 'index.js'))
@@ -339,6 +342,17 @@ function compilarDaemon(forzar) {
   if (correr(process.execPath, [join(SERVER, 'scripts', 'build-cliente.mjs'), tmp], SERVER, entornoLimpio(process.env)) !== 0) {
     rmSync(tmp, { recursive: true, force: true })
     fallar('Falló la compilación del daemon. El detalle está arriba.')
+  }
+  if (process.platform === 'darwin') {
+    try {
+      empaquetarManosMac({ daemon: tmp, triple: process.arch === 'x64' ? 'x86_64-apple-darwin' : 'aarch64-apple-darwin' })
+      if (!manosListas(tmp)) throw new Error('Falta ArbrainManos de la edición cliente.')
+    } catch (e) {
+      // Una personalización puede requerir compilar localmente sin Xcode. El chat sigue funcionando.
+      rmSync(join(tmp, 'manos'), { recursive: true, force: true })
+      if (empaquetando) throw e
+      registrar('Sin ArbrainManos. Para usar la computadora, compila con Swift 6 y --compilar o usa el programa de Mac verificado.')
+    }
   }
   renameSync(tmp, destino)
   // Las compilaciones viejas del daemon son nuestras y se regeneran: se quitan (queda la nueva).
@@ -429,6 +443,7 @@ function lanzarDaemon() {
     ...entornoEspejo(S.home), // { CLAUDECLAW_ROLE: 'full' } con el espejo apagado, como siempre
     CLAUDE_CONFIG_DIR: R.claude,
     ARBRAIN_NODE_BINARY: S.node,
+    ...(process.platform === 'darwin' ? { MANOS_CASA_APP: appManos(S.daemonDir) } : {}),
   }
   const linea = lineaSecretos({
     OPENCLAW_GATEWAY_TOKEN: S.secretos.daemon,
@@ -877,7 +892,7 @@ async function empaquetar() {
   privada(DATOS); privada(R.logs)
   instalarDependencias()
   await compilarWeb(true)
-  const daemon = compilarDaemon(true)
+  const daemon = compilarDaemon(true, true)
   mkdirSync(salida, { recursive: true })
   await armarPaquete({ salida, version, web: STANDALONE, daemon, arbrain: ARBRAIN, registrar })
 }

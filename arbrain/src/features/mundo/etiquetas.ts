@@ -69,9 +69,11 @@ export function candidatosPaises(paises: Pais[], iluminados: ReadonlySet<string>
     const peso = Math.log10(km)
     const porArea = peso > 6.3 ? 0 : peso > 5.8 ? 1.5 : peso > 5.3 ? 2.2 : peso > 4.7 ? 3 : peso > 4 ? 3.8 : 4.8
     // Con el dato de Natural Earth (min_etiqueta), el más generoso de los dos: los nombres grandes llegan antes.
-    const desde = p.zoomEtiqueta != null ? Math.min(porArea, p.zoomEtiqueta + 0.4) : porArea
+    const desde0 = p.zoomEtiqueta != null ? Math.min(porArea, p.zoomEtiqueta + 0.4) : porArea
+    // Un Estado reconstruido (historia larga) aparece antes y gana el lugar a sus vecinos y a «tú estás aquí» (6.2).
+    const desde = p.realce ? Math.min(desde0, 3.2) : desde0
     const ilu = iluminados.has(p.clave), dist = !!distintos?.has(p.clave)
-    return { id: `p:${p.clave}`, texto: ROTULO[p.corto] ?? p.corto, tipo: 'pais', lon: p.lon, lat: p.lat, prioridad: (ilu ? 100 : 0) + peso - (p.dependencia ? 0.6 : 0) + (dist ? 1.2 : 0), desde: ilu ? 0 : desde, iluminado: ilu, dependencia: p.dependencia, distinto: dist }
+    return { id: `p:${p.clave}`, texto: ROTULO[p.corto] ?? p.corto, tipo: 'pais', lon: p.lon, lat: p.lat, prioridad: (ilu ? 100 : 0) + peso - (p.dependencia ? 0.6 : 0) + (dist ? 1.2 : 0) + (p.realce ? 1.6 : 0), desde: ilu ? 0 : desde, iluminado: ilu, dependencia: p.dependencia, distinto: dist }
   })
 }
 

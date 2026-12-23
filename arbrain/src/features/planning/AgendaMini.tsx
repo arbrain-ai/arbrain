@@ -26,6 +26,7 @@ import { tr } from '@/shared/i18n'
 import { Play } from 'lucide-react'
 import { videoDeEvento } from './enlace-interno'
 import { useAbrirInterno } from './useAbrirInterno'
+import { pxHoraEstirada } from './dia-telefono'
 
 /** Alto de una hora (10 oct 2026): el día entero de 05 a 22 mide ~510 px y va en el scroll del panel o de la página. */
 const HORA_PX = 30
@@ -68,7 +69,7 @@ export interface PendientesTimeline {
   alternar: (it: ItemDia) => void; puede: (it: ItemDia) => boolean
   resaltado?: string | null; onResaltar?: (id: string | null) => void
 }
-export function AgendaMini({ bloques, bandas = [], fecha, ahora, esHoy, pasado, cargando, onAbrir, objetivo, central = true, llenar = false, pendientes, onMover }: {
+export function AgendaMini({ bloques, bandas = [], fecha, ahora, esHoy, pasado, cargando, onAbrir, objetivo, central = true, llenar = false, estirar = false, pendientes, onMover }: {
   bloques: BloqueAgenda[]
   /** Ventanas de disponibilidad (18 oct 2026): una banda de fondo detrás de las tarjetas, no una columna. */
   bandas?: Bloque[]
@@ -82,6 +83,9 @@ export function AgendaMini({ bloques, bandas = [], fecha, ahora, esHoy, pasado, 
   /** El día entero cabe en el alto que le dan, sin scroll; la hora mide lo que alcance (dos columnas, 24 oct 2026; todo el Día de
    *  escritorio, 16 nov 2026). */
   llenar?: boolean
+  /** Teléfono (20 dic 2026): el día conserva su scroll, pero si sobra pantalla bajo la última hora, las horas se reparten
+   *  en el alto real en vez de dejar un hueco. Nunca se comprimen: etiquetas y eventos tardíos quedan enteros. */
+  estirar?: boolean
   /** La lista del día en el timeline: sublíneas dentro de su evento y marcas sueltas en su hora. */
   pendientes?: PendientesTimeline
   /** Arrastrar un evento a otra hora (la pluma de la Semana: `moverEnRejilla`). Sin esto, la agenda no arrastra. */
@@ -106,8 +110,36 @@ export function AgendaMini({ bloques, bandas = [], fecha, ahora, esHoy, pasado, 
     const o = new ResizeObserver(medir); o.observe(el)
     return () => o.disconnect()
   }, [llenar])
+  // Estirar: lo que queda entre el principio de la rejilla y el pie de lo que desplaza, descontando lo que vaya debajo.
+  const [altoLibre, setAltoLibre] = useState(0)
+  useLayoutEffect(() => {
+    const el = caja.current
+    if (!estirar || llenar || !el) { setAltoLibre(0); return }
+    let sc: HTMLElement | null = el.parentElement
+    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement
+    if (!sc) { setAltoLibre(0); return }
+    const contenedor = sc
+    const medir = () => {
+      // Si el día ya desplaza no hay hueco que repartir. Si no, el hueco es lo que queda entre el final del contenido
+      // (lo último que pinta el contenedor, avisos incluidos) y su pie.
+      // Si desplaza estando estirado (apareció un aviso debajo), devuelve justo lo que sobra; sin estirar, es un día largo.
+      const sobra = contenedor.scrollHeight - contenedor.clientHeight
+      if (sobra > 1) { setAltoLibre(prev => prev ? Math.max(0, prev - Math.ceil(sobra)) : prev); return }
+      const pie = contenedor.getBoundingClientRect().bottom
+      let fin = 0
+      for (const h of contenedor.children) if (getComputedStyle(h).position !== 'absolute' && getComputedStyle(h).position !== 'fixed') fin = Math.max(fin, h.getBoundingClientRect().bottom)
+      const extra = pie - fin
+      setAltoLibre(prev => { const libre = Math.max(0, Math.round(el.getBoundingClientRect().height + extra - 8)); return Math.abs(libre - prev) <= 2 ? prev : libre })
+    }
+    medir()
+    const o = new ResizeObserver(medir); o.observe(contenedor)
+    for (const h of contenedor.children) o.observe(h)
+    const hijos = new MutationObserver(() => { for (const h of contenedor.children) o.observe(h); medir() })
+    hijos.observe(contenedor, { childList: true })
+    return () => { o.disconnect(); hijos.disconnect() }
+  }, [estirar, llenar, horasN, cargando])
   // 14 px: el margen de la rejilla y medio renglón para que la etiqueta de la última hora no se corte.
-  const pxJusto = llenar && altoCaja > 0 ? (altoCaja - 14) / horasN : HORA_PX
+  const pxJusto = llenar && altoCaja > 0 ? (altoCaja - 14) / horasN : estirar && altoLibre > 0 ? pxHoraEstirada(altoLibre, horasN, HORA_PX) : HORA_PX
   const px = Math.max(HORA_PX_MIN, pxJusto), desborda = llenar && pxJusto < HORA_PX_MIN
   // Con las horas comprimidas, la etiqueta va cada dos horas (no se enciman).
   const pasoHora = px < 19 ? 2 : 1
@@ -214,7 +246,7 @@ export function AgendaMini({ bloques, bandas = [], fecha, ahora, esHoy, pasado, 
 
   return <section className={`${d.columna} ${d.areaAgenda}`} aria-label={tr('Agenda')} data-arrastrando={gesto?.activo || undefined}>
     {!todos.length && <p className={d.vacio}>{cargando ? tr('Leyendo tu calendario…') : esHoy ? tr('Nada agendado hoy.') : tr('Nada agendado este día.')}</p>}
-    <div ref={caja} className={`${d.miniCaja} ${d.entra}`} style={esc(3)} data-hoy={esHoy || undefined} data-desborda={desborda || undefined} data-px-hora={llenar ? Math.round(px * 10) / 10 : undefined}>
+    <div ref={caja} className={`${d.miniCaja} ${d.entra}`} style={esc(3)} data-hoy={esHoy || undefined} data-desborda={desborda || undefined} data-px-hora={llenar || estirar ? Math.round(px * 10) / 10 : undefined}>
       <div ref={mini} className={d.mini} style={{ height: alto } as CSSProperties} role="presentation">
         {esHoy && ahoraY != null && ahoraY > 0 && <i className={d.miniVivido} style={{ height: Math.min(ahoraY, alto) }} aria-hidden />}
         {horas.map(m => <span key={m} className={d.miniHora} style={{ top: (m - desde) / 60 * px }}>

@@ -40,7 +40,7 @@ export interface Pestana {
   /** La ventana aparte donde vive («Ventana 2», 5 oct 2026); sin este campo, en el panel principal. */
   ventana?: string
 }
-export interface VistaPanel { /** Editor de video (19 nov 2026, comando `editor`): el proyecto del motor (prj_…) y en qué pantalla. */ proyecto?: string; pantalla?: 'secundaria' | 'misma'; vista: string; alcance?: string; fecha?: string; paginaId?: string; titulo?: string; enfoque?: string; seccion?: string; agenteId?: number; zona?: string; ruta?: string; compararCon?: string; fijar?: boolean; pestana?: string }
+export interface VistaPanel { /** Editor de video (19 nov 2026, comando `editor`): el proyecto del motor (prj_…) y en qué pantalla. */ proyecto?: string; pantalla?: 'secundaria' | 'misma'; vista: string; alcance?: string; fecha?: string; paginaId?: string; titulo?: string; icono?: string; enfoque?: string; seccion?: string; agenteId?: number; zona?: string; ruta?: string; compararCon?: string; fijar?: boolean; pestana?: string }
 export interface Acuse { etiqueta: string; en: string; ok: boolean; detalle: string; cerradas: string[]; abiertas: string[]; pestanas: Pestana[]; /** En qué ventana quedó lo que abrió: «Ventana 1 (la de la izquierda)». */ donde?: string }
 export interface Comando {
   id: string; accion: 'fijar' | 'soltar' | 'guardar' | 'conversacion' | 'editor' | 'mapa'

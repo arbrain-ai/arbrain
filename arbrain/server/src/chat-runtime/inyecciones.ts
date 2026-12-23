@@ -5,7 +5,9 @@
  * Un mensaje de Daniel que llega con un turno SUYO corriendo en la misma conversación no
  * espera en la fila: queda aquí como `pending`, el worker dueño del turno lo empuja al
  * proceso vivo del motor (Claude: SDKUserMessage con priority 'next', que el CLI pliega en
- * la siguiente frontera de herramienta; Codex: turn/steer) y lo marca `sent`.
+ * la siguiente frontera de herramienta) y lo marca `sent`. Codex (`codex-indicaciones.ts`) confirma después:
+ * la inyección sigue `pending` con `despachada_en` desde que se escribe hasta que el motor prueba que la leyó. En ese
+ * estado ni se reenvía, ni se retira, ni se reencola: si el turno cierra sin prueba queda `unread`, a la vista y en pausa.
  *
  * Nunca se pierde: si el turno termina antes de que el worker lo empuje, o el motor no
  * acepta inyecciones, `release` lo convierte en un turno normal de la fila con LA MISMA
@@ -28,6 +30,8 @@ export interface Injection {
   sentAt: number | null
   /** Última herramienta del turno cuando el motor lo tomó: ahí se pinta en la actividad. */
   afterToolId: string | null
+  /** Ya se escribió al motor y falta su confirmación: reenviarla podría duplicarla. */
+  despachadaEn: number | null
 }
 /** Lo que la web necesita para pintar una inyección dentro de la actividad del turno. */
 export interface InjectionView { injectionId: string; message: string; status: InjectionStatus; afterToolId: string | null; at: number; trasTexto?: number; ancla?: string; abierta?: boolean
@@ -72,6 +76,15 @@ export function esperaAlTurno(input: unknown): boolean {
   return !!i && typeof i === 'object' && !!(i.imageUrl || i.audioUrl)
 }
 
+/** Editar reemplaza un mensaje ya enviado (rama nueva); una indicación se suma al turno. Nunca se confunden. */
+const esEdicion = (input: unknown) => !!(input as { editOriginalText?: unknown } | null)?.editOriginalText
+
+/** El texto que puede viajar como indicación; null = adjuntos, comando o edición: sale como su propio turno. */
+export function textoIndicacion(input: unknown): string | null {
+  const message = (input as { message?: unknown } | null)?.message
+  return typeof message === 'string' && message.trim() && !message.trim().startsWith('/') && !esperaAlTurno(input) && !esEdicion(input) ? message : null
+}
+
 /** La inyección quedó registrada contra el turno vivo `into`. */
 export interface Injected { into: TurnRecord; injection: Injection }
 
@@ -95,6 +108,12 @@ export class ChatInjections {
       );
       CREATE INDEX IF NOT EXISTS chat_runtime_injections_target ON chat_runtime_injections(target_turn_id, status, created_at);
     `)
+    // Columna de la entrega confirmada (22 dic 2026). El agent-server y el corredor abren la misma base a la vez.
+    if (!this.tieneDespacho()) try { db.exec('ALTER TABLE chat_runtime_injections ADD COLUMN despachada_en INTEGER') } catch (error) { if (!this.tieneDespacho()) throw error }
+  }
+
+  private tieneDespacho(): boolean {
+    return (this.db.pragma('table_info(chat_runtime_injections)') as Array<{ name: string }>).some(c => c.name === 'despachada_en')
   }
 
   /** Lo que el endpoint intenta antes de `accept` cuando el cliente pide «inyectar si se puede».
@@ -102,6 +121,7 @@ export class ChatInjections {
    * escribió nada: quien llama hace el `accept` normal (que además cede los avisos ante Daniel).
    * Idempotente por id: un reintento de una inyección ya registrada devuelve la misma. */
   tryInject(id: TurnIdentity, input: unknown): Injected | null {
+    if (esEdicion(input)) return null
     return this.db.transaction((): Injected | null => {
       const previa = this.get(id.turnId)
       if (previa) {
@@ -121,6 +141,7 @@ export class ChatInjections {
       const now = this.clock()
       this.db.prepare(`INSERT INTO chat_runtime_injections (injection_id, target_turn_id, owner, account, conversation_id, input_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`)
         .run(id.turnId, into.turnId, id.owner, id.account, id.conversationId, JSON.stringify(input), now)
+      this.journal.relevos.invalidar(into, true, input)
       return { into, injection: this.get(id.turnId)! }
     }).immediate()
   }
@@ -149,6 +170,17 @@ export class ChatInjections {
       .run(this.clock(), workerId, afterToolId, injectionId).changes === 1
   }
 
+  /** Reclama la única escritura al motor. false = ya se escribió, se retiró o se reencoló. */
+  despachar(injectionId: string, workerId: string): boolean {
+    return this.db.prepare(`UPDATE chat_runtime_injections SET despachada_en = ?, sent_by = ? WHERE injection_id = ? AND status = 'pending' AND despachada_en IS NULL`)
+      .run(this.clock(), workerId, injectionId).changes === 1
+  }
+
+  /** El motor confirmó que NO la tomó: vuelve a ser una pendiente normal. */
+  desistir(injectionId: string): void {
+    this.db.prepare(`UPDATE chat_runtime_injections SET despachada_en = NULL, sent_by = NULL WHERE injection_id = ? AND status = 'pending'`).run(injectionId)
+  }
+
   /** Stop antes de que el modelo las leyera (enviadas o aún pendientes): no se reencolan solas. */
   markUnread(target: Pick<TurnIdentity, 'turnId'>, injectionIds: string[]): Injection[] {
     return this.db.transaction(() => {
@@ -159,6 +191,11 @@ export class ChatInjections {
       }
       return marked
     }).immediate()
+  }
+
+  /** Escritas al motor de un turno YA CERRADO y nunca confirmadas: no se sabe si las leyó. */
+  dudosas(target: Pick<TurnIdentity, 'turnId'>): Injection[] {
+    return (this.db.prepare(`SELECT * FROM chat_runtime_injections WHERE target_turn_id = ? AND despachada_en IS NOT NULL AND status IN ('pending','unread') ORDER BY created_at, rowid`).all(target.turnId) as Record<string, unknown>[]).map(decode)
   }
 
   /** Todas las inyecciones de un turno, para el reenganche (`resume_meta`) y la entrega. */
@@ -188,7 +225,8 @@ export class ChatInjections {
       const previa = this.get(id.turnId)
       if (previa) {
         if (previa.target.owner !== id.owner || previa.target.account !== id.account || previa.target.conversationId !== id.conversationId) throw new Error('Injection id conflicts with an existing request')
-        if (previa.status !== 'pending') return { retirada: previa.status === 'unread', estado: previa.status }
+        // Escrita al motor sin confirmar: pudo entrar; decir «retirada» sería mentira.
+        if (previa.status !== 'pending' || previa.despachadaEn !== null) return { retirada: previa.status === 'unread', estado: previa.status }
         this.db.prepare(`UPDATE chat_runtime_injections SET status = 'unread' WHERE injection_id = ? AND status = 'pending'`).run(id.turnId)
         return { retirada: true, estado: 'unread' as const }
       }
@@ -200,9 +238,10 @@ export class ChatInjections {
 
   /** El turno terminó con inyecciones sin empujar: cada una vuelve a la fila como turno normal, con su
    * propia identidad e input. Llamar DESPUÉS de cerrar el turno en el journal. Si el turno se detuvo
-   * (`stopped`), no salen solas: quedan `unread` y el cliente las ofrece en su fila en pausa. */
+   * (`stopped`), o el motor pudo haberla leído sin confirmarlo, no salen solas: quedan `unread` y el cliente las ofrece en su fila en pausa. */
   release(target: Pick<TurnIdentity, 'turnId'>, stopped = false): TurnRecord[] {
     if (stopped) { this.markUnread(target, this.pending(target).map(i => i.id)); return [] }
+    this.markUnread(target, this.pending(target).filter(i => i.despachadaEn !== null).map(i => i.id))
     return this.db.transaction(() => {
       const turnos: TurnRecord[] = []
       for (const injection of this.pending(target)) {
@@ -238,5 +277,6 @@ function decode(row: Record<string, unknown>): Injection {
     createdAt: Number(row.created_at),
     sentAt: row.sent_at == null ? null : Number(row.sent_at),
     afterToolId: typeof row.after_tool_id === 'string' ? row.after_tool_id : null,
+    despachadaEn: row.despachada_en == null ? null : Number(row.despachada_en),
   }
 }

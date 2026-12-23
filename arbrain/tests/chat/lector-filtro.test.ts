@@ -77,3 +77,24 @@ test('markdown crudo (voz de servidor): misma regla', () => {
   assert.equal(out, 'Resumen\n\nEl MRR subió. Ver\n\nLo importante es la retención.')
   assert.equal(bloquesDeMarkdown(md).filter((b) => b.enTabla).length, 1)
 })
+
+test('15 dic: un párrafo que solo es un enlace (cita intercalada) no se lee, esté donde esté', () => {
+  const md = [
+    'En el libro II de la Ética a Nicómaco desarrolla la idea de experimentar las emociones adecuadas.',
+    '',
+    '[La ética de Aristóteles y el gobierno de las emociones](https://plato.stanford.edu/entries/aristotle-ethics/).',
+    '',
+    'Y ese punto medio requiere phrónesis.',
+  ].join('\n')
+  const dicho = markdownHablable(md)
+  assert.ok(!dicho.includes('gobierno de las emociones'))
+  assert.ok(dicho.includes('Ética a Nicómaco'))
+  assert.ok(dicho.includes('phrónesis'))
+  // Un enlace dentro de una frase sigue diciéndose: es parte de lo que se cuenta.
+  assert.ok(markdownHablable('Lo explica [Stanford](https://x.y) con calma y detalle suficiente.').includes('Stanford'))
+  // Igual en el DOM: bloque con enlace y nada más que puntuación fuera de él.
+  assert.deepEqual(filtrarBloques([
+    { texto: 'Prosa normal que sí se dice en voz alta.' },
+    { texto: 'Stanford, filosofía estoica y emociones.', conEnlace: true, sinEnlaces: ' .' },
+  ]), [0])
+})

@@ -124,7 +124,7 @@ export function checkClaudeSelection(selection: ClaudeSelection, account: string
  * endpoint no es Anthropic y no anuncia catálogo). Se congela igual que una selección de Claude para el diario de turnos.
  */
 export function seleccionAbliterated(overrides: SessionOverrides, effort?: string): ClaudeSelection {
-  if (motivoNoDisponible()) throw new Error(`DeepSeek V4.1 Flash · abliterated no está disponible: ${motivoNoDisponible()}`)
+  if (motivoNoDisponible()) throw new Error(`DeepSeek V4.1 Flash 1214 Uncensored no está disponible: ${motivoNoDisponible()}`)
   if (effort || overrides.ultracode) throw new Error('Este modelo no recibe esfuerzo ni ultracode: su servidor fija el razonamiento.')
   const model = destinoAbliterated().modelo
   return { account: ESPACIO_ABLITERATED, requestedModel: model, model, effort: null, fast: false, ultracode: false, adaptiveThinking: false, observedAt: new Date().toISOString(), source: 'abliterated' }

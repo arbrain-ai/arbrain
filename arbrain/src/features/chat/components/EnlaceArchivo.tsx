@@ -7,7 +7,10 @@ import { abrirEnNavegador } from '@/lib/navegador'
 import { isDesktopRuntime } from '@/lib/local-first/runtime'
 import { esTelefonoAhora } from '@/shared/hooks/useMediaQuery'
 import { abrirDentro, esAppInstalada } from '@/shared/lib/salida-visor'
+import { abrirArchivo, useExplorador } from './Explorar'
+import { explorable } from './VistaDelChat'
 import { VisorArchivo } from './VisorArchivo'
+import { BotonOtroMonitor } from './BotonOtroMonitor'
 
 // Un archivo local que Levy menciona en el chat (29 oct 2026, T6): enlace firmado que abre en el navegador lo que se
 // puede ver (PDF, imagen, texto, HTML aislado) y un botón «Descargar» al lado. Funciona igual en la app de escritorio
@@ -65,6 +68,7 @@ export function abreDentro(): boolean {
 }
 
 export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string; children: ReactNode; codigo?: boolean }) {
+  const explorar = useExplorador()
   const estado = useArchivo(ruta)
   const [visor, setVisor] = useState(false)
   const cuerpo = codigo
@@ -85,9 +89,13 @@ export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => {
+          if (ver && explorar && explorable(nombre) && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault(); explorar.abrir(abrirArchivo({ ruta, url, nombre, descarga })); return
+          }
           if (ver && abreDentro()) { e.preventDefault(); setVisor(true); return }
           abrirFuera(e, ver ? url : descarga)
         }}
+        data-explorar={ver && explorable(nombre) || undefined}
         data-testid="enlace-archivo"
         title={ver ? tr('Abrir {nombre}', { nombre }) : tr('Descargar {nombre}', { nombre })}
         className={`${CLASE_ENLACE} ${codigo ? 'no-underline' : ''} min-w-0`}
@@ -107,6 +115,7 @@ export function EnlaceArchivo({ ruta, children, codigo = false }: { ruta: string
           <Download size={13} aria-hidden />
         </a>
       )}
+      {ver && <BotonOtroMonitor ruta={ruta} nombre={nombre} url={url} />}
       {visor && <VisorArchivo url={url} nombre={nombre} descarga={descarga} onClose={() => setVisor(false)} />}
     </span>
   )

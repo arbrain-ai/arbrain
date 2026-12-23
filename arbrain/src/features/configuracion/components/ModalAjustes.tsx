@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, ChevronLeft, ChevronRight, Compass, Cpu, Gauge, Filter, Flame, KeyRound, Keyboard, Languages, Laptop, Lock, Mic, Palette, PanelRight, Radio, Search, Server, ShieldHalf, Sparkles, Smartphone, Tag, Target, UserCircle, Users, X, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, Compass, Cpu, Gauge, Filter, Flame, KeyRound, Keyboard, Languages, Laptop, Lock, Mic, Palette, PanelRight, Plug, Radio, Search, Server, ShieldHalf, Sparkles, Smartphone, Tag, Target, UserCircle, Users, X, type LucideIcon } from 'lucide-react'
 import { SeccionModelo } from '@/features/modelo/SeccionModelo'
 import { useAjustes } from '@/shared/stores/ajustes-store'
 import { useIsMobile } from '@/shared/hooks/useMediaQuery'
@@ -17,6 +17,7 @@ import { SeccionMejoras } from '@/features/mejoras/components/SeccionMejoras'
 import { PanelLlaves } from '@/features/primer-arranque/components/PanelLlaves'
 import { PanelVoz } from '@/features/primer-arranque/components/PanelVoz'
 import { PanelSinFiltro } from '@/features/primer-arranque/components/PanelSinFiltro'
+import { SeccionGoogle } from '@/features/google/SeccionGoogle'
 import { SeccionPrivacidad } from '@/features/primer-arranque/components/SeccionPrivacidad'
 import { SeccionSeguridad } from '@/features/seguridad/components/Seguridad'
 import { SeccionAutonomia } from '@/features/decisiones/SeccionAutonomia'
@@ -29,7 +30,7 @@ const CLIENTE_LIVE = esEdicionCliente()
 
 const ICONOS: Record<IdSeccion, LucideIcon> = {
   norte: Compass, equipo: Users, clientes: Target, oferta: Tag, embudo: Filter,
-  cuenta: UserCircle, apariencia: Palette, avisos: Bell, modelo: Cpu, panel: PanelRight, atajos: Keyboard, mac: Laptop, llaves: KeyRound, voz: Mic, sinfiltro: Flame, privacidad: Lock, seguridad: ShieldHalf, telefono: Smartphone, maquinas: Server, autonomia: Gauge, directo: Radio, idioma: Languages, mejoras: Sparkles,
+  cuenta: UserCircle, apariencia: Palette, avisos: Bell, modelo: Cpu, panel: PanelRight, atajos: Keyboard, mac: Laptop, llaves: KeyRound, voz: Mic, sinfiltro: Flame, privacidad: Lock, seguridad: ShieldHalf, telefono: Smartphone, maquinas: Server, autonomia: Gauge, directo: Radio, idioma: Languages, mejoras: Sparkles, google: Plug,
 }
 
 const FOCOS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
@@ -123,10 +124,10 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
-        {resultados.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted">{tr('Nada coincide con «{consulta}».', { consulta })}</p>}
+        {resultados.length === 0 && <p role="status" className="px-2 py-6 text-center text-sm text-muted [overflow-wrap:anywhere]">{tr('Nada coincide con «{consulta}».', { consulta })}</p>}
         {resultados.map(({ grupo, secciones }) => (
           <div key={grupo.id} className="mt-3 first:mt-1">
-            <h2 className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted/70">{tr(grupo.titulo)}</h2>
+            <h2 className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{tr(grupo.titulo)}</h2>
             <ul className="space-y-0.5">
               {secciones.map(({ seccion: s, coincidencias }) => {
                 const Icono = ICONOS[s.id]
@@ -143,7 +144,7 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
                     >
                       <Icono className={`size-4 shrink-0 ${activa ? 'text-brand-ink' : 'text-muted'}`} aria-hidden />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{tr(s.nombre)}</span>
+                        <span className="block truncate text-sm font-medium">{tr(s.nombre)}</span>
                         {coincidencias.length > 0 && <span className="block truncate text-[11px] text-muted">{coincidencias.join(' · ')}</span>}
                       </span>
                       {movil && <ChevronRight className="size-4 shrink-0 text-muted/60" aria-hidden />}
@@ -174,13 +175,12 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
         aria-label={tr('Ajustes')}
         tabIndex={-1}
         data-ajustes
-        style={{ boxShadow: '0 40px 100px -24px rgba(0,0,0,0.6), 0 0 0 1px rgba(var(--brand-rgb), 0.14), inset 0 1px 0 rgba(255,255,255,0.07)' }}
         className="ajustes-tarjeta relative flex h-full w-full overflow-hidden bg-surface pt-[env(safe-area-inset-top)] outline-none md:h-[calc(90vh/var(--ui-zoom,1))] md:max-h-[920px] md:w-[calc(90vw/var(--ui-zoom,1))] md:max-w-[1240px] md:rounded-3xl md:border md:border-border md:pt-0"
       >
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(60%_100%_at_30%_0%,rgba(var(--brand-rgb),0.13),transparent)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(60%_100%_at_30%_0%,rgba(var(--brand-rgb),0.06),transparent)]" />
 
         {verNav && (
-          <div className={`relative flex min-h-0 flex-col md:w-72 md:shrink-0 md:border-r md:border-border-subtle md:bg-background/35 ${movil ? 'w-full' : ''}`}>
+          <div className={`relative flex min-h-0 flex-col md:w-[clamp(13rem,30%,18rem)] md:shrink-0 md:border-r md:border-border-subtle md:bg-background/60 ${movil ? 'w-full' : ''}`}>
             {movil && (
               <div className="flex items-center justify-between px-4 pb-1 pt-3">
                 <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">{tr('Ajustes')}</h1>
@@ -201,7 +201,7 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
               )}
               <div className="min-w-0 flex-1 pt-1.5 md:pt-0">
                 <h2 id="ajustes-titulo" className="font-sans text-lg font-semibold tracking-tight text-foreground md:text-xl">{tr(actual.nombre)}</h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{tr(actual.detalle)}.</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">{tr(actual.detalle)}.</p>
               </div>
               <BotonCerrar onClick={cerrar} />
             </header>
@@ -220,6 +220,7 @@ function Ventana({ seccion, enLista }: { seccion: IdSeccion; enLista: boolean })
                 {seccion === 'panel' && <SeccionPanel />}
                 {seccion === 'atajos' && <SeccionAtajos />}
                 {seccion === 'llaves' && <PanelLlaves />}
+                {seccion === 'google' && <SeccionGoogle />}
                 {seccion === 'voz' && <PanelVoz />}
                 {seccion === 'sinfiltro' && <PanelSinFiltro />}
                 {seccion === 'privacidad' && <SeccionPrivacidad />}

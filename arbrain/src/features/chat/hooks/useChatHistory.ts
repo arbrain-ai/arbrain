@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import { cacheSnapshot, getCachedSnapshot, isOnline } from '@/lib/local-first'
 import { alVolver, tocaLeerAhora } from '@/shared/lib/reposo'
 import type { MessageMetadata } from './useChat'
@@ -9,11 +9,10 @@ import { detectEndsQuestion } from '../lib/session-status'
 import { esDeArbrain } from '../lib/recientes-lista'
 import { tr } from '@/shared/i18n'
 import { aplicarCambioALista, EVENTO_CAMBIO_SESION, type CambioSesion } from '../lib/cambios-sesion'
-import { fijarHijosVivos, fijarTurnosActivos, suscribirTurnosActivos, versionTurnosActivos, type TurnoActivoDto, type HijoDto } from '../lib/turnos-activos'
+import { caducarHijos, fijarHijosVivos, fijarTurnosActivos, hijosVivos, suscribirTurnosActivos, turnosActivos, versionTurnosActivos, type TurnoActivoDto } from '../lib/turnos-activos'
 import { sonda } from '../lib/tts-probe'
-import type { Terminal } from '@/features/cabina/trabajos-modelo'
-import { fuenteFresca } from '@/features/cabina/datos'
-import { urlPanel } from '@/features/cabina/panel/datos'
+import { useTrabajosVigentes } from '@/features/cabina/useTrabajosVigentes'
+import { urlPanelLigero } from '@/features/cabina/panel/datos'
 
 export interface ChatSession {
   id: string
@@ -77,6 +76,9 @@ function sessionSort(a: ChatSession, b: ChatSession): number {
 
 // Cadencia del poll de turnos en curso (solo con la pestaña visible). Un request barato a la vez.
 const TURNOS_POLL_MS = 6_000
+// Sin turno ni hijo vivo, los hijos se releen cada 30 s (14 dic 2026, datos del iPhone): nacen de un turno, y el turno
+// lo trae /api/chat/active en el siguiente pulso de 6 s; con él, la cadencia vuelve a 6 s.
+const HIJOS_QUIETO_MS = 30_000
 
 /** Causa legible de una respuesta fallida: el `error` del servidor (ya en español) o el código. */
 export async function motivoDeFalla(res: Response): Promise<string> {
@@ -221,6 +223,17 @@ export function useChatHistory(account: ChatAccount = 'default', view: ChatHisto
   const loadSessionsRef = useRef(loadSessions)
   loadSessionsRef.current = loadSessions
   const turnosVersion = useSyncExternalStore(suscribirTurnosActivos, versionTurnosActivos, versionTurnosActivos)
+  // Misma foto que la píldora, sin esperar al journal para aplicar un fin o una pausa.
+  const { data: trabajos, leidoEn } = useTrabajosVigentes(view === 'chats' ? urlPanelLigero : null,
+    turnosActivos()?.size || hijosVivos()?.size ? TURNOS_POLL_MS : HIJOS_QUIETO_MS)
+  useLayoutEffect(() => {
+    if (trabajos && Array.isArray(trabajos.terminales)) {
+      if (fijarHijosVivos(trabajos.internas ?? [], leidoEn, trabajos.terminales, trabajos.preparando)) {
+        const refrescar = setTimeout(() => void loadSessionsRef.current({ silent: true }), 1_200)
+        return () => clearTimeout(refrescar)
+      }
+    } else caducarHijos()
+  }, [trabajos, leidoEn])
   useEffect(() => {
     if (view !== 'chats') return
     let vivo = true
@@ -235,14 +248,7 @@ export function useChatHistory(account: ChatAccount = 'default', view: ChatHisto
         if (!vivo) return
         const json = res.ok ? await res.json() as { available?: boolean; turns?: TurnoActivoDto[] } : null
         // available:false (daemon viejo o caído) = sin dato: lo anterior envejece y manda la heurística de la fila.
-        let cambio = fijarTurnosActivos(json?.available ? (json.turns ?? []) : null)
-        // Hijos del turno (subagentes y comandos en segundo plano): misma lectura que el Taller.
-        try {
-          // La misma lectura que el panel y el botón (datos.ts): si tiene menos de un pulso, no se pide otra.
-          const jt = await fuenteFresca<{ internas?: HijoDto[]; terminales?: Terminal[]; error?: string }>(urlPanel(false), TURNOS_POLL_MS)
-          if (!vivo) return
-          if (jt && !jt.error && Array.isArray(jt.internas ?? [])) cambio = fijarHijosVivos(jt.internas ?? [], Date.now(), Array.isArray(jt.terminales) ? jt.terminales : []) || cambio
-        } catch { /* sin lectura: caduca sola */ }
+        const cambio = fijarTurnosActivos(json?.available ? (json.turns ?? []) : null)
         if (cambio) {
           clearTimeout(refrescar)
           refrescar = setTimeout(() => { if (vivo) void loadSessionsRef.current({ silent: true }) }, 1_200)

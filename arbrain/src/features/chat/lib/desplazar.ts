@@ -50,6 +50,19 @@ export function usarMarcador(escala: number, posicion: string): boolean {
   return Math.abs(escala - 1) > 0.001 && posicion !== 'static'
 }
 
+// Dónde dejó la app cada contenedor la última vez que lo desplazó por código (21 dic 2026). Quien escucha `scroll` no
+// puede saber si lo movió un dedo o el programa: el evento llega después y sin autor. Con esto sí.
+const escritos = new WeakMap<HTMLElement, { top: number; t: number }>()
+const anotar = (el: HTMLElement) => { escritos.set(el, { top: el.scrollTop, t: typeof performance === 'undefined' ? 0 : performance.now() }) }
+/** Margen entre la escritura y su evento `scroll`, que el navegador entrega en el cuadro siguiente. */
+export const ECO_SCROLL_MS = 300
+
+/** ¿La posición actual de `el` es la que el programa acaba de escribir con `fijarScroll`? */
+export function escritoPorElPrograma(el: HTMLElement, ahora = typeof performance === 'undefined' ? 0 : performance.now()): boolean {
+  const e = escritos.get(el)
+  return !!e && ahora - e.t <= ECO_SCROLL_MS && Math.abs(el.scrollTop - e.top) <= 1.5
+}
+
 /** Lleva `el.scrollTop` a `top`, al instante, sin desincronizar el compositor de WKWebView. */
 export function fijarScroll(el: HTMLElement, top: number) {
   limpiarMarcadores(el) // un marcador viejo infla el scrollHeight aunque no haya nada que mover
@@ -57,6 +70,7 @@ export function fijarScroll(el: HTMLElement, top: number) {
   if (Math.abs(el.scrollTop - destino) < 0.5) return
   if (typeof el.scrollIntoView !== 'function' || !usarMarcador(escalaDePagina(), getComputedStyle(el).position)) {
     el.scrollTop = destino
+    anotar(el)
     return
   }
   // El marcador vive SOLO durante el salto (13 oct 2026). Dejado en el hilo es una trampa: es `position:absolute` con
@@ -74,6 +88,7 @@ export function fijarScroll(el: HTMLElement, top: number) {
     m.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' as ScrollBehavior })
   } finally {
     m.remove()
+    anotar(el)
   }
 }
 
@@ -92,11 +107,17 @@ export function curvaDeslizar(t: number): number {
 
 const enCurso = new WeakMap<HTMLElement, () => void>()
 
+/** ¿Hay un desplazamiento suave en curso en este contenedor? Quien sigue el final espera a que llegue. */
+export function deslizando(el: HTMLElement): boolean {
+  return enCurso.has(el)
+}
+
 /**
  * Desplazamiento suave propio hasta `top`. Se cancela solo si Daniel mueve el hilo (rueda, toque, tecla o clic):
  * su mano manda. Un desplazamiento nuevo sobre el mismo contenedor reemplaza al anterior.
  */
-export function deslizarScroll(el: HTMLElement, top: number, ms = 280, alTerminar?: () => void) {
+export function deslizarScroll(el: HTMLElement, top: number, ms = 280, alTerminar?: () => void,
+  avanzar: (el: HTMLElement, top: number) => boolean | void = fijarScroll) {
   enCurso.get(el)?.()
   const desde = el.scrollTop
   const hasta = acotarScroll(top, el.scrollHeight, el.clientHeight)
@@ -115,7 +136,8 @@ export function deslizarScroll(el: HTMLElement, top: number, ms = 280, alTermina
   enCurso.set(el, parar)
   const paso = () => {
     const t = (performance.now() - t0) / ms
-    fijarScroll(el, desde + (hasta - desde) * curvaDeslizar(t))
+    // El chat puede ceder a la barra incluso sin eventos de puntero ni rueda.
+    if (avanzar(el, desde + (hasta - desde) * curvaDeslizar(t)) === false) return parar()
     if (t < 1) raf = requestAnimationFrame(paso)
     else { parar(); alTerminar?.() }
   }
@@ -135,7 +157,12 @@ export function deslizarScroll(el: HTMLElement, top: number, ms = 280, alTermina
 export function anclarElemento(scroller: HTMLElement, el: HTMLElement): () => void {
   if (typeof ResizeObserver === 'undefined') return () => {}
   const k = escalaRect(scroller)
-  const enContenido = () => el.getBoundingClientRect().top / k + scroller.scrollTop
+  // Dentro del hilo, no en la pantalla (21 dic 2026): se descuenta el borde superior del contenedor. Sin eso, un hilo
+  // que solo cambia de sitio (en el teléfono baja 44 px cuando la fila de pestañas del panel aparece encima) se leía
+  // como si lo de arriba hubiera crecido, y el ancla corría el scroll esos 44 px. Con zoom 120 % en Chromium los
+  // mensajes cambian de alto por redondeo al mover la caja, el observador se dispara y el párrafo en pausa quedaba
+  // 53 px arriba al volver del Taller.
+  const enContenido = () => (el.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / k + scroller.scrollTop
   const pos0 = enContenido()
   const entradas = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
   const ro = new ResizeObserver(() => {
@@ -152,4 +179,42 @@ export function anclarElemento(scroller: HTMLElement, el: HTMLElement): () => vo
   for (const c of Array.from(scroller.children)) ro.observe(c)
   for (const m of Array.from(scroller.querySelectorAll('[data-msg-id]'))) ro.observe(m)
   return soltar
+}
+
+export function cancelarDeslizamiento(el: HTMLElement) {
+  enCurso.get(el)?.()
+}
+
+/** El gesto llega antes del scroll asíncrono. Un toque de selección o una tecla
+ * del lector no son órdenes de seguir el fondo. El dedo mueve el papel al revés. */
+export function observarDireccion(el: HTMLElement, mover: (abajo: boolean, hastaElFinal?: boolean) => void) {
+  let y: number | undefined
+  const inicio = (e: TouchEvent) => { y = e.touches[0]?.clientY }
+  const dedo = (e: TouchEvent) => {
+    const anterior = y
+    inicio(e)
+    if (e.touches.length === 1 && anterior != null && y != null && y !== anterior) mover(y < anterior)
+  }
+  const rueda = (e: WheelEvent) => {
+    if (!e.ctrlKey && e.deltaY) mover(e.deltaY > 0)
+  }
+  const tecla = (e: KeyboardEvent) => {
+    // «Fin» reactiva el seguimiento antes del scroll nativo. Una tecla
+    // despachada por código no desplaza el hilo ni debe dar esa orden.
+    if (!e.isTrusted || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey ||
+        (e.target instanceof Element && e.target.closest('textarea,input,select,button,[contenteditable]'))) return
+    if (['PageUp', 'Home', 'ArrowUp'].includes(e.key)) mover(false)
+    if (['PageDown', 'End', 'ArrowDown'].includes(e.key)) mover(true, e.key === 'End')
+    if (e.key === ' ') mover(!e.shiftKey)
+  }
+  el.addEventListener('wheel', rueda, { passive: true })
+  el.addEventListener('touchstart', inicio, { passive: true })
+  el.addEventListener('touchmove', dedo, { passive: true })
+  el.addEventListener('keydown', tecla)
+  return () => {
+    el.removeEventListener('wheel', rueda)
+    el.removeEventListener('touchstart', inicio)
+    el.removeEventListener('touchmove', dedo)
+    el.removeEventListener('keydown', tecla)
+  }
 }

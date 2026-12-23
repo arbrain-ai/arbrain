@@ -52,7 +52,7 @@ export function compactDelivery<T extends Record<string, unknown>>(payload: T, b
 
   // 1) Cada campo largo a 16 KB (capturas en base64, salidas de comandos, lecturas de archivos).
   let next = { ...payload, runtimeSnapshot: { ...snapshot,
-    ...(['tools', 'items', 'tasks', 'questions'] as const).reduce((acc, key) => (snapshot[key] === undefined ? acc : { ...acc, [key]: clipDeep(snapshot[key], FIELD_CAP) }), {}),
+    ...(['tools', 'items', 'tasks', 'questions', 'cronologia'] as const).reduce((acc, key) => (snapshot[key] === undefined ? acc : { ...acc, [key]: clipDeep(snapshot[key], FIELD_CAP) }), {}),
     ...(typeof snapshot.thinking === 'string' ? { thinking: clip(snapshot.thinking, THINKING_CAP) } : {}),
     deliveryTrimmed: mark('campos') } } as T
   if (bytes(next) <= budget) return { payload: next, trimmed: true, originalBytes, bytes: bytes(next), stage: 'campos' }

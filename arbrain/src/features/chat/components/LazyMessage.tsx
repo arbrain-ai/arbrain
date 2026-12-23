@@ -1,5 +1,7 @@
 'use client'
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { ChatMessage } from '../hooks/useChat'
+import { plegarTurno } from '../lib/rastro'
 import { stripThinking } from './MarkdownMessage'
 import { sonda } from '../lib/tts-probe'
 
@@ -23,16 +25,21 @@ export const LazyMessage = memo(function LazyMessage({
   eager = false,
   children,
 }: {
-  /** Contenido crudo del mensaje — el placeholder lo pinta plano. */
-  text: string
+  /** El turno diferido reserva espacio solo para la respuesta. */
+  text: string | ChatMessage
   /** Cola de la conversación: se pinta completo desde el inicio. Va por prop y no cambiando la envoltura (5 nov 2026):
    *  `eager ? bubble : <LazyMessage>` REMONTABA el mensaje al salir de la cola (llega otro turno), y con él sus vistas de
    *  la Cabina, que volvían a cargarse y encogían el hilo. Una vez montado, montado se queda. */
   eager?: boolean
   children: ReactNode
 }) {
+  const largo = typeof text === 'string' ? text.length : text.content.length
   const ref = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(eager)
+  const resumen = useMemo(() => {
+    if (mounted) return ''
+    return stripThinking(typeof text === 'string' ? text : plegarTurno(text).respuesta)
+  }, [mounted, text])
   useEffect(() => { if (eager && !mounted) setMounted(true) }, [eager, mounted])
 
   useEffect(() => {
@@ -43,7 +50,7 @@ export const LazyMessage = memo(function LazyMessage({
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           // Sospechoso: materializar un mensaje = parseo markdown + highlight + widgets.
-          sonda.mark(`lazy-mount(${text.length}c)`)
+          sonda.mark(`lazy-mount(${largo}c)`)
           setMounted(true)
           io.disconnect()
         }
@@ -75,7 +82,7 @@ export const LazyMessage = memo(function LazyMessage({
       ref={ref}
       className="chat-serif px-1 py-2 text-[15px] leading-relaxed text-foreground/60 whitespace-pre-wrap break-words"
     >
-      {stripThinking(text)}
+      {resumen}
     </div>
   )
 })

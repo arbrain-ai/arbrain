@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Options, Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { ClaudeRuntimePool, type ClaudeTurnScope } from './claude-pool.js'
+import { ClaudeRuntimePool, LIVE_APPLY_AFTER_MS, LIVE_APPLY_TIMEOUT_MS, MAX_BACKGROUND_WAIT_MS, type ClaudeTurnScope } from './claude-pool.js'
 import type { ClaudeInteractiveSession, ClaudeBackgroundEvent } from './claude-session.js'
 const scope = { owner: 'owner', account: 'default', conversationId: 'chat', turnId: 'turn' }
 const drain = async (events: AsyncIterable<SDKMessage>) => { const out = []; for await (const e of events) out.push(e); return out }
@@ -149,4 +149,113 @@ describe('mensajes mientras hay tareas de fondo (2 oct)', () => {
     expect(f.pool.busy).toBe(false)
     f.pool.close()
   })
+})
+
+describe('espera acotada tras un Stop (22 dic: grep a fondo a los 120 s, Stop 3 s después, cambio de esfuerzo)', () => {
+  const viejo = { model: 'claude-opus-5-6', effort: 'max' as const }, nuevo = { model: 'claude-opus-5-6', effort: 'medium' as const }
+  type Vivo = { hasBackgroundWork: boolean; busy: boolean; query: unknown }
+  /** Proceso vivo con una tarea que nunca termina y un Query que confirma lo que se le aplica. */
+  async function trabado(query?: Record<string, unknown>) {
+    const f = fixture(), applied = { model: 'claude-opus-5-6', effort: 'max' }
+    await drain(f.pool.open(scope, viejo, 'corre un grep', () => {}).events)
+    const live = f.created[0].session as unknown as Vivo
+    live.hasBackgroundWork = true
+    const control = {
+      setModel: vi.fn(async (model: string) => { applied.model = model }),
+      applyFlagSettings: vi.fn(async (s: { effortLevel: string }) => { applied.effort = s.effortLevel }),
+      getSettings: vi.fn(async () => ({ applied })), ...query,
+    }
+    live.query = control
+    return { ...f, live, control }
+  }
+  const conReloj = async (run: () => Promise<void>) => { vi.useFakeTimers(); try { await run() } finally { vi.useRealTimers() } }
+
+  it('aplica el esfuerzo al proceso vivo y envía el mensaje sin matar la tarea', () => conReloj(async () => {
+    const f = await trabado()
+    const salida = drain(f.pool.open({ ...scope, turnId: 'second' }, nuevo, 'sigue', () => {}).events)
+    await vi.advanceTimersByTimeAsync(LIVE_APPLY_AFTER_MS - 1_000)
+    expect(f.control.applyFlagSettings).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await salida).at(-1)).toMatchObject({ type: 'result' })
+    expect(f.control.applyFlagSettings).toHaveBeenCalledWith({ effortLevel: 'medium' })
+    expect(f.control.setModel).not.toHaveBeenCalled() // el modelo ya era el mismo
+    expect(f.created).toHaveLength(1); expect(f.created[0].session.close).not.toHaveBeenCalled()
+    // La reserva quedó libre y el siguiente mensaje con la misma configuración entra directo.
+    await drain(f.pool.open({ ...scope, turnId: 'third' }, nuevo, 'otro', () => {}).events)
+    expect(f.control.applyFlagSettings).toHaveBeenCalledOnce(); expect(f.created).toHaveLength(1)
+    f.live.hasBackgroundWork = false
+    expect(f.pool.busy).toBe(false)
+    f.pool.close()
+  }))
+  it('no cambia el modelo a media respuesta espontánea: espera a que termine', () => conReloj(async () => {
+    const f = await trabado(); f.live.busy = true
+    const salida = drain(f.pool.open({ ...scope, turnId: 'second' }, nuevo, 'sigue', () => {}).events)
+    await vi.advanceTimersByTimeAsync(LIVE_APPLY_AFTER_MS * 3)
+    expect(f.control.applyFlagSettings).not.toHaveBeenCalled()
+    f.live.busy = false
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await salida).at(-1)).toMatchObject({ type: 'result' })
+    f.pool.close()
+  }))
+  it.each([
+    ['el CLI rechaza', { applyFlagSettings: vi.fn(async () => { throw new Error('no') }) }],
+    ['el CLI confirma otro esfuerzo', { getSettings: vi.fn(async () => ({ applied: { model: 'claude-opus-5-6', effort: 'high' } })) }],
+    ['el CLI no contesta', { getSettings: vi.fn(() => new Promise<never>(() => {})) }],
+  ])('si %s, no envía con la configuración equivocada: al terminar la tarea reemplaza y retoma', (_caso, query) => conReloj(async () => {
+    const f = await trabado(query)
+    const turno = vi.spyOn(f.created[0].session, 'turn')
+    const salida = drain(f.pool.open({ ...scope, turnId: 'second' }, nuevo, 'sigue', () => {}).events)
+    await vi.advanceTimersByTimeAsync(LIVE_APPLY_AFTER_MS + LIVE_APPLY_TIMEOUT_MS + 5_000)
+    expect(turno).not.toHaveBeenCalled(); expect(f.created[0].session.close).not.toHaveBeenCalled()
+    f.live.hasBackgroundWork = false
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await salida).at(-1)).toMatchObject({ type: 'result' })
+    expect(f.created[1].options).toMatchObject({ effort: 'medium', resume: 'native-0' })
+    f.pool.close()
+  }))
+  it.each([
+    ['otra opción', { ...nuevo, cwd: '/otra' }, false], ['otra sesión nativa', { ...nuevo, resume: 'native-otra' }, false], ['una edición', nuevo, true],
+  ])('con %s nunca entra al proceso vivo; al tope falla en claro, sin matar la tarea y soltando la reserva', (_caso, options, fresh) => conReloj(async () => {
+    const f = await trabado()
+    const fallo = drain(f.pool.open({ ...scope, turnId: 'second' }, options, 'sigue', () => {}, fresh).events).then(() => null, (e: Error) => e)
+    await vi.advanceTimersByTimeAsync(MAX_BACKGROUND_WAIT_MS - 5_000)
+    expect(() => f.pool.open({ ...scope, turnId: 'third' }, nuevo, 'otro', () => {})).toThrow('ejecutando')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await fallo)?.message).toContain('no se envió')
+    expect(f.control.setModel).not.toHaveBeenCalled(); expect(f.control.applyFlagSettings).not.toHaveBeenCalled()
+    expect(f.created).toHaveLength(1); expect(f.created[0].session.close).not.toHaveBeenCalled()
+    f.live.hasBackgroundWork = false
+    expect(f.pool.busy).toBe(false)
+    f.pool.close()
+  }))
+  it('un modelo distinto se cambia primero y el esfuerzo después', () => conReloj(async () => {
+    const f = await trabado()
+    const salida = drain(f.pool.open({ ...scope, turnId: 'second' }, { model: 'claude-sonnet-5-5', effort: 'high' }, 'sigue', () => {}).events)
+    await vi.advanceTimersByTimeAsync(LIVE_APPLY_AFTER_MS + 1_000)
+    expect((await salida).at(-1)).toMatchObject({ type: 'result' })
+    expect(f.control.setModel).toHaveBeenCalledWith('claude-sonnet-5-5')
+    expect(f.control.setModel.mock.invocationCallOrder[0]).toBeLessThan(f.control.applyFlagSettings.mock.invocationCallOrder[0])
+    f.pool.close()
+  }))
+  it.each(['vence', 'se cancela'])('si %s entre setModel y applyFlagSettings, no manda el segundo cambio aunque el primero conteste tarde', caso => conReloj(async () => {
+    let contestar: () => void = () => {}
+    const f = await trabado({ setModel: vi.fn(() => new Promise<void>(resolve => { contestar = resolve })) }), abort = new AbortController()
+    const turno = vi.spyOn(f.created[0].session, 'turn')
+    const fallo = drain(f.pool.open({ ...scope, turnId: 'second' }, { model: 'claude-sonnet-5-5', effort: 'high', abortController: abort }, 'sigue', () => {}).events).then(() => null, (e: Error) => e)
+    await vi.advanceTimersByTimeAsync(LIVE_APPLY_AFTER_MS + 1_000)
+    expect(f.control.setModel).toHaveBeenCalledOnce()
+    if (caso === 'vence') await vi.advanceTimersByTimeAsync(LIVE_APPLY_TIMEOUT_MS)
+    else { abort.abort(); await vi.advanceTimersByTimeAsync(0) }
+    contestar()
+    await vi.advanceTimersByTimeAsync(MAX_BACKGROUND_WAIT_MS)
+    expect((await fallo)?.message).toContain(caso === 'vence' ? 'no se envió' : 'Cancelado')
+    expect(f.control.applyFlagSettings).not.toHaveBeenCalled(); expect(turno).not.toHaveBeenCalled()
+    expect(f.created[0].session.close).not.toHaveBeenCalled()
+    f.live.hasBackgroundWork = false
+    expect(f.pool.busy).toBe(false)
+    // El proceso quedó a medias: ni con la configuración original se reutiliza; se reemplaza y retoma la sesión.
+    await drain(f.pool.open({ ...scope, turnId: 'third' }, viejo, 'otro', () => {}).events)
+    expect(f.created).toHaveLength(2); expect(f.created[1].options).toMatchObject({ effort: 'max', resume: 'native-0' })
+    f.pool.close()
+  }))
 })

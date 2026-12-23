@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = resolve(aqui, '..')
 const fuente = join(raiz, 'server', 'manos-casa')
-const destino = join(raiz, 'src-tauri', 'resources', 'manos')
+const recursosTauri = join(raiz, 'src-tauri', 'resources', 'manos')
 export const BUNDLE_ID_CLIENTE = 'ai.arbrain.manos.cliente'
 export const NOMBRE_CLIENTE = 'ArbrainManos'  // el nombre que citan Ajustes y el primer arranque (features/permisos)
 const MINIMO_MACOS = '14.0'
@@ -66,8 +66,11 @@ function correr(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { stdio: 'inherit', ...opts })
 }
 
-export function empaquetarManosMac({ triple = process.env.ARBRAIN_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE || '' } = {}) {
-  rmSync(destino, { recursive: true, force: true })
+export function empaquetarManosMac({ triple = process.env.ARBRAIN_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE || '', daemon } = {}) {
+  // El supervisor construye en un daemon temporal nuevo. No borra ni reutiliza recursos de escritorio.
+  const destino = daemon ? join(daemon, 'manos') : recursosTauri
+  if (daemon && existsSync(destino)) throw new Error('La carpeta de manos del daemon debe ser nueva.')
+  if (!daemon) rmSync(recursosTauri, { recursive: true, force: true })
   mkdirSync(destino, { recursive: true })
   const esMac = triple ? triple.endsWith('apple-darwin') : process.platform === 'darwin'
   if (!esMac || process.platform !== 'darwin') {
@@ -87,7 +90,10 @@ export function empaquetarManosMac({ triple = process.env.ARBRAIN_TARGET_TRIPLE 
   const exe = join(binario, 'ManosCasa')
   if (!existsSync(exe)) throw new Error(`[manos] swift no dejó ${exe}`)
 
-  const version = JSON.parse(readFileSync(join(raiz, 'src-tauri', 'tauri.conf.json'), 'utf8')).version
+  const version = daemon
+    ? readFileSync(join(raiz, '..', 'VERSION'), 'utf8').trim()
+    : JSON.parse(readFileSync(join(raiz, 'src-tauri', 'tauri.conf.json'), 'utf8')).version
+  if (daemon && !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('VERSION del programa inválida')
   const app = join(destino, 'ArbrainManos.app')
   mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true })
   mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true })

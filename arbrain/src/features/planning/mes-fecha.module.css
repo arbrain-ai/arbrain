@@ -1,0 +1,54 @@
+/* El menú de la fecha (22 dic 2026): un mes propio bajo la barra. Morado = lo que se está viendo; ámbar = hoy (los mismos papeles que en
+   el resto del calendario). Ancho y alto medidos contra el calendario: nunca sale del panel. */
+.menu { position: absolute; z-index: 40; left: 8px; top: calc(100% - 2px); width: min(292px, calc(100% - 16px)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 8px;
+  display: flex; flex-direction: column; border-radius: 14px; background: var(--surface-elevated, var(--surface)); color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--plan-line), 0 18px 44px -14px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.5); animation: abreMes 180ms cubic-bezier(.16, 1, .3, 1); transform-origin: 80px 0; }
+.menu:focus { outline: none; }
+:global(.dark) .menu { background: var(--l-gris-4, var(--card)); }
+@keyframes abreMes { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+
+.cabeza { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 2px 4px; }
+.cabeza strong { font-size: 14px; font-weight: 650; letter-spacing: -.2px; }
+.cabeza strong::first-letter { text-transform: uppercase; }
+.flecha { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: background 120ms, color 120ms; }
+.flecha:hover { background: var(--card-hover); color: var(--foreground); }
+
+.rejilla { flex: none; display: flex; flex-direction: column; gap: 2px; }
+.fila { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.fila > span { padding: 2px 0 4px; text-align: center; font-size: 10.5px; font-weight: 650; text-transform: uppercase; color: var(--muted); }
+/* El tramo de la Semana es una banda continua; cada día, un círculo encima. */
+.celda { display: grid; place-items: center; height: 32px; }
+.celda[data-elegido] { background: color-mix(in srgb, var(--primary) 13%, transparent); }
+.celda[data-elegido]:first-child, .celda[data-inicio] { border-top-left-radius: 16px; border-bottom-left-radius: 16px; }
+.celda[data-elegido]:last-child, .celda[data-fin] { border-top-right-radius: 16px; border-bottom-right-radius: 16px; }
+.celda[data-inicio][data-fin] { background: transparent; }
+.celda button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--foreground);
+  font: inherit; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; transition: background 120ms, color 120ms; }
+.celda button:hover { background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+.celda button[data-fuera] { color: color-mix(in srgb, var(--muted) 72%, transparent); }
+.celda button[aria-current=date] { font-weight: 750; color: color-mix(in srgb, var(--l-tinta-ambar, var(--gold-dark, var(--gold))) 78%, var(--l-gris-0, #000)); box-shadow: inset 0 0 0 1.5px var(--l-borde-ambar, var(--gold)); }
+:global(.dark) .celda button[aria-current=date] { color: var(--l-tinta-ambar, var(--gold-bright, var(--gold))); }
+/* Un solo día elegido: el círculo lleno de la marca. Si además es hoy, conserva su aro ámbar por fuera. */
+.celda[data-inicio][data-fin] button { background: var(--primary); color: var(--l-gris-16, #fff); font-weight: 700; }
+.celda[data-inicio][data-fin] button[aria-current=date] { color: var(--l-gris-16, #fff); box-shadow: 0 0 0 1.5px var(--surface-elevated, var(--surface)), 0 0 0 3px var(--l-borde-ambar, var(--gold)); width: 28px; height: 28px; }
+.menu button:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 1px; }
+
+.vistas { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--plan-line); }
+.vistas button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--foreground);
+  font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap; cursor: pointer; transition: background 120ms; }
+.vistas button:hover { background: var(--card-hover); }
+.vistas button[aria-pressed=true] { color: var(--l-tinta-morado, var(--primary)); background: color-mix(in srgb, var(--primary) 10%, transparent); font-weight: 650; }
+.vistas kbd { min-width: 16px; padding: 0 3px; border: 1px solid var(--plan-line); border-radius: 4px; font: inherit; font-size: 10px; line-height: 15px; text-align: center; color: var(--muted); }
+
+/* Con el dedo: días y botones más altos, sin letras de teclado. */
+@media (pointer: coarse) {
+  .celda { height: 38px; }
+  .celda[data-elegido]:first-child, .celda[data-inicio] { border-top-left-radius: 19px; border-bottom-left-radius: 19px; }
+  .celda[data-elegido]:last-child, .celda[data-fin] { border-top-right-radius: 19px; border-bottom-right-radius: 19px; }
+  .celda button { width: 38px; height: 38px; font-size: 15px; }
+  .celda[data-inicio][data-fin] button[aria-current=date] { width: 34px; height: 34px; }
+  .flecha { width: 40px; height: 40px; }
+  .vistas button { height: 40px; font-size: 14px; }
+  .vistas kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }

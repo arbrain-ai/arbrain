@@ -99,7 +99,8 @@ export async function updateSession(request: NextRequest) {
   // Not authenticated → login (preserve return URL)
   if (!isPublicRoute && !user) {
     const loginUrl = new URL('/login', request.url)
-    const returnTo = request.nextUrl.pathname
+    const returnTo = request.nextUrl.pathname === '/estrategia' && request.nextUrl.searchParams.get('vista') === 'decada'
+      ? '/estrategia?vista=decada' : request.nextUrl.pathname
     if (returnTo && returnTo !== '/') {
       loginUrl.searchParams.set('next', returnTo)
     }

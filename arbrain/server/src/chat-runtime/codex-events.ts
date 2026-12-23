@@ -30,6 +30,8 @@ export type RuntimeUpdate =
   | { type: 'progress'; itemId: string; message: string }
   | { type: 'terminal'; status: RuntimeTurnSnapshot['status']; error: string | null }
   | { type: 'warning'; message: string }
+  /** Resultado del ciclo de `/compact` (codex-compact.ts): lo guarda el snapshot del turno para cerrar el lazo después. */
+  | { type: 'compaction'; resultado: import('./codex-compact.js').ResultadoCompactacion }
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
