@@ -80,5 +80,15 @@ export function recibirCompartido(r: RespuestaCompartido | undefined) {
   } else activaRev = r.activaRev
 }
 
+/**
+ * Espera el primer contacto de esta carga con el Studio (o `topeMs`). En un teléfono o un navegador ese contacto adopta el panel
+ * guardado tal cual (basePrimerContacto), así que lo que se abre un instante antes se pierde: la novedad del manual en Chrome
+ * (23 dic 2026). Lo que la app abre sola al cargar espera aquí; en el escritorio no hacía falta, su panel suma.
+ */
+export async function trasPrimerContacto(topeMs = 6000): Promise<void> {
+  const t0 = Date.now()
+  while (!base && Date.now() - t0 < topeMs) await new Promise(r => setTimeout(r, 100))
+}
+
 /** Solo para pruebas: olvida lo acordado (como una app recién abierta). */
 export function reiniciarCompartido() { base = null; rev = 0; activaRev = 0; activaLocal = null; activaSabida = null; rechazadoPorError = null }

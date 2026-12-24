@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import type { PlanTour } from '../lib/tour'
+import { trasPrimerContacto } from '@/features/cabina/panel/compartido'
 import { mostrarDestino } from '../lib/tour-mostrar'
 import { tr } from '@/shared/i18n'
 import { trNodos } from '@/shared/i18n'
@@ -45,7 +46,8 @@ export function BarraTour({ sesionId, onMensaje, onEnCurso }: {
     if (!destino) return
     q.delete('mostrar')
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${q.size ? `?${q}` : ''}${window.location.hash}`)
-    mostrarDestino(destino)
+    // En un navegador, el primer latido del panel adopta el guardado y se llevaría la pestaña: se abre justo después.
+    void trasPrimerContacto().then(() => { mostrarDestino(destino) })
   }, [])
 
   const pedir = useCallback(async (accion: 'siguiente' | 'pausar' | 'saltar') => {

@@ -54,7 +54,7 @@ test('las tres puertas y Levy abren el mismo archivo, y el panel lo sabe pintar'
   // Nacida en una conversación nueva, la novedad llega a ella con su destino y ahí abre su panel (no tendría «Muéstramelo»).
   const recorrido = leer('src/features/primer-arranque/components/BarraTour.tsx')
   assert.match(recorrido, /window\.location\.replace\(`\/chat\?session=[^`]*`&mostrar=\$\{encodeURIComponent\(destino\)\}`/)
-  assert.match(recorrido, /q\.get\('mostrar'\)[\s\S]{0,300}q\.delete\('mostrar'\)[\s\S]{0,300}mostrarDestino\(destino\)/)
+  assert.match(recorrido, /q\.get\('mostrar'\)[\s\S]{0,300}q\.delete\('mostrar'\)[\s\S]{0,400}trasPrimerContacto\(\)\.then\(\(\) => \{ mostrarDestino\(destino\) \}\)/)
   // El libro del pie de la barra: Ayuda para el alumno; la biblioteca del autor sigue sin viajar.
   const barra = leer('src/shared/components/AccionesBarra.tsx')
   assert.match(barra, /\{esEdicionCliente\(\) \? <button[\s\S]{0,400}data-ayuda-cerebro/)

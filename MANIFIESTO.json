@@ -1,11 +1,11 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "60a00b3cfa9e6935cb6aa69a9018ebce827895bd",
-    "commit": "60a00b3cfa9e6935cb6aa69a9018ebce827895bd",
-    "fecha": "2026-12-23T17:03:16-06:00"
+    "ref": "cde46a13c841650a5fc1e714814c4f4738f14d30",
+    "commit": "cde46a13c841650a5fc1e714814c4f4738f14d30",
+    "fecha": "2026-12-23T18:35:08-06:00"
   },
-  "version": "0.2.35",
+  "version": "0.2.36",
   "allowlist": {
     "ruta": "docs/builds/empaquetado-2026-10-11/allowlist.yaml",
     "sha256": "eee61beda1f9f5b0d6b37bc99d39cdea878b831b7988341895205d3b609a54f4"
@@ -1617,8 +1617,8 @@
       "origen": "arbrain/empaquetado/ci/github/firmas-permitidas"
     },
     ".github/workflows/actualizar.yml": {
-      "sha256": "044e8f1ffeb2f884bbea087e739e59475c7fa505af4fe5a5402d07c7e9a8d1dd",
-      "bytes": 4040,
+      "sha256": "11d4566f63ad4dcbc07e4297e40f7fc0dab30b47103ecdb164e5c17af11bad03",
+      "bytes": 4049,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/workflows/actualizar.yml"
     },
@@ -1705,14 +1705,14 @@
       "origen": "allowlist:enlaces"
     },
     "CAPAS.json": {
-      "sha256": "b6d16cc21ee9faaace740a0755ca080007c00f42d6bfa9659e302be72a76390d",
+      "sha256": "c4e946d4e98c83b03663cff25365f3967fe4c5870bd824701b8e832474cb24be",
       "bytes": 1657,
       "modo": "644",
       "origen": "distribucion:CAPAS.json"
     },
     "CHANGELOG.md": {
-      "sha256": "2a0253e3c03e6c965c555abce3ac72ffa1b44ae24f5c28d7bfccea8c0be83c9c",
-      "bytes": 109645,
+      "sha256": "79aabcb2c47c018933d1cdeea0c69475e45560cef8cddca2231e54597d48080e",
+      "bytes": 110287,
       "modo": "644",
       "origen": "distribucion:CHANGELOG.md"
     },
@@ -1765,7 +1765,7 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/TELEFONO.plantilla.md"
     },
     "VERSION": {
-      "sha256": "4729b6e0d7cf6b0e128f941a328d761e7412082977d2971b601c6535753e783a",
+      "sha256": "8f3d87ebe1ab258b499ab9a8f288ce4a81e474218fb5d9075f102cd14cb8ab3b",
       "bytes": 7,
       "modo": "644",
       "origen": "distribucion:VERSION"
@@ -12601,8 +12601,8 @@
       "origen": "arbrain/src/features/cabina/panel/compartido-puro.ts"
     },
     "arbrain/src/features/cabina/panel/compartido.ts": {
-      "sha256": "9e6b1e328a7444895a4c4720908f3c2be98cff256a16553dae46ccb11473e9f5",
-      "bytes": 4697,
+      "sha256": "e1da9cdaae4ba606c5cb6320d3d3cc5c85edb44a7adffaaa7019b0f68281ee90",
+      "bytes": 5266,
       "modo": "644",
       "origen": "arbrain/src/features/cabina/panel/compartido.ts"
     },
@@ -18925,8 +18925,8 @@
       "origen": "arbrain/src/features/planning/zonas.ts"
     },
     "arbrain/src/features/primer-arranque/components/BarraTour.tsx": {
-      "sha256": "b9e14c7ba04597644463e44332a45d482a6471bff95fa6ee0ae9949435be21d8",
-      "bytes": 6630,
+      "sha256": "67d6aad27fbc3ff6e7b3fe026c6462ea4c090ef7a8baaeaf34370619c0b78b7d",
+      "bytes": 6866,
       "modo": "644",
       "origen": "arbrain/src/features/primer-arranque/components/BarraTour.tsx"
     },
@@ -22867,8 +22867,8 @@
       "origen": "arbrain/tests/edicion/legal-2026-10-31.test.ts"
     },
     "arbrain/tests/edicion/manual-cerebro.test.ts": {
-      "sha256": "2ec1bc3aad43d6aaead9098549f7871a42a22612b848e31b08a4f424cb194dd9",
-      "bytes": 7483,
+      "sha256": "21200d490011fd6980b710eaf0e82e796188fc4bcb0d9f1b9878ee6b11a9091f",
+      "bytes": 7529,
       "modo": "644",
       "origen": "arbrain/tests/edicion/manual-cerebro.test.ts"
     },
@@ -23521,8 +23521,8 @@
       "origen": "arbrain/tests/panel/columna-lateral.test.ts"
     },
     "arbrain/tests/panel/compartido-sincronia.test.ts": {
-      "sha256": "e0e426068de53e9e15571c8c02621e72de802cfc65d06bb786a621d9a796783a",
-      "bytes": 7034,
+      "sha256": "76d41fe92ef8c3f7a09b754fce92264273704feb090447dec84bdba8a51c8ba0",
+      "bytes": 8695,
       "modo": "644",
       "origen": "arbrain/tests/panel/compartido-sincronia.test.ts"
     },

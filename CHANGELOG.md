@@ -4,6 +4,17 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.36 · 23 dic 2026 · El manual se abre también en el navegador
+
+**Qué trae**
+
+- **La novedad del manual ya lo abre siempre.** Si usas Arbrain en Chrome u otro navegador, Levy te decía que acababa de abrir el
+  manual y tu panel seguía en el Calendario. Fue un error nuestro de la 0.2.35. En la app de escritorio sí se abría.
+- Todo lo de la 0.2.35, aquí abajo: el manual interactivo de tu cerebro, Levy como tu tutor y una pieza de seguridad para Windows.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Al terminar, abre una conversación nueva y dile «analiza
+cómo funciona mi cerebro artificial».
+
 ## v0.2.35 · 23 dic 2026 · Levy te enseña cómo funciona tu cerebro
 
 **Qué trae**

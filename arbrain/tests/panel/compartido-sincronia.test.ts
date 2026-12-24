@@ -122,3 +122,38 @@ test('una vista que este aparato no conoce no se cierra para todos', async () =>
   assert.deepEqual(studio.leerCompartido(dir).fijadas.map(f => f.id).sort(), ['cal', 'mano-salud'])
 })
 
+// 23 dic 2026: en Chrome, la novedad de la 0.2.35 decía «te acabo de abrir un manual» y el panel quedaba en el Calendario.
+test('navegador recién cargado: lo que se abre antes del primer contacto se pierde; tras esperarlo, se queda', async () => {
+  const { trasPrimerContacto } = await import('../../src/features/cabina/panel/compartido')
+  const manual = { vista: 'documento', ruta: 'arbrain/cerebro/manuales/anatomia.html' } as never
+  const cargar = async () => {
+    const m = await montar()
+    m.otro(() => ({ fijadas: [fij('mano-cal', 'calendario')] as never, orden: ['mano-cal'] }))
+    m.usePanelFijadas.setState({ fijadas: [fij('mano-cal', 'calendario')] as never, orden: ['mano-cal'], activa: 'mano-cal' })
+    return m
+  }
+  const antes = await cargar()
+  antes.st().fijar('mano-manual', manual)
+  antes.latir()
+  assert.ok(!antes.st().fijadas.some(f => f.id === 'mano-manual'), 'la regla de siempre: el navegador adopta el panel guardado')
+
+  const { st, latir } = await cargar()
+  let listo = false
+  const espera = trasPrimerContacto().then(() => { listo = true })
+  await new Promise(r => setTimeout(r, 250))
+  assert.equal(listo, false, 'sin contacto todavía, espera')
+  latir()
+  await espera
+  st().fijar('mano-manual', manual)
+  latir(); latir()
+  assert.ok(st().fijadas.some(f => f.id === 'mano-manual'))
+  assert.equal(st().activa, 'mano-manual')
+})
+
+test('sin servidor, la espera del primer contacto tiene tope', async () => {
+  await montar()
+  const { trasPrimerContacto } = await import('../../src/features/cabina/panel/compartido')
+  const t0 = Date.now()
+  await trasPrimerContacto(250)
+  assert.ok(Date.now() - t0 < 1500)
+})
