@@ -33,6 +33,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   const d = db.getDb()
+  d.prepare('DELETE FROM chat_runtime_events').run()
   d.prepare('DELETE FROM chat_runtime_turns').run()
   d.prepare('DELETE FROM scheduled_tasks').run()
   d.exec('DROP TABLE IF EXISTS rutinas_sembradas')
@@ -44,9 +45,17 @@ const tz = 'America/Mexico_City'
 const madrugada = Date.UTC(2026, 11, 2, 9, 30)
 const H = 3_600_000
 let n = 0
-function turno(ms: number, input: Record<string, unknown>, conv = 'c1') {
-  db.getDb().prepare(`INSERT INTO chat_runtime_turns (turn_id, owner, account, conversation_id, fingerprint, input_json, status, created_at, updated_at) VALUES (?, 'o', 'a', ?, 'f', ?, 'completed', ?, ?)`)
-    .run(`t${++n}`, conv, JSON.stringify(input), ms, ms)
+function turno(ms: number, input: Record<string, unknown>, conv = 'c1', cuenta = 'a'): string {
+  db.getDb().prepare(`INSERT INTO chat_runtime_turns (turn_id, owner, account, conversation_id, fingerprint, input_json, status, created_at, updated_at) VALUES (?, 'o', ?, ?, 'f', ?, 'completed', ?, ?)`)
+    .run(`t${++n}`, cuenta, conv, JSON.stringify(input), ms, ms)
+  return `t${n}`
+}
+/** Lo que el chat guarda cuando Levy usa una herramienta: su entrada, en los pedazos en que llegó. */
+function herramienta(turnId: string, ...pedazos: string[]) {
+  const guarda = (evento: unknown) => db.getDb().prepare('INSERT INTO chat_runtime_events (turn_id, source_key, event_json, created_at) VALUES (?, ?, ?, 0)').run(turnId, `k${++n}`, JSON.stringify(evento))
+  const toolId = `tool${++n}`
+  guarda({ type: 'tool_start', toolName: 'Read', toolId })
+  for (const partial of pedazos) guarda({ type: 'tool_input_delta', toolId, partial })
 }
 
 describe('la rutina de la noche', () => {
@@ -192,5 +201,75 @@ describe('enlace a la conversación (4 dic 2026)', () => {
     const t = await p.prepararCorrida('arbrain-reporte-manana', 'Reporte de la mañana\n\ntexto', madrugada, tz, web)
     expect(pedidos).toEqual([])
     expect(t).toContain('Esta corrida')
+  })
+})
+
+describe('lo que contesta en una lección con el manual (23 dic 2026)', () => {
+  const A = '11111111-2222-4333-8444-555555555555'
+  const bloque = () => m.bloqueMemoriaNoche(db.getDb(), madrugada, null, tz)
+  /** Una persona inventada: abre la lección, contesta algo suyo, da su regla y dice que no la guarde. */
+  function leccion(conv = A, abre: string[] = ['{"file_path":"/casa/Arbrain/arbrain/cerebro/manuales/anatomia.md"}']) {
+    herramienta(turno(madrugada - 8 * H, { message: 'Analiza cómo funciona mi cerebro artificial' }, conv), ...abre)
+    turno(madrugada - 7 * H, { message: 'Mi hermana me debe dinero y me da pena cobrarle.' }, conv)
+    turno(madrugada - 6 * H, { message: 'Mi regla: primero los que pagan por adelantado.' }, conv)
+    turno(madrugada - 5 * H, { message: 'No, no la guardes.' }, conv)
+  }
+
+  it('no llega a la rutina, ni con su «no» ni sin contestar; lo de otras conversaciones, sí', () => {
+    leccion()
+    turno(madrugada - 4 * H, { message: 'Recuerda que la harina llega los martes.' }, 'c2')
+    const b = bloque()
+    expect(b).toContain('Recuerda que la harina llega los martes.')
+    expect(b).toContain('- 1 mensajes en 1 conversaciones.')
+    expect(b).not.toMatch(/hermana|adelantado|no la guardes|Analiza/)
+    expect(b).toContain('Fuera de este bloque: 4 mensajes de una lección con el manual')
+  })
+
+  it('ni su título, aunque antes de la lección hubiera hablado de otra cosa en esa conversación', async () => {
+    turno(madrugada - 9 * H, { message: 'Decidí cerrar los lunes.' }, A)
+    leccion()
+    const pedidos: unknown[] = []
+    const web = (async (pedido: unknown) => { pedidos.push(pedido); return { ok: true, conversaciones: [{ id: A, title: 'Deuda de mi hermana' }] } }) as unknown as import('../cabina/conversaciones.js').WebOrden
+    const t = await p.prepararCorrida(m.ID_RUTINA_MEMORIA, 'Tu memoria de la noche', madrugada, tz, web)
+    expect(t).toContain('Decidí cerrar los lunes.')
+    expect(t).toContain(`[(sin título)](/chat?session=${A})`)
+    expect(t).not.toMatch(/hermana|adelantado/)
+    expect(pedidos).toEqual([])
+  })
+
+  it('la reconoce venga como venga: ruta partida en pedazos, Windows, un comando, el manual abierto en la app u otra cuenta', () => {
+    for (const abre of [
+      ['{"file_path":"/casa/arbrain/cerebro/manu', 'ales/anato', 'mia.md"}'],
+      ['{"file_path":"C:\\\\Users\\\\iris\\\\Arbrain\\\\arbrain\\\\cerebro\\\\manuales\\\\anatomia.md"}'],
+      ['{"command":"cat arbrain/cerebro/manuales/anatomia.md"}'],
+      ['{"vista":"documento","ruta":"arbrain/cerebro/manuales/anatomia.html","fijar":true}'],
+    ]) {
+      const c = `c${++n}`
+      leccion(c, abre)
+      turno(madrugada - 3 * H, { message: 'y otra cosa mía' }, c, 'codex')
+      expect(m.mensajesParaLaNoche(db.getDb(), madrugada - 24 * H, madrugada), abre.join('')).toMatchObject({ mensajes: [], conLeccion: expect.any(Set) })
+    }
+  })
+
+  it('sigue siendo lección al día siguiente, en la misma conversación', () => {
+    herramienta(turno(madrugada - 40 * H, { message: 'Enséñame mi cerebro' }, A), '{"file_path":"arbrain/cerebro/manuales/anatomia.md"}')
+    turno(madrugada - 2 * H, { message: 'Retoma la lección: mi hija tiene asma.' }, A)
+    expect(bloque()).not.toContain('asma')
+    expect(bloque()).toContain('Fuera de este bloque: 1 mensaje de una lección')
+    expect(bloque()).not.toContain('No hubo conversaciones')
+  })
+
+  it('hablar del manual, abrir otro o buscar una palabra parecida no la vuelve lección', () => {
+    const t1 = turno(madrugada - 5 * H, { message: '¿Dónde está arbrain/cerebro/manuales/anatomia.html? Decidí subir precios.' })
+    herramienta(t1, '{"file_path":"arbrain/cerebro/manuales/memoria.md"}')
+    herramienta(t1, '{"pattern":"anatomia"}')
+    expect(bloque()).toContain('Decidí subir precios.')
+    expect(bloque()).not.toContain('Fuera de este bloque')
+  })
+
+  it('en el chat general sus mensajes sí llegan, con la orden de respetar un «no lo guardes»', () => {
+    turno(madrugada - 5 * H, { message: 'Le subí el sueldo a mi ayudante. No lo guardes.' })
+    expect(bloque()).toContain('Le subí el sueldo a mi ayudante. No lo guardes.')
+    expect(bloque()).toContain('- Si pidió no guardar algo, no lo guardes, no lo propongas y no lo repitas en el reporte.')
   })
 })

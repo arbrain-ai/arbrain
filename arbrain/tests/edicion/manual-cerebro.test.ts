@@ -54,7 +54,7 @@ test('las tres puertas y Levy abren el mismo archivo, y el panel lo sabe pintar'
   // Nacida en una conversación nueva, la novedad llega a ella con su destino y ahí abre su panel (no tendría «Muéstramelo»).
   const recorrido = leer('src/features/primer-arranque/components/BarraTour.tsx')
   assert.match(recorrido, /window\.location\.replace\(`\/chat\?session=[^`]*`&mostrar=\$\{encodeURIComponent\(destino\)\}`/)
-  assert.match(recorrido, /q\.get\('mostrar'\)[\s\S]{0,300}q\.delete\('mostrar'\)[\s\S]{0,300}mostrarDestino\(destino\)/)
+  assert.match(recorrido, /q\.get\('mostrar'\)[\s\S]{0,300}q\.delete\('mostrar'\)[\s\S]{0,400}trasPrimerContacto\(\)\.then\(\(\) => \{ mostrarDestino\(destino\) \}\)/)
   // El libro del pie de la barra: Ayuda para el alumno; la biblioteca del autor sigue sin viajar.
   const barra = leer('src/shared/components/AccionesBarra.tsx')
   assert.match(barra, /\{esEdicionCliente\(\) \? <button[\s\S]{0,400}data-ayuda-cerebro/)
@@ -82,7 +82,17 @@ test('la guía del tutor: decisión real, ciclo completo, saltar, evidencia, per
   for (const m of ['Persona', 'Sistema', 'Realidad', 'Filosofía']) assert.ok(guia.includes(`| **${m}** |`), m)
   for (const v of ['1 · Objetivo', '2 · Observación y fuente', '3 · Diferencia', '4 · Decisión con permiso', '5 · Efecto', '6 · Corrección']) assert.ok(guia.includes(`| ${v} |`), v)
   for (const r of [/¿Qué decisión tuya te gustaría que yo pudiera preparar o tomar por ti\?/, /\*\*una sola\*\*\s+pregunta/, /Saltar es una respuesta/, /Con dos seguidas dejas de preguntar/, /\*\*una\*\* condición/,
-    /no da permisos, no enciende rutinas, no conecta cuentas, no crea tareas y no\s+guarda respuestas/, /Solo con su sí/, /Ni porcentajes/, /son inventados/, /Manda su forma de aprender/]) assert.match(guia, r)
+    /no da permisos, no enciende rutinas, no conecta cuentas y no crea tareas/, /Solo con su sí/, /Ni porcentajes/, /son inventados/, /Manda su forma de aprender/]) assert.match(guia, r)
+})
+
+test('la guía dice lo que de verdad pasa con lo que contesta (23 dic 2026)', () => {
+  // La 0.2.35 prometía «no guarda respuestas»; quedan en el historial y en .claude/daily. Lo que sí cumple el programa: la
+  // tarjeta (server/src/cliente/leccion.ts, política) y que la noche no las lee (memoria-noche.ts).
+  const corrida = guia.replace(/\s*\n>?\s*/g, ' ')
+  assert.match(corrida, /queda en tu historial y en la copia diaria de tus conversaciones \(`\.claude\/daily\/`\)/)
+  assert.match(corrida, /una tarjeta con el texto exacto, y tu memoria de la noche no lee lo que contestas ahí/)
+  assert.match(corrida, /Si dice que no, o no contesta,\*\* no la guardas/)
+  assert.doesNotMatch(corrida, /no guarda respuestas|no entra a tu memoria si no/)
 })
 
 test('la guía inglesa tiene la misma forma', { skip: COPIA && 'la copia trae un solo idioma' }, () => {

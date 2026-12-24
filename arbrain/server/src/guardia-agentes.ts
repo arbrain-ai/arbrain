@@ -31,6 +31,7 @@ import { fraseHumana } from './cliente/frase-humana.js'
 import { terminalDisponible } from './cliente/correlo.js'
 import { colaDelDaemon, ESPERA_SUBAGENTE_MS, turnoSubagente } from './cliente/cola-memoria.js'
 import { SUBAGENTES_SDK_CLIENTE } from './cliente/subagentes-sdk.js'
+import { enLeccion, textoAGuardar } from './cliente/leccion.js'
 import { tr, trMarca } from './i18n/tr.js'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -46,7 +47,8 @@ export function motivoGuardia(herramienta: string, input: unknown, ctx: Contexto
  * todo envío a terceros); en los demás modos corren en «preguntar», como siempre.
  */
 const modoDelOrigen = (op: OpcionesGuardia, ctx: Pick<ContextoPolitica, 'modo'>): Partial<ContextoPolitica> =>
-  op.origen === 'cron' ? { modo: ctx.modo === 'autonomo' ? 'autonomo' : 'preguntar', rutina: true } : {}
+  op.origen === 'cron' ? { modo: ctx.modo === 'autonomo' ? 'autonomo' : 'preguntar', rutina: true }
+    : op.conversacion ? { enLeccion: () => enLeccion(op.conversacion) } : {}
 
 /** Contexto de la política para este daemon (cerebro, carpetas protegidas, sandbox). */
 export function contextoGuardia(over: Partial<ContextoPolitica> = {}): ContextoPolitica {
@@ -113,10 +115,11 @@ const INTERACTIVAS = new Set(['AskUserQuestion', 'ExitPlanMode', 'EnterPlanMode'
 /**
  * Modo automático (botón Play): ¿esta confirmación la puede decidir el clasificador del SDK en vez de la tarjeta? Solo
  * lo rutinario: categoría «otra» (nunca el freno), conversación limpia, con la persona delante, fuera de «Preguntar
- * siempre» (ahí la persona eligió ver todo) y sin señales que la persona tiene que ver.
+ * siempre» (ahí la persona eligió ver todo), sin señales que la persona tiene que ver y sin una regla que pida su clic
+ * (guardar algo de una lección).
  */
 export function delegableAlClasificador(d: DecisionPolitica, ctx: ContextoPolitica): boolean {
-  return d.tipo === 'confirmar' && d.categoria === 'otra' && !ctx.contaminada && !ctx.rutina
+  return d.tipo === 'confirmar' && d.categoria === 'otra' && !d.regla && !ctx.contaminada && !ctx.rutina
     && (ctx.modo ?? 'preguntar') !== 'preguntar' && !d.avisos.some(a => SENALES_QUE_SE_VEN.test(a))
 }
 
@@ -164,8 +167,10 @@ async function confirmacionHumana(herramienta: string, input: unknown, d: Extrac
   // Botón Play: la frase humana y, para lo rutinario de la conversación (nunca el freno ni una rutina), el patrón que
   // guardaría «Permitir siempre»: comando (Bash, PowerShell), herramienta MCP, carpeta donde escribe o dominio
   // (`patronParaTarjeta`). Tras leer afuera solo se ofrece el de la memoria. Lo calcula el daemon, nunca el navegador.
-  const patron = origen === 'agente' && ctx ? patronParaTarjeta(herramienta, input, d.categoria, { home: ctx.home, abiertas: ctx.abiertas, contaminada: !!ctx.contaminada, rutaReal: v => rutaReal(expandirRuta(v, ctx)) }) ?? undefined : undefined
-  const c = store.pedir({ origen, categoria: d.categoria, resumen: d.resumen, detalle: d.literal.slice(0, 2000), literal: d.literal, avisos: d.avisos, herramienta, huella, creadaPor: 'guardia', frase: fraseHumana(herramienta, d.literal, d.resumen), ...(patron ? { patron } : {}), ...(sesion ? { sesion } : {}), ...(op.conversacion ? { conversacion: op.conversacion } : {}) })
+  // En una lección no se ofrece (ahí se pregunta siempre) y lo que se va a guardar viaja legible en el detalle.
+  const deLeccion = d.regla === 'leccion'
+  const patron = origen === 'agente' && ctx && !deLeccion ? patronParaTarjeta(herramienta, input, d.categoria, { home: ctx.home, abiertas: ctx.abiertas, contaminada: !!ctx.contaminada, rutaReal: v => rutaReal(expandirRuta(v, ctx)) }) ?? undefined : undefined
+  const c = store.pedir({ origen, categoria: d.categoria, resumen: d.resumen, detalle: (deLeccion && textoAGuardar(input)) || d.literal.slice(0, 2000), literal: d.literal, avisos: d.avisos, herramienta, huella, creadaPor: 'guardia', frase: deLeccion && ESCRITURA_ARCHIVOS.has(herramienta) ? d.resumen : fraseHumana(herramienta, d.literal, d.resumen), ...(patron ? { patron } : {}), ...(sesion ? { sesion } : {}), ...(op.conversacion ? { conversacion: op.conversacion } : {}) })
   registrar({ herramienta, decision: 'esperando', confirmacion: c.id, categoria: d.categoria })
   const estado = await store.esperar(c.id, esperaDe(op), 500, signal)
   const final = store.get(c.id)

@@ -67,10 +67,14 @@ export type DecisionPolitica =
     /**
      * Modo Autónomo (0.2.15): por qué esta tarjeta sigue existiendo. `R5` envío masivo; `R6` salida a un destino que no
      * salió del pedido tras leer afuera; `pedido` la persona no pidió esta acción en el chat; `borrador` una rutina
-     * quiso enviar o publicar y queda como borrador en «Mientras no estabas».
+     * quiso enviar o publicar y queda como borrador en «Mientras no estabas»; `leccion` guardar en la memoria o el plan
+     * durante una lección con el manual (en cualquier modo, `ContextoPolitica.enLeccion`).
      */
-    regla?: 'R5' | 'R6' | 'pedido' | 'borrador'
+    regla?: ReglaTarjeta
   }
+
+/** Por qué una tarjeta se enseña aunque el modo de permisos no la pediría. */
+export type ReglaTarjeta = 'R5' | 'R6' | 'pedido' | 'borrador' | 'leccion'
 
 export interface ContextoPolitica {
   /** Cerebro del alumno (ARBRAIN_HOME), ya con realpath. Único lugar donde los agentes escriben. */
@@ -134,6 +138,12 @@ export interface ContextoPolitica {
   procedencia?: { de: (real: string) => string | null; bajo: (dir: string) => string | null }
   /** «Siempre este patrón» que guardó la persona (`reglas-siempre.ts`). Por defecto, las del disco. */
   reglas?: readonly ReglaSiempre[]
+  /**
+   * ¿Este turno es de una lección con el manual del cerebro (`leccion.ts`)? Lo que la persona contesta para practicar no
+   * se queda en su memoria, su diario ni su plan sin su clic, en ningún modo. Lee la base del chat: solo se pregunta
+   * cuando algo de eso se va a escribir.
+   */
+  enLeccion?: () => boolean
 }
 
 const realOMisma = (p: string): string => { try { return realpathSync.native(p) } catch { return resolve(p) } }
@@ -428,7 +438,7 @@ const confirmar = (categoria: CategoriaConfirmacion, resumen: string, literal: s
     : { tipo: 'confirmar', categoria, resumen, literal, avisos }
 
 /** Una tarjeta de la red mínima de Autónomo, con la regla que la sostiene. */
-const tarjeta = (categoria: CategoriaConfirmacion, resumen: string, literal: string, avisos: string[], regla: 'R5' | 'R6' | 'pedido' | 'borrador'): DecisionPolitica => {
+const tarjeta = (categoria: CategoriaConfirmacion, resumen: string, literal: string, avisos: string[], regla: ReglaTarjeta): DecisionPolitica => {
   const d = confirmar(categoria, resumen, literal, avisos)
   return d.tipo === 'confirmar' ? { ...d, regla } : d
 }
@@ -456,11 +466,43 @@ const esShell = (h: string) => h === 'Bash' || h === 'PowerShell' || h === 'Moni
 
 export function decidirHerramienta(herramienta: string, input: unknown, ctx: ContextoPolitica): DecisionPolitica {
   const d = decidirSinContexto(herramienta, input, ctx)
+  const porModo = segunModo(d, herramienta, input, ctx)
+  return guardarEnLeccion(d, porModo, herramienta, input, ctx) ?? porModo
+}
+
+function segunModo(d: DecisionPolitica, herramienta: string, input: unknown, ctx: ContextoPolitica): DecisionPolitica {
   // Autónomo (0.2.15): la red mínima decide; la marca de contaminada solo alimenta su R6.
   if (ctx.modo === 'autonomo') return aplicarAutonomo(d, herramienta, input, ctx)
   // Una conversación que leyó contenido de afuera DE VERDAD no se relaja con «carpeta»: lo de afuera puede estar dando
   // órdenes. Las manos y las notas propias no cuentan (A1 y A2: van en `leyoPantalla`, que aquí no endurece nada).
   return ctx.contaminada ? conSalidaAutonomo(endurecerContaminada(d, herramienta, input, ctx)) : aplicarModo(d, ctx, herramienta, input)
+}
+
+/** Lo mismo que `CLAUDE_LIBRE`, nombrado dentro de un comando o de la entrada de otra herramienta. */
+const NOMBRA_LIBRE = /\.claude[\\/]+(memory|knowledge|daily|diario|plan)(?![\w-])/i
+/** Bash dice si solo lee o crea carpetas (`relajable`); de PowerShell y otras terminales se mira si el texto escribe algo. */
+const ESCRIBE_SHELL = />|\b(?:set|add)-content\b|\bout-file\b|\b(?:new|copy|move)-item\b|\b(?:tee|cp|mv|copy|move)\b|writealltext/i
+const NOMBRE_LIBRE: Record<string, string> = { memory: trMarca('tu memoria'), knowledge: trMarca('tu conocimiento'), daily: trMarca('tu diario'), diario: trMarca('tu diario'), plan: trMarca('tu plan') }
+
+/**
+ * En una lección con el manual, lo que escribe en la memoria, el conocimiento, el diario o el plan enseña su tarjeta con
+ * el texto exacto: esa tarjeta es el «sí» que la lección promete. Manda sobre los modos, las reglas de «Permitir siempre»
+ * y el clasificador, y nunca reemplaza algo más estricto (`porModo` negó, o ya enseña una tarjeta con su regla). Límite:
+ * fuera de las herramientas de archivos solo ve lo que el comando nombra; un programa que escriba ahí sin decirlo no
+ * enseña esta tarjeta (sí la suya, en los modos que preguntan).
+ */
+function guardarEnLeccion(d: DecisionPolitica, porModo: DecisionPolitica, herramienta: string, input: unknown, ctx: ContextoPolitica): DecisionPolitica | null {
+  if (!ctx.enLeccion || d.tipo === 'negar' || porModo.tipo === 'negar' || (porModo.tipo === 'confirmar' && porModo.regla)) return null
+  const deArchivo = ESCRITURA.has(herramienta)
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const real = deArchivo ? rutaReal(expandirRuta(String(CAMPOS_RUTA.map(c => i[c]).find(x => typeof x === 'string' && x) ?? ''), ctx)) : ''
+  const rel = deArchivo && dentroDe(real, ctx.home) ? real.slice(ctx.home.length).replace(/^[\\/]+/, '').replace(/\\/g, '/').toLowerCase() : ''
+  const podriaGuardar = d.tipo === 'confirmar' && d.categoria === 'otra' && d.relajable !== 'carpeta' && (!esShell(herramienta) || herramienta === 'Bash' || ESCRIBE_SHELL.test(d.literal))
+  const donde = deArchivo ? CLAUDE_LIBRE.exec(rel) : podriaGuardar ? NOMBRA_LIBRE.exec(d.literal) : null
+  if (!donde || !ctx.enLeccion()) return null
+  const avisos = [...(ctx.contaminada ? [avisoContaminada(ctx.contaminada.fuente)] : []), tr('estás en una lección con el manual: lo que contestas ahí no se guarda sin tu clic')]
+  if (d.tipo === 'confirmar') return { ...d, avisos: [...avisos, ...d.avisos], regla: 'leccion' }
+  return tarjeta('otra', tr('Guardar algo de tu lección en {donde}', { donde: tr(NOMBRE_LIBRE[donde[1].toLowerCase()]) }), `${herramienta} ${real}\n${JSON.stringify(i, null, 1)}`, avisos, 'leccion')
 }
 
 const avisoAutonomo = (nivel: 'carpeta' | 'autonomo') => tr('para que no te pregunte esto, en {donde} elige «{modo}»', { donde: tr(DONDE_PERMISOS), modo: tr(NOMBRE_MODO[nivel]) })
@@ -662,7 +704,7 @@ export function aplicarAutonomo(d: DecisionPolitica, herramienta: string, input:
   }
   if (d.categoria === 'enviar' || d.categoria === 'publicar') {
     const { destinos, cuantos, masivo } = destinosDe(input)
-    const etiqueta = (regla: 'R5' | 'R6' | 'pedido' | 'borrador', aviso: string, resumen = c.resumen): DecisionPolitica => ({ ...c, resumen, avisos: [aviso, ...c.avisos.filter(a => !a.startsWith('para que no te pregunte') && a !== avisoAutonomo('autonomo') && a !== avisoAutonomo('carpeta'))], regla })
+    const etiqueta = (regla: ReglaTarjeta, aviso: string, resumen = c.resumen): DecisionPolitica => ({ ...c, resumen, avisos: [aviso, ...c.avisos.filter(a => !a.startsWith('para que no te pregunte') && a !== avisoAutonomo('autonomo') && a !== avisoAutonomo('carpeta'))], regla })
     // Rutinas: lo que sale a terceros queda como borrador, listo para un clic en «Mientras no estabas».
     if (ctx.rutina) return etiqueta('borrador', tr('borrador de tu rutina: no se envió; sale con tu clic'), tr('Borrador de tu rutina: {resumen}', { resumen: c.resumen }))
     if (masivo || cuantos > MAX_DESTINATARIOS_AUTONOMO || destinos.length > MAX_DESTINATARIOS_AUTONOMO) return etiqueta('R5', masivo ? tr('envío masivo (a {grupo}): revisa a quién y qué antes de que salga', { grupo: masivo }) : tr('envío masivo ({n} destinatarios): revisa a quién y qué antes de que salga', { n: Math.max(cuantos, destinos.length) }))

@@ -763,13 +763,16 @@ export async function* runAgentStream(
             ...(ultracodeEnabled && { ultracode: true }),
           },
         }),
+        ...(frozenSelection && claudeSelectionOptions(frozenSelection)),
         // Edición cliente: sandbox del sistema para Bash y la guardia que el proyecto no puede apagar. Daniel: nada.
         // Red team 2 C-1: también en síntesis (denyTools), para que ganchos del proyecto alterados no corran.
-        ...(esEdicionCliente() && opcionesSesionCliente(denyTools ? undefined : {
-          ...(fastApplies && { fastMode: true }),
-          ...(ultracodeEnabled && { ultracode: true }),
+        // Va AL FINAL y lleva dentro los ajustes de la selección (23 dic 2026): iba antes, la selección pisaba `settings`
+        // entero y el chat corría los ganchos que esto acababa de apagar.
+        ...(esEdicionCliente() && opcionesSesionCliente({
+          ...(fastApplies && !denyTools && { fastMode: true }),
+          ...(ultracodeEnabled && !denyTools && { ultracode: true }),
+          ...(frozenSelection && claudeSelectionOptions(frozenSelection).settings as Record<string, unknown>),
         }, { registrar: ev => logger.warn(ev, 'ganchos del proyecto') })),
-        ...(frozenSelection && claudeSelectionOptions(frozenSelection)),
     }
     const adopted = durable?.adopted
     if (adopted) {

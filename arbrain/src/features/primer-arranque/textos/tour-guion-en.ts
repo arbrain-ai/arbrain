@@ -125,9 +125,10 @@ A routine is something I do on my own, at the time you say. I left these ready f
 
 {{rutinas}}
 
-They come **paused**: nothing runs without your yes. In **Workshop › Routines**, tap **Turn on**, or **Test once** to
-see what it would do. Your reports show up right there. They run while your computer is on and with a key in
-Settings › Keys (with a Claude subscription they don't run on their own).
+The ones marked **paused** don't run until you turn them on: in **Workshop › Routines**, tap **Turn on**, or **Test once**
+to see what they would do. **Your overnight memory** already comes on if your Arbrain is new: overnight it saves the
+important things you told me that day. If you don't want it, pause it right there, where your reports show up too. They run
+while your computer is on and with a key in Settings › Keys (with a Claude subscription they don't run on their own).
 
 ## freno · The brake
 

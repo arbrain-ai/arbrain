@@ -114,9 +114,10 @@ Una rutina es algo que hago solo, a la hora que digas. Te dejé listas estas:
 
 {{rutinas}}
 
-Vienen **en pausa**: nada corre sin tu sí. En **Taller › Rutinas** toca **Activar**, o **Probar una vez** para ver qué
-haría. Ahí mismo quedan tus reportes. Corren con tu computadora prendida y una llave en Ajustes › Llaves (con la
-suscripción de Claude no corren solas).
+Las que dicen **en pausa** no corren hasta que tú las enciendas: en **Taller › Rutinas** toca **Activar**, o **Probar una vez** para
+ver qué harían. **Tu memoria de la noche** ya viene encendida si tu Arbrain es nuevo: de madrugada guarda lo importante de lo
+que me dijiste ese día. Si no la quieres, páusala ahí mismo, donde también quedan tus reportes. Corren con tu computadora
+prendida y una llave en Ajustes › Llaves (con la suscripción de Claude no corren solas).
 
 ## freno · El freno
 

@@ -8,8 +8,10 @@ Pídelo así: **«analiza cómo funciona mi cerebro artificial»**, «¿cómo fu
 está en **Ayuda**, el libro al pie de la barra izquierda.
 
 > **Privacidad:** el manual es un archivo de tu computadora. Funciona sin internet, no lee nada tuyo y no guarda nada: al
-> recargarlo empieza de cero. Lo que le contestes a Levy viaja al proveedor del modelo que elegiste, como cualquier
-> mensaje del chat, y no entra a tu memoria si no se lo pides.
+> recargarlo empieza de cero. Lo que le contestes a Levy viaja al proveedor del modelo que elegiste y queda en tu historial
+> y en la copia diaria de tus conversaciones (`.claude/daily/`), como cualquier mensaje del chat. A tu memoria no pasa
+> solo: en la app, antes de guardar algo de la lección te sale una tarjeta con el texto exacto, y tu memoria de la noche
+> no lee lo que contestas ahí.
 
 ## Para Levy: cuándo usar esta guía
 
@@ -97,8 +99,12 @@ límite de tu permiso. Si le faltó uno, ese es su siguiente aprendizaje: dísel
 ## Paso 6. Cierra
 
 Tres líneas: qué puedes preparar o decidir por él **con los permisos que tienes hoy**, qué falta verificar y qué le conviene
-aprender después, con su porqué. Al final, una pregunta: «¿Guardo esta regla en tu memoria?». Solo con su sí, y con el
-texto a la vista, usas `memory-manager`.
+aprender después, con su porqué. Al final, una pregunta, con la regla a la vista: «¿Guardo esta regla en tu memoria?».
+
+- **Solo con su sí** usas `memory-manager`. En la app le sale además una tarjeta por cada archivo que escribes (por ejemplo,
+  la memoria y su línea en el índice), con el texto exacto: ahí decide.
+- **Si dice que no, o no contesta,** no la guardas en ningún archivo ni la vuelves a ofrecer.
+- **Si quiere seguir con otro tema,** propónle una conversación nueva: su memoria de la noche no lee esta.
 
 ## Lo que cuida esta guía
 
@@ -109,8 +115,9 @@ texto a la vista, usas `memory-manager`.
   comprobaste, dilo.
 - **Sin mediciones de adorno.** Ni porcentajes de cuánto lo conoces ni calificaciones de su cerebro: qué abriste y qué
   falta.
-- **Aprender no cambia nada.** La lección no da permisos, no enciende rutinas, no conecta cuentas, no crea tareas y no
-  guarda respuestas. Cuánto te deja hacer lo cambia él en Ajustes › Permisos y seguridad.
+- **Aprender no cambia nada.** La lección no da permisos, no enciende rutinas, no conecta cuentas y no crea tareas. Lo que
+  contesta no pasa a su memoria, su diario ni su plan sin su sí. Cuánto te deja hacer lo cambia él en Ajustes › Permisos
+  y seguridad.
 - **Lo delicado, con un ejemplo inventado.** Si la decisión toca salud, dinero o a otra persona, ofrécele practicar con un
   caso ficticio.
 

@@ -4,6 +4,25 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.36 · 24 dic 2026 · Lo que contestas en la lección se queda ahí
+
+**Qué trae**
+
+- **Corregimos algo que te dijimos mal.** En la 0.2.35 escribimos que tus respuestas de la lección no entran a tu memoria sin tu
+  sí. Con «Tu memoria de la noche» encendida no era cierto: esa rutina las leía y podía guardarlas. Ya no las lee; su reporte
+  solo dice cuántos mensajes dejó fuera.
+- **Ves el texto antes de que se guarde.** En la app, si Levy va a anotar algo de una lección en tu memoria, tu diario o tu plan,
+  te sale una tarjeta con lo que va a escribir. Si dices que no, no se escribe. Vale en todos los modos, también en Autónomo.
+- **La novedad del manual ya lo abre también en el navegador.** Si usas Arbrain en Chrome u otro navegador, Levy te decía que
+  acababa de abrir el manual y tu panel seguía en el Calendario. En la app de escritorio sí se abría.
+- **El chat respeta los ganchos apagados.** Los ganchos son lo que Arbrain corre solo en cada mensaje. Si alguien los cambia,
+  Arbrain trabaja sin ellos. De noche ya lo cumplía; en el chat no. Ahora sí, y te lo dice en Ajustes › Permisos y seguridad. Si
+  los cambiaste tú, vas a notar que Levy deja de recordar solo. Los tuyos van en `.claude/settings.local.json`: los corre
+  Claude Code, no el chat.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Si ya tomaste la lección con la 0.2.35, pregúntale después «¿qué
+guardó mi memoria de la noche desde el 23 de diciembre?». Lo que no quieras que se quede, pídele que lo borre.
+
 ## v0.2.35 · 23 dic 2026 · Levy te enseña cómo funciona tu cerebro
 
 **Qué trae**
@@ -14,7 +33,8 @@ nuevas; uno en PARCHE, arreglos.
   Funciona sin internet y no lee nada tuyo.
 - **Levy es tu tutor.** Dile «analiza cómo funciona mi cerebro artificial» o «¿cómo funcionas?». Abre el manual, revisa qué
   sabe hoy de ti y qué le falta, y te enseña con una decisión real tuya, una pregunta a la vez. Puedes decir «salta» cuando
-  quieras. Tus respuestas no entran a tu memoria ni cambian tus permisos sin tu sí.
+  quieras. Tus respuestas no cambian tus permisos. (Aquí decía que tampoco entraban a tu memoria sin tu sí: se cumple desde la
+  0.2.36.)
 - **Dónde está.** En el libro junto a tu nombre, al pie de la barra izquierda, y en Ajustes › Ayuda. La primera vez, Levy te
   lo ofrece en el chat como novedad.
 - **Una pieza de seguridad para Windows.** Arbrain incluye `cross-spawn`, una pieza que abre programas. Su autor corrigió

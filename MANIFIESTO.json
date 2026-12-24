@@ -1,16 +1,16 @@
 {
   "generador": "arbrain/empaquetado/generador",
   "origen": {
-    "ref": "60a00b3cfa9e6935cb6aa69a9018ebce827895bd",
-    "commit": "60a00b3cfa9e6935cb6aa69a9018ebce827895bd",
-    "fecha": "2026-12-23T17:03:16-06:00"
+    "ref": "d0dc2b95b7acbfa45dc8a1634e5f264de576e6fc",
+    "commit": "d0dc2b95b7acbfa45dc8a1634e5f264de576e6fc",
+    "fecha": "2026-12-24T04:57:43-06:00"
   },
-  "version": "0.2.35",
+  "version": "0.2.36",
   "allowlist": {
     "ruta": "docs/builds/empaquetado-2026-10-11/allowlist.yaml",
     "sha256": "eee61beda1f9f5b0d6b37bc99d39cdea878b831b7988341895205d3b609a54f4"
   },
-  "conteo": 4155,
+  "conteo": 4158,
   "archivos": {
     ".agents/skills": {
       "enlace": "../.claude/skills",
@@ -1433,14 +1433,14 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/skills/tour-bienvenida/SKILL.md"
     },
     ".claude/skills/tour-bienvenida/guion.en.md": {
-      "sha256": "11db852c50a324039822d225cf73bae7dd7e09707033e342df06357d1cb4478d",
-      "bytes": 6808,
+      "sha256": "d8be46ec9273e07a207d9b206c16ae1607e6af82791f0fb4bb0363404fb3d839",
+      "bytes": 6989,
       "modo": "644",
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/skills/tour-bienvenida/guion.en.md"
     },
     ".claude/skills/tour-bienvenida/guion.md": {
-      "sha256": "073615a3d321602dba4ac08b2a82352578aec781aac020f73a68120c074c1294",
-      "bytes": 6300,
+      "sha256": "394f9b3fe345028348663620b597eb4befa0405ddfb3c8d3b1ee50fc52c55081",
+      "bytes": 6501,
       "modo": "644",
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/skills/tour-bienvenida/guion.md"
     },
@@ -1617,8 +1617,8 @@
       "origen": "arbrain/empaquetado/ci/github/firmas-permitidas"
     },
     ".github/workflows/actualizar.yml": {
-      "sha256": "044e8f1ffeb2f884bbea087e739e59475c7fa505af4fe5a5402d07c7e9a8d1dd",
-      "bytes": 4040,
+      "sha256": "11d4566f63ad4dcbc07e4297e40f7fc0dab30b47103ecdb164e5c17af11bad03",
+      "bytes": 4049,
       "modo": "644",
       "origen": "arbrain/empaquetado/ci/workflows/actualizar.yml"
     },
@@ -1705,14 +1705,14 @@
       "origen": "allowlist:enlaces"
     },
     "CAPAS.json": {
-      "sha256": "b6d16cc21ee9faaace740a0755ca080007c00f42d6bfa9659e302be72a76390d",
+      "sha256": "c4e946d4e98c83b03663cff25365f3967fe4c5870bd824701b8e832474cb24be",
       "bytes": 1657,
       "modo": "644",
       "origen": "distribucion:CAPAS.json"
     },
     "CHANGELOG.md": {
-      "sha256": "2a0253e3c03e6c965c555abce3ac72ffa1b44ae24f5c28d7bfccea8c0be83c9c",
-      "bytes": 109645,
+      "sha256": "fd04a23ba87403eb44357f3282801124096b6e96ba48d774194e347cf6e29058",
+      "bytes": 111254,
       "modo": "644",
       "origen": "distribucion:CHANGELOG.md"
     },
@@ -1765,7 +1765,7 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/TELEFONO.plantilla.md"
     },
     "VERSION": {
-      "sha256": "4729b6e0d7cf6b0e128f941a328d761e7412082977d2971b601c6535753e783a",
+      "sha256": "8f3d87ebe1ab258b499ab9a8f288ce4a81e474218fb5d9075f102cd14cb8ab3b",
       "bytes": 7,
       "modo": "644",
       "origen": "distribucion:VERSION"
@@ -1849,8 +1849,8 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/cerebro/manuales/anatomia.html"
     },
     "arbrain/cerebro/manuales/anatomia.md": {
-      "sha256": "0f6825c003de30614e0cb54016f4cb812e1bf7c4be7ee23b2cb99d19b8525ec7",
-      "bytes": 9713,
+      "sha256": "8a9db506d84df2f6819e74b44ec2f9d7dcd3fca756e491fd7bc257329d252288",
+      "bytes": 10347,
       "modo": "644",
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/cerebro/manuales/anatomia.md"
     },
@@ -1921,8 +1921,8 @@
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/cerebro/manuales/retrato.md"
     },
     "arbrain/cerebro/manuales/rutinas.md": {
-      "sha256": "16753bfd80b140cd0dc334fc299bf392fcea3955579ee39946f9837ac64cc5f8",
-      "bytes": 10018,
+      "sha256": "b0fb0d12e7579a6a16dd925e3d7acf9dbc7bffeb0a50c17443746bf4695add60",
+      "bytes": 10162,
       "modo": "644",
       "origen": "plantilla-g:arbrain/empaquetado/plantillas/cerebro/manuales/rutinas.md"
     },
@@ -4783,8 +4783,8 @@
       "origen": "plantilla:servidores.json"
     },
     "arbrain/server/src/agent.ts": {
-      "sha256": "973d12391b5f91ea8e495e9e377db8e9d2b0ed48d0e0515c76272166ca145af0",
-      "bytes": 96647,
+      "sha256": "142b5942fd0aed28d37feb7e4390e01dcfd83c496ab4e406b625f93572dbe9fc",
+      "bytes": 96963,
       "modo": "644",
       "origen": "arbrain/server/src/agent.ts"
     },
@@ -6583,8 +6583,8 @@
       "origen": "arbrain/server/src/cliente/aviso-sistema.ts"
     },
     "arbrain/server/src/cliente/avisos-permisos.ts": {
-      "sha256": "f79c0930e99387b9371ee47353b6a978a75067ef092c0182be62e05724586430",
-      "bytes": 3555,
+      "sha256": "abfe8307ec2da5f29ad14815dc19c786f089b6851d83f98af4d495852649a7c5",
+      "bytes": 4706,
       "modo": "644",
       "origen": "arbrain/server/src/cliente/avisos-permisos.ts"
     },
@@ -6894,6 +6894,12 @@
       "modo": "644",
       "origen": "arbrain/server/src/cliente/guardia-codex.ts"
     },
+    "arbrain/server/src/cliente/hooks-chat.test.ts": {
+      "sha256": "55bcd457a75ea68c7aaf665cec59665eb1780eff86a35cdb67e6a589d80ed7d3",
+      "bytes": 5677,
+      "modo": "644",
+      "origen": "arbrain/server/src/cliente/hooks-chat.test.ts"
+    },
     "arbrain/server/src/cliente/hooks-proyecto.test.ts": {
       "sha256": "0b374f18545170e8a2d849781ff304ccb2d9f8bcaf18c2dd7b404b6ab197702f",
       "bytes": 14157,
@@ -6917,6 +6923,18 @@
       "bytes": 20296,
       "modo": "644",
       "origen": "arbrain/server/src/cliente/inyeccion-indirecta.test.ts"
+    },
+    "arbrain/server/src/cliente/leccion.test.ts": {
+      "sha256": "ccf2103a99274f99958cd13423e69e6ae52f93681fe7f7eb2217ce434a9bbc21",
+      "bytes": 12688,
+      "modo": "644",
+      "origen": "arbrain/server/src/cliente/leccion.test.ts"
+    },
+    "arbrain/server/src/cliente/leccion.ts": {
+      "sha256": "cd6e5bb3a633dedf4157db31b8b2aeca2321f1db4e160f62d2587121eab9fcc8",
+      "bytes": 3743,
+      "modo": "644",
+      "origen": "arbrain/server/src/cliente/leccion.ts"
     },
     "arbrain/server/src/cliente/llaves.ts": {
       "sha256": "07ac346534fa7a316fe354de315e137c6cfd6bdde73376fa5aa6285b9870f288",
@@ -6967,14 +6985,14 @@
       "origen": "arbrain/server/src/cliente/mejoras.ts"
     },
     "arbrain/server/src/cliente/memoria-noche.test.ts": {
-      "sha256": "892e6051dc8d9892fbfc2a841c6c5ecb39c0490bc997a1d875a8b86516ff11c2",
-      "bytes": 11267,
+      "sha256": "b468d41798954e6227d2af918e52228ed1d4e2a5841f751a9c7d08ced28809b0",
+      "bytes": 16224,
       "modo": "644",
       "origen": "arbrain/server/src/cliente/memoria-noche.test.ts"
     },
     "arbrain/server/src/cliente/memoria-noche.ts": {
-      "sha256": "168a2d927ee90f0d3da6cf06a6e802582c6d7fb43915929e52a0b1a43815b8ad",
-      "bytes": 9839,
+      "sha256": "f87cb0f8dca0f1f4c41299b0e033fdb92c2600b106db62cd74a6455b270dff56",
+      "bytes": 11713,
       "modo": "644",
       "origen": "arbrain/server/src/cliente/memoria-noche.ts"
     },
@@ -7039,8 +7057,8 @@
       "origen": "arbrain/server/src/cliente/permisos-sdk.ts"
     },
     "arbrain/server/src/cliente/politica-agentes.ts": {
-      "sha256": "77fac4a6e3660178e0d5d085a83abb25ccff02f8a49c13c34d922b4f05703c97",
-      "bytes": 105663,
+      "sha256": "b8a6c7eda5305be1e2d513bcca8906e5ef85123207fa87712842b4a07f765b8e",
+      "bytes": 109226,
       "modo": "644",
       "origen": "arbrain/server/src/cliente/politica-agentes.ts"
     },
@@ -7699,14 +7717,14 @@
       "origen": "arbrain/server/src/guardia-agentes.test.ts"
     },
     "arbrain/server/src/guardia-agentes.ts": {
-      "sha256": "50acad5dddf2190fe9181f92a1c5385a937913296b1e56b1851ca85e58d8a585",
-      "bytes": 44563,
+      "sha256": "40c1ab510e21960e0824797395c0c544ffea045838cd18a9ff9118a8aab38dc8",
+      "bytes": 45050,
       "modo": "644",
       "origen": "arbrain/server/src/guardia-agentes.ts"
     },
     "arbrain/server/src/i18n/en.json": {
-      "sha256": "d2041a57ba772a5de2888556c3451db50897d84011d8b4e9a1433c53e0a6705d",
-      "bytes": 733630,
+      "sha256": "adb4bd398370a245fba519ed0532b0df4ecbe99233725ccfc54dbb3e08a1b2df",
+      "bytes": 735285,
       "modo": "644",
       "origen": "arbrain/server/src/i18n/en.json"
     },
@@ -12601,8 +12619,8 @@
       "origen": "arbrain/src/features/cabina/panel/compartido-puro.ts"
     },
     "arbrain/src/features/cabina/panel/compartido.ts": {
-      "sha256": "9e6b1e328a7444895a4c4720908f3c2be98cff256a16553dae46ccb11473e9f5",
-      "bytes": 4697,
+      "sha256": "e1da9cdaae4ba606c5cb6320d3d3cc5c85edb44a7adffaaa7019b0f68281ee90",
+      "bytes": 5266,
       "modo": "644",
       "origen": "arbrain/src/features/cabina/panel/compartido.ts"
     },
@@ -14761,8 +14779,8 @@
       "origen": "arbrain/src/features/chat/components/SessionItem.tsx"
     },
     "arbrain/src/features/chat/components/TarjetaComando.tsx": {
-      "sha256": "6a2a56745d093a55185a9786f6f8889f6f38890a46c08b65994e7cf9b630fa2c",
-      "bytes": 20117,
+      "sha256": "57dbf7a4009c29ed62c3a2537cefef9ed46f9068452c28723f3084d448d6246c",
+      "bytes": 20275,
       "modo": "644",
       "origen": "arbrain/src/features/chat/components/TarjetaComando.tsx"
     },
@@ -18211,8 +18229,8 @@
       "origen": "arbrain/src/features/permisos/components/CentroPermisos.tsx"
     },
     "arbrain/src/features/permisos/components/ColaDeAprobaciones.tsx": {
-      "sha256": "551c03c8c0cc868d8a22f56c83bc88affafcebc330fb8a5a38a9f954bf25e4a7",
-      "bytes": 14474,
+      "sha256": "fd18762ee0be201c8728128f8a919613ac45752243c93a407355466a9fa2d13c",
+      "bytes": 14577,
       "modo": "644",
       "origen": "arbrain/src/features/permisos/components/ColaDeAprobaciones.tsx"
     },
@@ -18253,8 +18271,8 @@
       "origen": "arbrain/src/features/permisos/lib/computer-use.ts"
     },
     "arbrain/src/features/permisos/lib/confirmacion.ts": {
-      "sha256": "58ac1d4608b23a0feb07f7f7c5901e202acf3d56990acc39f8ee33aa8e88fa92",
-      "bytes": 14061,
+      "sha256": "3e71e26f3e772030229ee8f6bcac76b3bd6b2575eddb38ffeec2ce11d8e202d6",
+      "bytes": 14656,
       "modo": "644",
       "origen": "arbrain/src/features/permisos/lib/confirmacion.ts"
     },
@@ -18925,8 +18943,8 @@
       "origen": "arbrain/src/features/planning/zonas.ts"
     },
     "arbrain/src/features/primer-arranque/components/BarraTour.tsx": {
-      "sha256": "b9e14c7ba04597644463e44332a45d482a6471bff95fa6ee0ae9949435be21d8",
-      "bytes": 6630,
+      "sha256": "67d6aad27fbc3ff6e7b3fe026c6462ea4c090ef7a8baaeaf34370619c0b78b7d",
+      "bytes": 6866,
       "modo": "644",
       "origen": "arbrain/src/features/primer-arranque/components/BarraTour.tsx"
     },
@@ -19093,14 +19111,14 @@
       "origen": "arbrain/src/features/primer-arranque/textos/legales.ts"
     },
     "arbrain/src/features/primer-arranque/textos/tour-guion-en.ts": {
-      "sha256": "28e62886db1f0b65ced616a6121a17e607f088b293d99c23f8861c70fedc3171",
-      "bytes": 7378,
+      "sha256": "05c325d3313e790f867b2df24db9e361a3da514cc9a896223a2637cd373d362b",
+      "bytes": 7559,
       "modo": "644",
       "origen": "arbrain/src/features/primer-arranque/textos/tour-guion-en.ts"
     },
     "arbrain/src/features/primer-arranque/textos/tour-guion.ts": {
-      "sha256": "aae0fb2fcc0d61509242c9e621f17a60bf5e9cdc1f472ab44be6dd67075912df",
-      "bytes": 6796,
+      "sha256": "ee37ddef913f5a040ae198fa83d7db8455def0833447d0580a6d183790225572",
+      "bytes": 6997,
       "modo": "644",
       "origen": "arbrain/src/features/primer-arranque/textos/tour-guion.ts"
     },
@@ -22819,8 +22837,8 @@
       "origen": "arbrain/tests/edicion/chat-llave-rechazada.test.ts"
     },
     "arbrain/tests/edicion/cola.test.ts": {
-      "sha256": "08c1c32e2c13ecb68b664d8d6995d07f5dab59727295f176d28864bdcfc96fae",
-      "bytes": 4406,
+      "sha256": "5dca4e494d183a768559b5bbc2227935fdb4c33ac63326b39df18fcc797a2ddc",
+      "bytes": 5787,
       "modo": "644",
       "origen": "arbrain/tests/edicion/cola.test.ts"
     },
@@ -22867,8 +22885,8 @@
       "origen": "arbrain/tests/edicion/legal-2026-10-31.test.ts"
     },
     "arbrain/tests/edicion/manual-cerebro.test.ts": {
-      "sha256": "2ec1bc3aad43d6aaead9098549f7871a42a22612b848e31b08a4f424cb194dd9",
-      "bytes": 7483,
+      "sha256": "277966bd20937f33434506ef32331348741493d0b3f0fd40c6304f8c0ce9b310",
+      "bytes": 8265,
       "modo": "644",
       "origen": "arbrain/tests/edicion/manual-cerebro.test.ts"
     },
@@ -23521,8 +23539,8 @@
       "origen": "arbrain/tests/panel/columna-lateral.test.ts"
     },
     "arbrain/tests/panel/compartido-sincronia.test.ts": {
-      "sha256": "e0e426068de53e9e15571c8c02621e72de802cfc65d06bb786a621d9a796783a",
-      "bytes": 7034,
+      "sha256": "76d41fe92ef8c3f7a09b754fce92264273704feb090447dec84bdba8a51c8ba0",
+      "bytes": 8695,
       "modo": "644",
       "origen": "arbrain/tests/panel/compartido-sincronia.test.ts"
     },

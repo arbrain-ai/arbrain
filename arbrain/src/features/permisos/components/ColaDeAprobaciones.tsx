@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, ChevronDown, CircleAlert, Hand, Inbox, Loader2, Play, ShieldAlert, Terminal, X } from 'lucide-react'
 import { TarjetaComando, useDecision } from '@/features/chat/components/TarjetaComando'
-import { desdeCuando, enLaCola, resumenCorrida, type Confirmacion } from '../lib/confirmacion'
+import { desdeCuando, enLaCola, resumenCorrida, textoALaVista, type Confirmacion } from '../lib/confirmacion'
 import { registrarColaVisible, seVeEnUnHilo, usePendientes } from '../lib/pendientes'
 import s from './cola.module.css'
 import { tr, trn } from '@/shared/i18n'
@@ -37,7 +37,8 @@ function useCola(conversacion?: string | null) {
 /**
  * Ficha compacta de una decisión (ronda 3, Duet): una línea humana y la acción principal; al tocarla se abre la tarjeta
  * completa (literal, «Permitir siempre», razón escrita). Lo rutinario se aprueba desde la ficha; el freno y lo que
- * necesita tus manos solo se abren («Revisar»): nunca un sí de un toque para borrar, enviar o tu contraseña.
+ * necesita tus manos solo se abren («Revisar»): nunca un sí de un toque para borrar, enviar o tu contraseña. Tampoco lo
+ * que se va a guardar de una lección: primero se lee.
  */
 export function FichaCola({ c, abierta: abiertaInicial = false }: { c: Confirmacion; abierta?: boolean }) {
   const [abierta, setAbierta] = useState(abiertaInicial || c.estado === 'corriendo')
@@ -53,7 +54,7 @@ export function FichaCola({ c, abierta: abiertaInicial = false }: { c: Confirmac
   const borrador = c.origen === 'cron' && (c.categoria === 'enviar' || c.categoria === 'publicar')
   const linea = listo ? fin!.titulo : corriendo ? tr('Corriendo en tu terminal') : tr(c.frase || c.resumen)
   const sub = listo ? tr(c.frase || c.resumen) : corriendo ? tr('Escribe en el recuadro negro de abajo') : `${borrador ? tr('Borrador de tu rutina: sale solo con tu clic') : manos ? tr('Necesita tus manos') : peligro ? tr('Siempre pide tu clic') : tr('Un comando')}${cuando ? ` · ${cuando}` : ''}`
-  const rapida = !manos && !peligro && !listo && !corriendo
+  const rapida = !manos && !peligro && !listo && !corriendo && !textoALaVista(c)
   return (
     <article className={s.ficha} data-abierta={abierta ? 'si' : undefined} data-peligro={peligro ? 'si' : undefined} data-fin={listo ? (fin?.ok === false ? 'error' : 'ok') : undefined}>
       <div className={s.fila}>

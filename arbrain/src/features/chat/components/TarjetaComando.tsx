@@ -29,7 +29,7 @@ import { trNodos } from '@/shared/i18n'
 import { tr, trMarca } from '@/shared/i18n'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUp, Check, ChevronDown, CircleAlert, Clock, Hand, Loader2, LockKeyhole, Play, Repeat, Settings2, ShieldAlert, Terminal, X } from 'lucide-react'
-import { avisosDe, cuerpoDecision, desdeCuando, esClicHumano, fraseManos, literalVisible, piezasLiteral, resumenCorrida, sugerenciaModo, vaEnElHilo, type Confirmacion } from '@/features/permisos/lib/confirmacion'
+import { avisosDe, cuerpoDecision, desdeCuando, esClicHumano, fraseManos, literalVisible, piezasLiteral, resumenCorrida, sugerenciaModo, textoALaVista, vaEnElHilo, type Confirmacion } from '@/features/permisos/lib/confirmacion'
 import { useAjustes } from '@/shared/stores/ajustes-store'
 import { descartarTerminada, olvidar, registrarHilo, usePendientes } from '@/features/permisos/lib/pendientes'
 import { TarjetaPermisoApp } from '@/features/permisos/components/TarjetaPermisoApp'
@@ -132,6 +132,7 @@ export function TarjetaComando({ c, incrustada = false }: { c: Confirmacion; inc
   const { armado, ocupado, error, decidir, alClic } = useDecision(c, texto)
   const manos = c.tipo === 'manos'
   const literal = c.literal ? literalVisible(c.literal).texto : null
+  const aLaVista = textoALaVista(c)
   const avisos = avisosDe(c).filter(a => !/para que no te pregunte esto/.test(a))
   const peligro = PELIGRO[c.categoria]
   const rutina = c.origen === 'cron'
@@ -165,6 +166,7 @@ export function TarjetaComando({ c, incrustada = false }: { c: Confirmacion; inc
 
       {peligro && <p className={s.peligro} role="note"><AlertTriangle size={13} aria-hidden /> {tr(peligro)} {tr('Esto siempre pide tu clic.')}</p>}
 
+      {aLaVista && <Literal texto={aLaVista} bash={false} etiqueta={tr('Lo que se va a guardar')} foco />}
       {literal ? (
         <ComandoPlegado texto={literal} bash={c.herramienta === 'Bash'} etiqueta={tr('Comando exacto')} foco />
       ) : <p className={s.nota}>{tr('El servidor no mandó el comando exacto. Si no sabes qué hace, di que no.')}</p>}
