@@ -1,3 +1,4 @@
+import { modoPrivado } from '@/features/negocio/privado-servidor'
 import { NextResponse } from 'next/server'
 import { planningOwner, planningError } from '@/lib/planning/server'
 import { createSFClient } from '@/lib/supabase/sf-client'
@@ -6,12 +7,13 @@ export async function GET() {
   try { await planningOwner() } catch(error) { return planningError(error) }
 
   try {
+    const privado = await modoPrivado()
     const sf = createSFClient()
 
+    const intel = sf.from('intel_videos')
+    const lectura = privado ? intel.select('*') : intel.select('id,video_id,channel_id,channel_name,title,thumbnail_url,views,likes,duration_seconds,published_at,language,keywords_matched,velocity,relevance_score,relevance_reason,opportunity_flag,opportunity_topic')
     const [videosRes, channelsRes] = await Promise.all([
-      sf
-        .from('intel_videos')
-        .select('*')
+      lectura
         .order('published_at', { ascending: false })
         .limit(300),
 
@@ -84,7 +86,8 @@ export async function GET() {
       total_channels: channels.length,
       new_last_24h: newLast24h,
       high_velocity: highVelocity,
-      with_predictions: videos.filter(v => v.predicted_conversion && (v.predicted_conversion as number) > 0).length,
+      with_predictions: privado ? videos.filter(v => typeof v.predicted_conversion === 'number' && v.predicted_conversion > 0).length : null,
+      prediction_status: 'obsolete',
     }
 
     // Solo lo que la UI renderiza: trending (top 3 en UI), opportunities, feed, summary.
@@ -94,7 +97,7 @@ export async function GET() {
       feed,
       summary,
       timestamp: new Date().toISOString(),
-    })
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     console.error('Intel API error:', err)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })

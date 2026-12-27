@@ -1,0 +1,78 @@
+/* La ficha de un agente (FichaAgente.tsx, 20 dic 2026): lectura de dueño, sin terminal por defecto. */
+.ficha { min-height: 0; }
+.titulo { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+/* El nombre completo, entero: aquí es donde se lee lo que la lista abrevia. */
+.titulo h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--foreground); overflow-wrap: anywhere; }
+.titulo span { font-size: 12.5px; color: var(--muted); }
+.cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 20px; overflow-y: auto; min-height: 0; }
+.cuerpo section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cuerpo h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cuerpo p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--foreground); overflow-wrap: anywhere; }
+.texto { white-space: pre-wrap; max-height: 11.5em; overflow-y: auto; }
+.datos { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; }
+.datos > div { display: flex; flex-direction: column; min-width: 0; }
+.datos dt { font-size: 11px; color: var(--muted); }
+.datos dd { margin: 0; font-size: 13px; font-weight: 550; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.herramienta { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px !important; color: var(--muted) !important; }
+.herramienta > span { font-size: 11px; color: var(--muted); }
+.juicio { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px !important; color: var(--muted) !important; }
+.juicio > svg { flex: none; margin-top: 3px; }
+.pliegue, .juez, .boton { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border-subtle); background: transparent; color: var(--foreground); font-size: 13px; cursor: pointer; text-align: left; }
+.pliegue { width: 100%; border-color: transparent; padding-left: 2px; font-weight: 550; }
+.pliegue > svg:first-child { transition: transform 140ms; color: var(--muted); }
+.pliegue[aria-expanded='true'] > svg:first-child { transform: rotate(90deg); }
+.pliegue:hover, .juez:hover, .boton:hover { background: rgba(var(--foreground-rgb), 0.05); }
+.pliegue:focus-visible, .juez:focus-visible, .boton:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.juez { width: 100%; justify-content: flex-start; padding-block: 6px; }
+.juez > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.juez b { font-weight: 600; color: var(--brand-ink); }
+.juez small { flex: none; font-size: 11.5px; color: var(--muted); }
+.boton { align-self: flex-start; }
+.boton[data-peligro] { color: var(--l-tinta-rojo, #b91c1c); border-color: color-mix(in srgb, currentColor 30%, transparent); }
+.seguridad { flex-direction: row !important; flex-wrap: wrap; gap: 8px !important; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.confirma { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.confirma > span { flex: 1 1 100%; }
+.nota { font-size: 12px !important; color: var(--muted) !important; }
+.nota[data-error] { color: var(--l-tinta-rojo, #b91c1c) !important; }
+@media (pointer: coarse) { .pliegue, .juez, .boton { min-height: 44px; } }
+
+/* El 80/20 arriba (21 dic 2026). Todo con cifras tabulares y ancho reservado: el reloj no empuja el texto mientras se lee. */
+.resumen { gap: 8px !important; }
+.objetivo { font-size: 14px !important; font-weight: 550; line-height: 1.4 !important; }
+.alerta { display: flex; align-items: flex-start; gap: 7px; padding: 7px 10px; border-radius: 10px; font-size: 13px !important; font-weight: 550; }
+.alerta > svg { flex: none; margin-top: 2px; }
+.alerta[data-alerta='decision'] { color: var(--l-tinta-morado, var(--brand-ink)) !important; background: rgba(var(--brand-rgb), 0.1); }
+.alerta[data-alerta='levy'] { color: var(--muted) !important; background: rgba(var(--foreground-rgb), 0.05); }
+.alerta[data-alerta='falla'] { color: var(--l-tinta-rojo, #b91c1c) !important; background: rgba(var(--l-rojo-3-rgb, 248, 113, 113), 0.1); }
+.alerta[data-alerta='atascado'] { color: var(--l-ambar-7, #6b3c00) !important; background: rgba(var(--l-ambar-3-rgb, 255, 172, 61), 0.16); }
+:global(.dark) .alerta[data-alerta='atascado'] { color: var(--l-ambar-2, #ffc980) !important; }
+:global(.dark) .alerta[data-alerta='falla'] { color: var(--l-tinta-rojo-clara, #fca5a5) !important; }
+.accion { display: flex; align-items: baseline; gap: 8px; font-size: 13px !important; }
+.accion > span { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cifras { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 16px; margin: 0; }
+.cifras > div { display: flex; flex-direction: column; min-width: 0; }
+.cifras dt { font-size: 11px; color: var(--muted); }
+.cifras dd { margin: 0; font-size: 13px; font-weight: 550; color: var(--foreground); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cifras dd small { display: block; font-size: 11px; font-weight: 450; color: var(--muted); }
+.detalle { display: flex; flex-direction: column; gap: 10px; padding: 2px 0 0 22px; }
+.detalle h4 { margin-bottom: 4px; }
+.puntoQuieto { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); opacity: .55; }
+.puntoQuieto[data-columna='te-espera'] { background: var(--morado, var(--brand)); opacity: 1; }
+.puntoQuieto:is([data-columna='falló'], [data-columna='murió']) { background: transparent; border: 1.5px solid var(--muted); }
+.juez[data-sin-ficha] { cursor: default; border-style: dashed; }
+.juez[data-sin-ficha]:hover { background: transparent; }
+
+/* El rastro: el mismo lenguaje que el «Trabajó · pasos» del chat, compacto y en orden. */
+.rastroResumen { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
+.rastro { display: flex; flex-direction: column; gap: 6px; padding-left: 22px; }
+.rastroLista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 22em; overflow-y: auto; overscroll-behavior: contain; }
+.rastroPaso { display: grid; grid-template-columns: 14px 1fr auto; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12.5px; line-height: 1.45; color: var(--foreground); }
+.rastroPaso > svg { align-self: center; color: var(--muted); }
+.rastroPaso > span { min-width: 0; overflow-wrap: anywhere; }
+.rastroPaso > span b { font-weight: 600; color: var(--muted); }
+.rastroPaso small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rastroPaso[data-estado='error'] { color: var(--l-tinta-rojo, #b91c1c); }
+.rastroPaso[data-estado='error'] > svg { color: currentColor; }
+:global(.dark) .rastroPaso[data-estado='error'] { color: var(--l-tinta-rojo-clara, #fca5a5); }
+.rastroPunto { align-self: center; justify-self: center; }
+.rastroPaso[data-tipo='avance'] > span { color: var(--muted); }

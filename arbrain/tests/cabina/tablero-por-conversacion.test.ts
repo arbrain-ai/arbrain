@@ -50,8 +50,20 @@ test('la conversación abierta va primero y «Sin conversación» al final, aunq
 test('dentro del grupo: trabajando, te espera, no pudo terminar, listo', () => {
   const a = agruparPorConversacion(armarTablero(D, undefined, T), { ahora: T }).find(x => x.conversacion === 'chat-a')!
   assert.deepEqual(a.filas.map(f => f.columna), ['trabajando', 'te-espera', 'falló', 'listo'])
-  assert.deepEqual(a.resumen.map(p => p.texto), ['1 trabajando', '1 te espera', '1 sin terminar', '1 listo'])
+  // lo que espera un encargo lo atiende Levy
+  assert.deepEqual(a.resumen.map(p => p.texto), ['1 trabajando', '1 con Levy', '1 sin terminar', '1 listo'])
   assert.equal(a.plegadoInicial, false)
+})
+
+test('una pregunta que ninguna conversación de Levy tiene pide un gesto; la que tiene, no', () => {
+  const pregunta = { texto: '¿Sigo?', tipo: 'pregunta' as const, desde: T }
+  const una = (sinCoordinador?: string) => {
+    const t = term(9, 'chat-d', tab('te-espera', false, 2))
+    Object.assign(t.subagente!, { pregunta, ...(sinCoordinador ? { sinCoordinador } : {}) })
+    return agruparPorConversacion(armarTablero(datos([t]), undefined, T), { ahora: T })[0]
+  }
+  assert.deepEqual([una().pide, una().vivo, una().resumen.map(p => p.texto)], [false, true, ['1 con Levy']])
+  assert.deepEqual([una('x').pide, una('x').vivo, una('x').resumen.map(p => p.texto)], [true, true, ['1 pregunta sin atender']])
 })
 
 test('un grupo con solo listos se pliega, salvo que sea la conversación abierta', () => {

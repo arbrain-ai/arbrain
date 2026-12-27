@@ -3,7 +3,7 @@
 // el español: lo visto cuenta igual en los dos idiomas y los botones que nombra existen con ese nombre.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parsearGuion } from '../../src/features/primer-arranque/lib/tour'
@@ -12,7 +12,9 @@ import { GUION_INCORPORADO_EN } from '../../src/features/primer-arranque/textos/
 import { leerGuion, RUTA_GUION_EN } from '../../src/features/primer-arranque/lib/tour-servidor'
 import { traduccionEn } from '../../src/shared/i18n/tr'
 
-const PLANTILLA_EN = new URL('../../empaquetado/plantillas/skills/tour-bienvenida/guion.en.md', import.meta.url)
+const PLANTILLA_EN = new URL(existsSync(new URL('../../EDICION', import.meta.url))
+  ? '../../../.claude/skills/tour-bienvenida/guion.en.md'
+  : '../../empaquetado/plantillas/skills/tour-bienvenida/guion.en.md', import.meta.url)
 
 test('el guion inglés de la plantilla es el incorporado, con los mismos capítulos, paneles y huecos que el español', () => {
   assert.equal(GUION_INCORPORADO_EN, readFileSync(PLANTILLA_EN, 'utf8'))

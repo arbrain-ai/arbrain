@@ -3,6 +3,7 @@
   "comando": "npm run build:cliente -- <destino>",
   "extras": [
     "src/modelos/catalogos",
+    "src/cabina/harness/muestras/matriz-capacidades-2026-12-15.json",
     "manos-windows/src",
     "manos-linux"
   ],
@@ -25,6 +26,7 @@
     "package-lock.json",
     "package.json",
     "scripts/build-cliente.mjs",
+    "scripts/copiar-recursos.mjs",
     "scripts/subagentes/**",
     "tests/**",
     "tsconfig.cliente.json",
@@ -37,6 +39,6 @@
     "manos-windows/src": "Fuentes C# de las manos de Windows: adaptadores/windows.ts las compila la primera vez con el csc de Windows si el instalador no trae ManosWindows.exe (MANOS_WINDOWS_EXE). Plan: docs/builds/manos-windows-2026-10-17/EMPAQUETADO.md.",
     "scripts/subagentes": "pastor.mjs y con-entorno.sh: los usa delegar sin pantalla (cabina/sin-pantalla.ts) en tiempo de ejecución; sin datos de nadie.",
     "manos-linux": "Ayudante de la pantalla virtual del modo servidor (Python con AT-SPI y X): adaptadores/linux.ts lo lanza con el Python del sistema (/usr/bin/python3) en un servidor Linux con `nube.sh pantalla`. Diseño: docs/builds/modo-servidor-2026-11-01/pantalla-virtual.md.",
-    "manos-casa": "No va en el daemon: en macOS la app del alumno lleva ArbrainManos.app aparte (src-tauri/resources/manos, armada por arbrain/scripts/empaquetar-manos-mac.mjs con bundle id ai.arbrain.manos.cliente). El adaptador casa la encuentra en <recursos>/manos y la app de escritorio la pasa como MANOS_CASA_APP."
+    "manos-casa": "En modo servidor el supervisor añade el bundle en daemon/manos tras compilar. En escritorio la app del alumno lleva ArbrainManos.app aparte (src-tauri/resources/manos, armada por arbrain/scripts/empaquetar-manos-mac.mjs con bundle id ai.arbrain.manos.cliente). El adaptador casa la encuentra en <recursos>/manos y la app de escritorio la pasa como MANOS_CASA_APP."
   }
 }

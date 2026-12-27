@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 
 /**
  * Marco único de las dos barras de audio del chat (GlobalAudioBar y ChatSpeechBar).
@@ -23,10 +23,10 @@ export const BTN_SALTO =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-card-hover hover:text-foreground/75 sm:h-10 sm:w-10'
 
 export const BTN_PLAY =
-  'flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand-ink ring-1 ring-inset ring-brand/30 transition-colors hover:bg-brand/30 sm:h-11 sm:w-11'
+  'lector-play flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand-ink ring-1 ring-inset ring-brand/30 transition-colors hover:bg-brand/30 sm:h-11 sm:w-11'
 
 // Ancho fijo (= el hueco espejo del marco, w-14): «1x» y «1.75x» no deben mover el centro
-// de los controles al ciclar la velocidad.
+// de los controles al elegir la velocidad.
 export const BTN_VELOCIDAD =
   'flex h-11 w-14 shrink-0 items-center justify-center gap-0.5 rounded-full text-[11px] font-medium tabular-nums transition-colors hover:bg-card-hover sm:h-9'
 
@@ -35,6 +35,15 @@ export const BTN_CERRAR =
 
 export const TXT_CONTADOR = 'text-[11px] font-mono text-muted tabular-nums whitespace-nowrap'
 
+/**
+ * Gestos que comparten la pastilla y la barra fija: tocarlas no baja el teclado ni quita el foco de la caja, y la barra
+ * espaciadora sobre un botón no llega a desplazar el hilo.
+ */
+export const GESTOS_LECTOR: HTMLAttributes<HTMLElement> = {
+  onMouseDown: e => { if (document.activeElement instanceof HTMLTextAreaElement) e.preventDefault() },
+  onKeyDown: e => { if (e.code === 'Space' && !e.ctrlKey) e.stopPropagation() },
+}
+
 export function AudioBarFrame({
   izquierda,
   velocidad,
@@ -42,6 +51,7 @@ export function AudioBarFrame({
   derecha,
   progreso,
   aviso,
+  fija,
 }: {
   /** Contador (párrafo n/N o tiempo). */
   izquierda: ReactNode
@@ -54,10 +64,13 @@ export function AudioBarFrame({
   /** Línea de progreso, posicionada absoluta en el borde inferior de la barra. */
   progreso: ReactNode
   aviso?: ReactNode
+  /** Teléfono: segunda cabecera a todo el ancho (`data-barra-fija`, espacio-chat.css). El valor es su nombre accesible. */
+  fija?: string
 }) {
   return (
     <div
       data-tts-barra
+      {...(fija && { 'data-barra-fija': '', 'data-tts-exclude': '', role: 'group', 'aria-label': fija, ...GESTOS_LECTOR })}
       className="relative shrink-0 border-b border-border-subtle bg-card/40 backdrop-blur-sm"
       style={{ animation: 'audioBarIn 200ms ease-out' }}
     >
@@ -66,15 +79,15 @@ export function AudioBarFrame({
           inferior. `z-10` en los carriles con botones: la zona de arrastre de la línea
           (GlobalAudioBar) se superpone a su padding y no debe tapar los botones. */}
       <div className="chat-prose grid grid-cols-[1fr_auto_1fr] items-center px-3 pb-2.5 pt-1.5">
-        <div className="flex min-w-0 items-center justify-start pl-1">{izquierda}</div>
+        <div data-lectura-cuenta className="flex min-w-0 items-center justify-start pl-1">{izquierda}</div>
         {/* El hueco `w-14` a la derecha mide lo que el botón de velocidad: así ▶ queda en el
             eje exacto y ⏮/⏭ simétricos (sin él, la velocidad lo corría ~30 px a la derecha). */}
-        <div className="relative z-10 flex items-center gap-1">
+        <div data-lectura-controles className="relative z-10 flex items-center gap-1">
           {velocidad}
           {controles}
           <span aria-hidden className="w-14 shrink-0" />
         </div>
-        <div className="relative z-10 flex min-w-0 items-center justify-end">{derecha}</div>
+        <div data-lectura-cerrar className="relative z-10 flex min-w-0 items-center justify-end">{derecha}</div>
       </div>
 
       {progreso}

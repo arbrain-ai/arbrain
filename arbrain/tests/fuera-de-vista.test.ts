@@ -1,6 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ESTABLE_MS, listoParaAplazar } from '../src/features/chat/hooks/useFueraDeVista'
+import { cambiaReserva, ESTABLE_MS, listoParaAplazar } from '../src/features/chat/hooks/useFueraDeVista'
+
+test('el eco de la reserva con zoom no encoge cada mensaje en cada medición', () => {
+  let reserva = 107.59375
+  for (let i = 0; i < 100; i++) {
+    const medida = reserva - 1 / 64
+    if (cambiaReserva(reserva, medida)) reserva = medida
+  }
+  assert.equal(reserva, 107.59375)
+  assert.equal(cambiaReserva(reserva, reserva + 1 / 32), false)
+})
+
+test('la reserva admite cambios fraccionarios reales y conserva su alto al ocultarse', () => {
+  assert.equal(cambiaReserva(undefined, 73.578125), true)
+  assert.equal(cambiaReserva(73.578125, 0), false)
+  assert.equal(cambiaReserva(73.578125, 73.625), true)
+  assert.equal(cambiaReserva(1734, 129.25), true)
+})
 
 // 11 oct 2026: un mensaje medido antes de tener su contenido final reservaba 129 px para 1734 reales.
 test('no se aplaza un mensaje cuyo alto acaba de cambiar', () => {

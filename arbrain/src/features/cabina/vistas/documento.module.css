@@ -164,3 +164,5 @@ a.editar, a.pantallaBtn { text-decoration: none; }
 /* En el teléfono la barra del Editor no cabe en una fila: las acciones bajan de línea en vez de encimarse ni aplastar sus iconos. */
 .acciones { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .acciones > * { flex-shrink: 0; }
+
+:global([data-vista-amplia]) .medio { height:100%; }

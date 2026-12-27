@@ -1,3 +1,4 @@
+import { completarVinculo } from '@/features/chat/lib/vinculo-edicion'
 import { after } from 'next/server'
 import { requireChatPrincipal, resolveChatConversation, chatAccessResponse } from '@/lib/chat-access'
 import { createServiceClient } from '@/lib/supabase/service'
@@ -125,7 +126,16 @@ export async function POST(
       image_url: message.imageUrl ?? null,
       ...(message.metadata ? { metadata: message.metadata } : {}),
     })
-    if (error?.code === '23505') { deduped++; continue }
+    if (error?.code === '23505') {
+      deduped++
+      // La fila pudo entrar antes por el webhook sin su vínculo de edición: se completa, nunca se pisa.
+      const turnId = message.metadata?.turnId
+      if (message.role === 'user' && typeof turnId === 'string') {
+        const fallo = await completarVinculo(service, sessionId, turnId, message.metadata?.editTurnId)
+        if (fallo) return Response.json({ error: fallo }, { status: 500 })
+      }
+      continue
+    }
     if (error) return Response.json({ error: error.message }, { status: 500 })
     inserted++
   }

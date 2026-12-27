@@ -1,6 +1,7 @@
 import { NON_DEFAULT_ACCOUNTS, toChatAccount, type ChatAccount, type NonDefaultAccount } from '../stores/account-store'
 import type { ChatSession } from '../hooks/useChatHistory'
 import { tr } from '@/shared/i18n'
+import { esEdicionCliente } from '@/lib/edicion'
 
 /**
  * Cuentas de las conversaciones en «Recientes» de la barra lateral (1 oct 2026). Se ven todas
@@ -20,15 +21,19 @@ export interface CuentaReciente {
   colorNombre?: string
 }
 
+// Edición cliente: una cuenta por proveedor, sin las marcas de las cuentas del dueño.
+const CLIENTE = esEdicionCliente()
+
 export const CUENTAS_RECIENTES: readonly CuentaReciente[] = [
-  { id: 'default', etiqueta: 'Claude g00', corta: '', texto: '' },
+  { id: 'default', etiqueta: CLIENTE ? 'Claude' : 'Claude g00', corta: '', texto: '' },
   { id: 'bro', etiqueta: 'Claude bro', corta: 'bro', texto: 'text-brand-ink' },
-  { id: 'codex', etiqueta: 'ChatGPT g00', corta: 'GPT', texto: 'text-emerald-300' },
+  { id: 'codex', etiqueta: CLIENTE ? 'ChatGPT' : 'ChatGPT g00', corta: 'GPT', texto: 'text-emerald-300' },
   { id: 'yt', etiqueta: 'ChatGPT yt', corta: 'GPT yt', texto: 'text-cyan-300' },
   { id: 'deepseek', etiqueta: 'DeepSeek', corta: 'DeepSeek', texto: 'text-sky-300' },
+  { id: 'antigravity', etiqueta: 'Antigravity', corta: 'Antigravity', texto: 'text-emerald-300' },
   // Sin filtro (3 nov 2026): rojo, para que nunca se confunda con Claude.
   // Getters: el rótulo sale en el idioma activo al pintarse (la edición del alumno también tiene «Sin filtro»).
-  { id: 'abliterated', get etiqueta() { return tr('DeepSeek abliterated · no es Claude') }, get corta() { return tr('Sin filtro') }, texto: 'text-rose-300', colorNombre: 'var(--error)' },
+  { id: 'abliterated', get etiqueta() { return tr('DeepSeek V4.1 Flash 1214 Uncensored · no es Claude') }, get corta() { return tr('Sin filtro') }, texto: 'text-rose-300', colorNombre: 'var(--error)' },
   // Catálogo de modelos (2 oct 2026): un espacio por modelo de OpenRouter.
   { id: 'gpt-luna', etiqueta: 'GPT-6 Luna', corta: 'Luna', texto: 'text-emerald-300' },
   { id: 'gpt-astra', etiqueta: 'GPT-6 Astra', corta: 'Astra', texto: 'text-emerald-300' },

@@ -15,7 +15,9 @@ function matches(text: string, original: string): boolean {
  * occurs until the exact occurrence is present in authoritative native history.
  */
 export async function locateNativeEdit(client: Pick<CodexRpcClient, 'request'>, threadId: string, edit: NativeEdit, signal?: AbortSignal): Promise<string> {
-  if (!edit.originalText.trim() || !Number.isSafeInteger(edit.occurrenceFromEnd) || edit.occurrenceFromEnd < 1) throw new Error('Punto de edición inválido.')
+  // Con el id nativo guardado en el journal el texto ya no elige nada: solo confirma. El prompt enviado puede llevar
+  // delante adjuntos o contexto y detrás la apertura, así que basta con que contenga el mensaje original.
+  if ((!edit.nativeTurnId && !edit.originalText.trim()) || !Number.isSafeInteger(edit.occurrenceFromEnd) || edit.occurrenceFromEnd < 1) throw new Error('Punto de edición inválido.')
   let cursor: string | undefined, remaining = edit.occurrenceFromEnd
   const seen = new Set<string>()
   for (let page = 0; page < 1000; page++) {
@@ -25,13 +27,13 @@ export async function locateNativeEdit(client: Pick<CodexRpcClient, 'request'>, 
     for (const turn of history.data) {
       if (!Array.isArray(turn.items)) throw new Error('Historial incompleto; no se editará con contexto incierto.')
       const user = turn.items.filter(item => item.type === 'userMessage')
-      const textMatches = user.some(item => matches((item.content ?? []).filter(part => part.type === 'text').map(part => part.text ?? '').join(''), edit.originalText))
+      const texts = user.map(item => (item.content ?? []).filter(part => part.type === 'text').map(part => part.text ?? '').join(''))
       if (edit.nativeTurnId) {
         if (turn.id !== edit.nativeTurnId) continue
-        if (!textMatches) throw new Error('El contenido del turno original no coincide con la edición.')
+        if (!texts.some(text => text.includes(edit.originalText.trim()))) throw new Error('El contenido del turno original no coincide con la edición.')
         return turn.id
       }
-      if (textMatches && --remaining === 0) return turn.id
+      if (texts.some(text => matches(text, edit.originalText)) && --remaining === 0) return turn.id
     }
     if (!history.nextCursor) break
     if (seen.has(history.nextCursor)) throw new Error('El cursor del historial no avanzó; edición detenida.')

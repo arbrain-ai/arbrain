@@ -3,7 +3,7 @@ import { PanelRight } from 'lucide-react'
 import { esEdicionCliente } from '@/lib/edicion'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { useFuente } from '../datos'
-import { urlPanel, type Trabajos } from './datos'
+import { urlPanelLigero, type Trabajos } from './datos'
 import { trabajandoAhora } from '../trabajos-modelo'
 import { useTodasFuera } from './fijadas'
 import { mostrarPanel } from './ventanas'
@@ -21,8 +21,8 @@ export function BotonPanel() {
   const toggle = useLayoutStore(s => s.togglePanelDerecho)
   // Todas las pestañas en su propia ventana: no queda columna que abrir (1 oct 2026).
   const fuera = useTodasFuera()
-  // Solo se suscribe con el panel cerrado: abierto, el panel ya lee la misma fuente.
-  const { data } = useFuente<Trabajos>(abierto || fuera ? null : urlPanel(false), 15_000)
+  // Solo se suscribe con el panel cerrado. Solo cuenta quién trabaja: la lectura ligera (14 dic 2026, datos del iPhone).
+  const { data } = useFuente<Trabajos>(abierto || fuera ? null : urlPanelLigero, 15_000)
   const trabajando = trabajandoAhora(data).total > 0
   const plegable = useMejora('panel-plegable')
   // Con el panel en su propia ventana, el botón la trae al frente.

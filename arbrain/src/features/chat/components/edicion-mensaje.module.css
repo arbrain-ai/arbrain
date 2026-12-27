@@ -1,0 +1,47 @@
+/* Corregir un mensaje en su burbuja y navegar sus versiones (22 dic 2026). Neutro: el único acento es Guardar. */
+.editor { display:flex; flex-direction:column; gap:8px; width:100%; }
+.texto {
+  display:block; width:100%; min-height:1.6em; max-height:min(45dvh,22rem); resize:none; overflow-y:auto;
+  background:transparent; border:0; outline:none; padding:0; color:var(--foreground);
+  font:inherit; line-height:1.55; overflow-wrap:anywhere; scrollbar-width:thin;
+}
+.pie { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; }
+.ayuda { flex:1 1 10rem; display:flex; align-items:center; gap:6px; margin:0; font-size:var(--tam-texto-meta); line-height:1.4; color:var(--muted); }
+.ayuda:empty { flex-basis:0; }
+/* Teléfono: la ayuda va en su propio renglón y los dos botones comparten el siguiente. */
+@media (max-width:767px) {
+  .ayuda { flex-basis:100%; }
+  .ayuda:empty { display:none; }
+}
+.error { margin:0; font-size:13px; line-height:1.45; color:color-mix(in srgb,var(--error) 70%,var(--foreground)); }
+.cancelar, .guardar {
+  min-height:32px; padding:0 12px; border-radius:999px; border:1px solid transparent;
+  font-size:13px; font-weight:500; color:var(--muted); background:transparent; white-space:nowrap;
+}
+.cancelar:hover:not(:disabled) { color:var(--foreground); background:rgba(var(--brand-rgb),.07); }
+.guardar { color:var(--background); background:var(--foreground); }
+.guardar:disabled, .cancelar:disabled { opacity:.4; cursor:default; }
+
+.versiones { display:inline-flex; align-items:center; font-size:var(--tam-texto-meta); font-variant-numeric:tabular-nums; color:var(--muted); }
+.versiones button { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:7px; color:inherit; }
+.versiones button:hover:not([aria-disabled=true]) { color:var(--foreground); background:rgba(var(--brand-rgb),.09); }
+.versiones button[aria-disabled=true] { opacity:.35; cursor:default; }
+
+.detenido { margin:8px 0 0; font-size:var(--tam-texto-meta); color:var(--muted); }
+
+.historica {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px;
+  margin-bottom:8px; padding:6px 8px 6px 14px; border-radius:14px; border:1px solid var(--border);
+  background:var(--card); font-size:13px; color:var(--muted);
+}
+.historica > div { display:flex; flex-wrap:wrap; gap:4px; }
+.historica button { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px; border-radius:999px; color:var(--foreground); }
+.historica button:hover:not(:disabled) { background:rgba(var(--brand-rgb),.09); }
+.historica button:disabled { opacity:.5; }
+
+.editor button:focus-visible, .versiones button:focus-visible, .historica button:focus-visible { outline:2px solid var(--brand-ink); outline-offset:2px; }
+@media (pointer:coarse) {
+  .cancelar, .guardar, .historica button { min-height:44px; }
+  .versiones button { width:44px; height:44px; }
+  .texto { font-size:max(16px,1em); }
+}

@@ -140,3 +140,31 @@ test('los cinco popovers de la barra usan la primitiva y ninguno conserva bottom
   // 11 dic 2026: el esfuerzo vive dentro del selector de modelos (al estilo T3 Code); ya no tiene chip ni ancla propia.
   for (const ancla of ['ancla={modelChipRef}', 'ancla={contextoChipRef}', 'ancla={composerCajaRef}']) assert.ok(chat.includes(ancla), ancla)
 })
+
+test('el lector convierte a CSS una sola vez y centra el selector aunque el zoom sea fraccionario', () => {
+  for (const z of [1, 1.25, 1.5]) {
+    const vista = vistaCompleta(1640 / z, 1000 / z)
+    const pantalla = chip(52 * z, 831.25, 34 * z, 56 * z)
+    const c = colocarPopover(aCss(pantalla, z), vista, { alinear: 'centro', ancho: 302, altoNatural: 91 })
+    assert.ok(c.modo === 'flotante' && c.lado === 'abajo')
+    assert.ok(Math.abs((c.left + c.width / 2) * z - (pantalla.left + pantalla.right) / 2) < 0.01)
+    assert.ok(c.top != null && Math.abs(c.top * z - pantalla.bottom - SEPARACION * z) < z)
+    dentro(c, vista)
+  }
+})
+
+test('contra un borde desplaza la rejilla y deja la punta sobre el botón', () => {
+  for (const z of [1, 1.25, 1.5]) {
+    const vista = vistaCompleta(390 / z, 640 / z)
+    for (const lado of ['arriba', 'abajo']) {
+      for (const x of [0, vista.ancho - 56]) {
+        const a = chip(lado === 'arriba' ? vista.alto - 44 : 0, x, 44, 56)
+        const c = colocarPopover(a, vista, { alinear: 'centro', ancho: 302, altoNatural: 105, hojaEnMovil: false })
+        assert.ok(c.modo === 'flotante' && c.lado === lado)
+        const punta = (a.left + a.right) / 2 - c.left
+        assert.ok(punta >= 16 && punta <= c.width - 16)
+        dentro(c, vista)
+      }
+    }
+  }
+})

@@ -10,7 +10,7 @@ import type { Donde } from './menu-orden'
 import { NOMBRE_DUENO } from '@/config'
 
 /** Una ventana que existe y su borde izquierdo en la pantalla (puntos). */
-export interface Medida { ventana: string; izquierda: number }
+export interface Medida { ventana: string; izquierda: number; centro?: { x: number; y: number } }
 
 /** La ventana que recibe lo que abre Levy. Si la elegida no existe o no se midió, el panel principal: no se pierde nada. */
 export function elegirVentana(donde: Donde, medidas: Medida[]): string {

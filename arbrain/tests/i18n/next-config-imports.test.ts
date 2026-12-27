@@ -6,9 +6,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 
-const RAIZ = resolve(import.meta.dirname, '../..')
+const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 function importesDe(archivo: string): string[] {
   const texto = readFileSync(archivo, 'utf8')

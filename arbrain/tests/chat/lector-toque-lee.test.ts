@@ -14,7 +14,7 @@ import { Seguimiento } from '../../src/features/chat/lib/seguimiento'
 // lector seguía donde iba. Regla: tocar el texto no cambia nada de lo que se ve hasta que llega el clic.
 
 const activo: SpeechState = { active: true, id: 'm1', paused: false, rate: 1, idx: 2, total: 9, despierto: true, resumen: false, siguiendo: true }
-const barra = (s: Partial<SpeechState>) => renderToStaticMarkup(createElement(BarraDelLector, { state: { ...activo, ...s }, avisoGroq: false }))
+const barra = (s: Partial<SpeechState>) => renderToStaticMarkup(createElement(BarraDelLector, { state: { ...activo, ...s } }))
 
 test('la mano suelta el seguimiento y la barra del chat se pinta igual (nada aparece bajo el dedo)', () => {
   assert.equal(barra({ siguiendo: false }), barra({ siguiendo: true }))

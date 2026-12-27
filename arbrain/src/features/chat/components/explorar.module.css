@@ -1,0 +1,31 @@
+.cuenta { display:block; font:600 11px/1.1 var(--font-sans, sans-serif); color:var(--brand-ink); max-width:9ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.barra { display:flex; align-items:center; gap:3px; color:var(--muted); font:500 13px/1.2 var(--font-sans,sans-serif); }
+.barra button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:32px; min-height:32px; padding:0 10px; color:inherit; border-radius:11px; cursor:pointer; transition:color .16s, background .16s; }
+.izquierda:hover,.barra button:hover { background:var(--card-active); color:var(--foreground); }
+.izquierda:focus-visible,.barra button:focus-visible,.lienzo:focus-visible { outline:2px solid var(--brand-ink); outline-offset:-2px; }
+
+.barra { flex:none; min-width:0; padding:2px 8px; font-variant-numeric:tabular-nums; }
+.barra b { flex:1; min-width:0; margin:0 4px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--foreground); }
+.barra button:disabled { opacity:.4; cursor:default; }
+.normal > .barra { justify-content:flex-end; padding:0; }
+/* Discreto: el gesto principal es tocar la pieza; el botón queda para teclado y lector de pantalla. */
+.normal > .barra button { color:var(--muted); opacity:.7; padding:0; }
+.normal > .barra button:hover,.normal > .barra button:focus-visible { color:var(--brand-ink); opacity:1; }
+.normal [data-al-tocar] :is(svg[role=img],img) { cursor:zoom-in; }
+.ampliado { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; background:var(--background); color:var(--foreground); font:400 16px/1.5 var(--font-sans,sans-serif); }
+.lienzo { overflow:auto; overscroll-behavior:contain; flex:1; min-height:0; background:color-mix(in srgb,var(--card) 96%,var(--brand)); border-block:1px solid var(--border-subtle); }
+.pieza { position:relative; margin-inline:auto; --alto-visor:100%; }
+.pieza > img { display:block; width:100%; height:100%; object-fit:contain; }
+.pieza pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:1.25em; font:inherit; }
+.pieza > a { position:absolute; right:8px; bottom:8px; padding:12px; background:var(--card); color:var(--brand-ink); border-radius:50%; }
+@media (pointer:coarse), (max-width:767px) {
+  .barra button,.izquierda { min-height:44px; min-width:44px; }
+  .barra { gap:0; padding:0 3px; }
+  .barra button { padding:0 5px; }
+  .barra button span { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .izquierda,.barra button { transition:none; }
+}
+
+.izquierda { border-radius:11px; color:var(--muted); cursor:pointer; min-height:32px; position:absolute; left:12px; top:50%; transform:translateY(-50%); padding-inline:6px; }

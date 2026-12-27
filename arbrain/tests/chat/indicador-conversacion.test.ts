@@ -2,12 +2,13 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { fijarHijosVivos, reiniciarTurnosActivos } from '../../src/features/chat/lib/turnos-activos'
 import { DOT_TITLE, IndicadorConversacion } from '../../src/features/chat/components/IndicadorConversacion'
 import { opcionesMenu } from '../../src/features/chat/lib/atajos-conversacion'
 import type { ChatSession } from '../../src/features/chat/hooks/useChatHistory'
 
 const html = (is_starred: boolean, estado: 'working' | 'needs_reply' | 'unread' | 'read', archived_at: string | null = null) =>
-  renderToStaticMarkup(createElement(IndicadorConversacion, { sesion: { is_starred, archived_at }, estado }))
+  renderToStaticMarkup(createElement(IndicadorConversacion, { sesion: { id: 'A', is_starred, archived_at }, estado }))
 
 test('la favorita muestra estrella en lugar del punto', () => {
   const h = html(true, 'read')
@@ -39,8 +40,26 @@ test('la no favorita (o archivada) conserva el punto del semáforo', () => {
 })
 
 test('fijada no es favorita: solo `is_starred` lleva estrella (Daniel, 4 oct 2026)', () => {
-  const fijada = renderToStaticMarkup(createElement(IndicadorConversacion, { sesion: { is_starred: false, archived_at: null }, estado: 'read' }))
+  const fijada = renderToStaticMarkup(createElement(IndicadorConversacion, { sesion: { id: 'A', is_starred: false, archived_at: null }, estado: 'read' }))
   assert.match(fijada, /rounded-full/)
   const s = { id: 'a', title: 'x', is_favorite: true } as ChatSession
   assert.deepEqual(opcionesMenu(s).slice(0, 2).map((o) => o.etiqueta), ['Desfijar', 'Marcar como favorita'])
+})
+
+test('la actividad de fondo no sustituye la pregunta ni lo que no se ha visto', () => {
+  try {
+    fijarHijosVivos([{ conversacion: 'sdk:A', estado: 'trabajando' }])
+    for (const estado of ['needs_reply', 'unread', 'read', 'working'] as const) {
+      for (const favorita of [false, true]) {
+        assert.match(html(favorita, estado), /motion-safe:animate-pulse/) // 22 dic 2026 (Daniel): el mostaza también late
+        assert.match(html(favorita, estado), /--actividad-agente/)
+      }
+      assert.match(html(false, estado), /Agentes trabajando/)
+    }
+    assert.match(html(true, 'read'), /Favorita · Agentes trabajando/)
+    assert.match(html(false, 'needs_reply'), /bg-blue-500/)
+    assert.match(html(false, 'unread'), /bg-brand/)
+    fijarHijosVivos([{ conversacion: 'B', estado: 'trabajando' }])
+    assert.doesNotMatch(html(false, 'read'), /animate-pulse|actividad-agente|Agentes trabajando/)
+  } finally { reiniciarTurnosActivos() }
 })

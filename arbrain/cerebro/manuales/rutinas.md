@@ -56,7 +56,9 @@ las 9 del día 1 no está. Por eso el cierre con sus estados se hace en el chat,
 aquí (activa en una instalación nueva). Si el dueño la pide, no crees otra: si está en pausa, dile que la active en
 **De Arbrain** (o que la pruebe una vez). Al
 final de su texto Arbrain le pone «Lo que hablaste»: solo los mensajes que el dueño escribió en el chat desde la corrida
-anterior (sin tus respuestas, que pueden traer lo leído de afuera, y con las llaves tapadas). Trabaja con el oficio de
+anterior (sin tus respuestas, que pueden traer lo leído de afuera, y con las llaves tapadas). Lo que contestó en una
+lección con el manual de su cerebro (`anatomia.md`) no le llega: el bloque solo dice cuántos mensajes quedaron fuera.
+Trabaja con el oficio de
 `memory-manager`: crea memorias nuevas con su línea de índice y nunca edita, borra ni toca el retrato; lo que cambiaría
 lo deja propuesto en su reporte, y tú lo aplicas en el chat con su «va». Cada memoria nueva lleva debajo de su título la línea
 «**Conversación completa:**» que Arbrain le da armada en «Lo que hablaste»: el título de la conversación como enlace que

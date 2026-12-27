@@ -11,6 +11,7 @@ import { ConsejoSettings, type ModelSettings } from './ConsejoSettings'
 import { QuestionCard } from './QuestionCard'
 import type { QuestionPrompt } from '../hooks/useChat'
 import { ChatSpeechBar } from './ChatSpeechBar'
+import { useIsMobile } from '@/shared/hooks/useMediaQuery'
 import { saveEnvelope, pendingEnvelopes, acknowledgeEnvelope } from '../lib/consejo-outbox'
 import { chatSpeech } from '../lib/chat-speech'
 import { CHAT_ACCOUNTS, type ChatAccount } from '../stores/account-store'
@@ -56,6 +57,7 @@ function lineage(turns: Turn[], branch: string): Turn[] {
 const EMPTY_DRAFT={text:'',attachments:[] as Attachment[],edit:null as Pick<Turn,'id'|'parentId'>|null,references:[] as ResponseRef[],branch:''}
 export function ConsejoPanel({ onAccount }: { onAccount: (account: ChatAccount) => void }) {
   const notaBorrador = useMejora('nota-borrador')
+  const telefono = useIsMobile()
   const [sessions, setSessions] = useState<Conversation[]>([])
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -261,7 +263,7 @@ export function ConsejoPanel({ onAccount }: { onAccount: (account: ChatAccount) 
           <button className={styles.identity} aria-label="Configurar modelos de Consejo" onClick={() => setSettingsOpen(true)}><img src="/levy.png" alt=""/><span><strong>Levy</strong><small>Consejo · Claude + OpenAI</small></span></button>
           <button className="icon-btn" aria-label="Nuevo Consejo" onClick={() => { void create().catch(report) }}><Plus size={18}/></button>
         </header>
-        <ChatSpeechBar/>
+        {!telefono && <ChatSpeechBar/>}{/* en el teléfono la pinta el shell (LectorFijo) */}
         <div className={styles.feed} ref={feed} onScroll={() => { const el = feed.current; if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100 }}>
           <div className={styles.reading}>
             {snapshot && new Set(snapshot.turns.map(t => t.branchId)).size > 1 && <label className={styles.branches}>Rama <select aria-label="Rama de conversación" value={branch} onChange={e => { setBranch(e.target.value); setEdit(null); setReferences([]); chatSpeech?.stop() }}>{[...new Set(snapshot.turns.map(t => t.branchId))].map((b, i) => <option key={b} value={b}>{i === 0 ? 'Original' : `Edición ${i}`}</option>)}</select></label>}

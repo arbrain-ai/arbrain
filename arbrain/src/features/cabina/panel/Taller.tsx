@@ -4,9 +4,7 @@
  * ver… que sea bonito, como el Calendario y la vista Salud»). La sala de máquinas responde en 3 segundos a
  * «¿qué está trabajando para mí y hay algo roto?»:
  *
- *  · Pulso      una frase arriba: cuántos agentes trabajan y, si algo pide atención, qué (pregunta, programas sin uso);
- *               una rutina o un servicio que falló es aviso, no peligro: una línea neutra con «Ver» (ronda 4, 27 oct 2026).
- *               Cada parte lleva a su pestaña. Solo late cuando algo trabaja.
+ *  · Pulso      actividad y preguntas. Los avisos técnicos se agrupan por destino en Operaciones.
  *  · Agentes    solo lo vivo, por conversación, con su nombre humano y su avance. Lo terminado y las terminales crudas,
  *               en pliegues discretos. Fuera el contador del motor.
  *  · Servidores arriba el semáforo de lo que usan tus miembros; abajo solo lo que tiene DUEÑO (agent-server
@@ -17,13 +15,12 @@
  * El movimiento es el de la casa (shared/movimiento): entra escalonado una vez, las cifras cuentan una vez, solo late lo vivo,
  * lo que se apaga se pliega.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
-  AppWindow, ArrowUpRight, AudioLines, Bot, BrainCircuit, Check, GitBranch, ChevronRight, CircleAlert, CircleX, Database, Hand, HeartPulse,
-  House, Info, LayoutGrid, Loader2, Plus, Power, Repeat, ScrollText, Server, Sparkles, SquareTerminal, Sunrise, Waypoints, type LucideIcon,
+  AppWindow, ArrowLeft, ArrowUpRight, AudioLines, Bot, BrainCircuit, GitBranch, ChevronRight, CircleAlert, Database, Hand, HeartPulse,
+  House, History, SlidersHorizontal, LayoutGrid, Loader2, Power, Repeat, ScrollText, Server, Sparkles, SquareTerminal, Sunrise, Waypoints, type LucideIcon,
 } from 'lucide-react'
-import { Cifra, escalon, mov } from '@/shared/movimiento'
+import { escalon, mov } from '@/shared/movimiento'
 import { releer, useFuente } from '../datos'
 import type { CronSnapshot } from '@/features/planning/types'
 import { estado as estadoRutina } from '@/features/rutinas/model'
@@ -31,27 +28,22 @@ import { urlRutinas } from '../vistas/Rutinas'
 import { useAbrirConversacion, useTituloConversacion } from '../conversaciones'
 import { lineaLimpia } from '../trabajos-modelo'
 import { abrirEnNavegador, accionLegible, esAgente, nombreTerminal, servicioCorto, urlPanel, type AreaServicio, type Proceso, type Servicio, type Terminal, type Trabajos } from './datos'
-import { TableroAgentes, useDatosTaller } from './TableroAgentes'
-import { armarTablero, cuentas, totalTablero } from '../tablero-modelo'
+import { TableroAgentes } from './TableroAgentes'
+import { armarTablero, cuentas } from '../tablero-modelo'
 import { IconoTipo, estadoTerminal, tipoTerminal } from './Tipo'
-import type { SegmentoTaller } from './taller-segmento'
+import { opcionesTaller, type SegmentoTaller } from './taller-segmento'
 import { VistaServidores } from '../vistas/Servidores'
 import { RecursosTaller } from './RecursosTaller'
 import { Reordenables } from './Reordenables'
-import { useOrdenTaller } from './orden-taller'
-import { arrastrarFila } from './arrastre-lista'
-import { estimarTexto, modoPestanas, MEDIDAS_PESTANA, type ModoPestanas } from './taller-pestanas-modo'
 import s from './panel.module.css'
 import w from './taller.module.css'
-import tb from './tablero.module.css'
-import { capital, NOMBRE_DUENO } from '@/config'
 import { esEdicionCliente } from '@/lib/edicion'
 import { textoTallerVacio } from './taller-vacio'
 import { ColaMemoriaTaller } from './ColaMemoriaTaller'
-import { tr, trn, trNodos } from '@/shared/i18n'
+import { tr, trn } from '@/shared/i18n'
 
-// ── Íconos de las pestañas y de las áreas ──
-export const ICONO_SEGMENTO: Record<SegmentoTaller, LucideIcon> = { terminales: Bot, historia: GitBranch, rutinas: Repeat, memoria: BrainCircuit, maquina: Server, registro: ScrollText, 'primer-dia': Sunrise }
+// ── Íconos de Operaciones y de las áreas ──
+export const ICONO_SEGMENTO: Record<SegmentoTaller, LucideIcon> = { terminales: Bot, historia: History, historial: History, git: GitBranch, operaciones: SlidersHorizontal, rutinas: Repeat, memoria: BrainCircuit, maquina: Server, registro: ScrollText, 'primer-dia': Sunrise }
 const ICONO_AREA: Record<AreaServicio, LucideIcon> = { Levy: Sparkles, Arbrain: LayoutGrid, Casa: House, Voz: AudioLines, Salud: HeartPulse, 'Túneles': Waypoints, Datos: Database, Manos: Hand, Apps: AppWindow }
 const ORDEN_AREAS: AreaServicio[] = ['Levy', 'Arbrain', 'Casa', 'Voz', 'Salud', 'Túneles', 'Datos', 'Manos', 'Apps']
 const QUE_AREA: Record<AreaServicio, string> = {
@@ -59,21 +51,13 @@ const QUE_AREA: Record<AreaServicio, string> = {
   Salud: 'Lo que llega de tu reloj', 'Túneles': 'Las salidas hacia internet', Datos: 'Bases y respaldos', Manos: 'Cómo Levy usa tu computadora', Apps: 'Apps independientes',
 }
 
-// ── Cuentas del Taller (una sola regla para el pulso y las pestañas) ──
-export interface CuentasTaller { trabajando: number; /** De los que trabajan, cuántos todavía preparan su copia (preparando.ts). */ preparando: number; procesos: number; preguntan: number; espera: number; huerfanos: number; fallas: number; fallasMenores: number; servicios: number; rutinasFallidas: number }
-export function cuentasTaller(d: Trabajos | undefined, rutinas?: CronSnapshot): CuentasTaller | null {
+// ── Cuentas del Taller (una sola regla para el pulso y la lista) ──
+type CuentasTaller = Pick<ReturnType<typeof cuentas>, 'trabajando' | 'preguntan' | 'espera' | 'conLevy' | 'sueltas'> & { preparando: number; evaluando: number }
+export function cuentasTaller(d: Trabajos | undefined): CuentasTaller | null {
   if (!d) return null
-  // Ronda 3 (crítico ciego, 27 oct): agentes, procesos y «te pregunta» salen de la MISMA cuenta que el tablero
-  // (`cuentas(armarTablero)`): el encabezado no puede decir 2 donde la lista dice 5.
-  const c = cuentas(armarTablero(d))
-  const procs = d.procesos ?? []
-  const fallas = d.servicios.filter(x => x.estado === 'falló')
-  return {
-    trabajando: c.trabajando, preparando: d.preparando?.length ?? 0, procesos: c.procesos, preguntan: c.preguntan, espera: c.espera, huerfanos: procs.filter(p => p.clase === 'huerfano').length,
-    fallas: fallas.filter(x => !x.menor).length, fallasMenores: fallas.filter(x => x.menor).length,
-    servicios: d.servicios.filter(x => x.estado === 'corriendo').length,
-    rutinasFallidas: rutinasFallidas(rutinas),
-  }
+  const tablero = armarTablero(d)
+  const { trabajando, preguntan, espera, conLevy, sueltas } = cuentas(tablero)
+  return { trabajando, preguntan, espera, conLevy, sueltas, evaluando: tablero.trabajando.length - trabajando, preparando: d.preparando?.length ?? 0 }
 }
 
 // ── Pulso: la respuesta de 3 segundos ──
@@ -82,116 +66,96 @@ export function rutinasFallidas(d: CronSnapshot | undefined) {
   return (d?.jobs ?? []).filter(j => estadoRutina(j, d?.runs ?? []).tono === 'error').length
 }
 
-export function PulsoTaller({ data: real, onIr }: { data: Trabajos | undefined; onIr: (v: SegmentoTaller) => void }) {
-  const rutinas = useFuente<CronSnapshot>(urlRutinas()).data
-  const { datos: data } = useDatosTaller(real)
-  const n = cuentasTaller(data, rutinas)
-  if (!n) return <div className={w.pulso} data-tono="cargando" aria-busy="true"><span className={w.pulsoLuz} /><div><p className={w.pulsoTitular}>{tr(esEdicionCliente() ? 'Mirando tu Arbrain…' : 'Mirando el Studio…')}</p></div></div>
-  // Ronda 4 (crítico ciego, 27 oct): una rutina o un servicio que falló no es peligro, es aviso. Una sola línea neutra
-  // con ícono y «Ver», sin rojo. Arriba solo va lo que te toca: cuántos trabajan y cuántos te esperan.
-  const avisos: { texto: string; ir: SegmentoTaller }[] = []
-  if (n.rutinasFallidas) avisos.push({ texto: trn(n.rutinasFallidas, '{n} rutina', '{n} rutinas'), ir: 'rutinas' })
-  if (n.fallas) avisos.push({ texto: trn(n.fallas, '{n} servicio', '{n} servicios'), ir: 'maquina' })
-  if (n.huerfanos) avisos.push({ texto: trn(n.huerfanos, '{n} programa abierto sin usar', '{n} programas abiertos sin usar'), ir: 'maquina' })
-  if (n.fallasMenores) avisos.push({ texto: trn(n.fallasMenores, '{n} aviso menor', '{n} avisos menores'), ir: 'maquina' })
-  const lista = avisos.map(a => a.texto)
-  const enFrase = lista.length > 1 ? tr('{lista} y {ultimo}', { lista: lista.slice(0, -1).join(', '), ultimo: lista.at(-1) }) : lista[0]
-  return <div className={`${w.pulso} ${tb.pulsoSobrio} ${mov.entra}`} style={escalon(0)} data-tono="ok" role="status">
-    {/* 28 oct 2026: «regresa al morado… el icono estático». La luz morada no late; solo respiran los renglones. */}
-    <span className={`${w.pulsoLuz} ${tb.luzSobria}`} data-vivo={n.trabajando > 0 || undefined} aria-hidden />
-    <div className={w.pulsoTexto}>
-      <p className={w.pulsoTitular}>
-        {n.trabajando
-          ? <button type="button" className={w.pulsoIr} onClick={() => onIr('terminales')} title={tr('Ver quién trabaja · Taller › Agentes')}>{(() => { const cifra = { n: <Cifra valor={n.trabajando} clave="taller-trabajando" formato={x => String(Math.round(x))} /> }; return n.trabajando === n.preparando ? (n.trabajando === 1 ? trNodos('{n} agente preparándose para ti', cifra) : trNodos('{n} agentes preparándose para ti', cifra)) : n.trabajando === 1 ? trNodos('{n} agente trabajando para ti', cifra) : trNodos('{n} agentes trabajando para ti', cifra) })()}</button>
-          : tr('Nadie trabaja ahora')}
-      </p>
-      <p className={tb.pulsoNotas}>
-        {n.espera
-          ? <button type="button" className={tb.pulsoNota} onClick={() => onIr('terminales')} title={tr('Ver qué te toca · Taller › Agentes')}>{trn(n.espera, '{n} te espera', '{n} te esperan')}</button>
-          : !avisos.length && <span><Check size={13} aria-hidden />{tr('Todo en orden · {n} servicios corriendo', { n: n.servicios })}</span>}
-      </p>
-      {avisos.length > 0 && <p className={tb.pulsoFalla}><Info size={13} aria-hidden />{trNodos('Para revisar: {lista} · {ver}', { lista: enFrase, ver: <button type="button" onClick={() => onIr(avisos[0].ir)}>{tr('Ver')}</button> })}</p>}
+/** Ronda 2 (20 dic 2026): el contador «N agentes trabajando» se fue de la cabecera de la lista; ese resumen vive en el
+ *  chat (la píldora junto a Levy). Aquí queda solo lo que pide un gesto: alguien te espera, o una pregunta que ninguna
+ *  conversación de Levy tiene. Lo que Levy ya tiene no se cuenta. */
+export function PulsoTaller({ n, onIr }: { n: CuentasTaller | null; onIr: (v: SegmentoTaller) => void }) {
+  const tuyo = n ? n.espera - n.conLevy - n.sueltas : 0
+  if (!n || !(tuyo + n.sueltas)) return null
+  return <div className={w.pulso} role="status">
+    <button type="button" className={w.espera} onClick={() => onIr('terminales')}>
+      <CircleAlert size={14} aria-hidden />
+      {n.preguntan ? trn(n.preguntan, '{n} pregunta', '{n} preguntas') : tuyo ? trn(tuyo, '{n} te espera', '{n} te esperan') : trn(n.sueltas, '{n} pregunta sin atender', '{n} preguntas sin atender')}
+    </button>
+  </div>
+}
+
+// Cabecera y lista se suscriben a las mismas lecturas que el panel. En cliente no se consulta el Studio.
+function useAvisosOperaciones(demo: boolean) {
+  const cliente = esEdicionCliente() || demo
+  const panel = useFuente<Trabajos>(cliente ? null : urlPanel(false))
+  const rutinas = useFuente<CronSnapshot>(cliente ? null : urlRutinas(), 60_000)
+  const fallidas = rutinasFallidas(rutinas.data)
+  const servicios = panel.error ? [] : panel.data?.servicios.filter(x => x.estado === 'falló') ?? []
+  const menores = servicios.filter(x => x.menor).length
+  const fallas = servicios.length - menores
+  const libres = panel.error ? 0 : panel.data?.procesos?.filter(p => p.clase === 'huerfano').length ?? 0
+  const maquina = [
+    panel.error && tr('Sin lectura actual'),
+    fallas && trn(fallas, '{n} servicio con falla', '{n} servicios con falla'),
+    menores && trn(menores, '{n} aviso menor', '{n} avisos menores'),
+    libres && trn(libres, '{n} programa abierto sin usar', '{n} programas abiertos sin usar'),
+  ].filter(Boolean).join(' · ')
+  const avisoRutinas = rutinas.error ? tr('Sin lectura actual') : fallidas ? trn(fallidas, '{n} rutina con falla', '{n} rutinas con falla') : ''
+  return { maquina, rutinas: avisoRutinas }
+}
+
+type Navegacion = { elegir: (v: SegmentoTaller) => void; demo: boolean }
+
+export function CabeceraTaller({ vista, elegir, demo, n, enDetalle, alcance, alVerTodos }: Navegacion & {
+  alcance?: { todos: boolean; alternar: () => void }
+  alVerTodos: () => void
+  vista: SegmentoTaller; n: CuentasTaller | null; enDetalle: boolean
+}) {
+  const avisos = useAvisosOperaciones(demo)
+  const titulo = [tr('Operaciones'), avisos.rutinas, avisos.maquina].filter(Boolean).join(' · ')
+  const principal = vista === 'terminales' && !enDetalle
+  return <>
+    <div className={w.cabecera}>
+      {principal && alcance && <button type="button" className={w.volver} data-alcance onClick={alcance.alternar}>
+        {alcance.todos ? tr('Solo este chat') : tr('Ver todos')}
+      </button>}
+      {principal ? <PulsoTaller n={n} onIr={alcance?.todos ? alVerTodos : elegir} />
+        : <button type="button" className={w.volver} data-volver-agentes onClick={() => elegir('terminales')}>
+          <ArrowLeft size={15} aria-hidden />{tr('Volver a Agentes')}
+        </button>}
+      {vista !== 'operaciones' && <button type="button" className={w.operaciones} data-operaciones title={titulo} aria-label={titulo}
+        onClick={() => elegir('operaciones')}>
+        <SlidersHorizontal size={15} aria-hidden />{tr('Operaciones')}
+        {(avisos.rutinas || avisos.maquina) && <CircleAlert size={14} className={w.aviso} aria-hidden />}
+      </button>}
     </div>
-  </div>
+    {!enDetalle && !principal && <PulsoTaller n={n} onIr={alVerTodos} />}
+  </>
 }
 
-// ── Pestañas con ícono ──
-export function SegmentosTaller({ vista, elegir, data, segmentos: base }: { vista: SegmentoTaller; elegir: (v: SegmentoTaller) => void; data: Trabajos | undefined; segmentos: { id: SegmentoTaller; etiqueta: string; pregunta: string }[] }) {
-  const n = cuentasTaller(useDatosTaller(data).datos, useFuente<CronSnapshot>(urlRutinas()).data)
-  // Las pestañas también se acomodan (15 oct 2026): arrastrar una pestaña o Alt + ←/→ con el foco en ella.
-  const { orden, mover } = useOrdenTaller('pestanas', base.map(t => t.id))
-  const segmentos = orden.map(id => base.find(t => t.id === id)!).filter(Boolean)
-  const fila = useRef<HTMLDivElement>(null)
-  // Solo cuenta lo que trabaja: cuántos puertos o servicios hay no le dice nada al dueño (los puntos sí: algo pide atención).
-  const cuenta = (id: SegmentoTaller) => !n ? null : id === 'terminales' ? n.trabajando || null : null
-  // Ronda 4: sin puntos rojos por una rutina o un servicio (eso es aviso, vive en el pulso). Solo «Agentes» lleva punto, y solo si algo te espera.
-  const alerta = (id: SegmentoTaller) => !n ? undefined : id === 'terminales' && n.espera ? 'oro' : undefined
-  // Nombre entero o solo ícono, nunca «Age… His…» (24 nov 2026, el dueño: «mira como se parte y se rompe»). La barra mide su
-  // ancho y el de cada nombre con la fuente real, y la regla pura (taller-pestanas-modo.ts) decide; la activa siempre se nombra.
-  const textos = segmentos.map(t => { const k = cuenta(t.id); return { nombre: tr(t.etiqueta), cuenta: k == null ? '' : String(k) } })
-  const clave = textos.map(t => `${t.nombre}·${t.cuenta}`).join('|')
-  const modo = useModoPestanas(fila, textos, clave)
-  const enfocarSel = (e: React.KeyboardEvent) => requestAnimationFrame(() => (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
-  // ← → (y Inicio/Fin) con el foco en las pestañas: el patrón de una lista de pestañas, en la hoja de atajos. Con Alt, la mueve.
-  const teclas = (e: React.KeyboardEvent) => {
-    const i = segmentos.findIndex(t => t.id === vista), k = segmentos.length
-    if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-      const a = i + (e.key === 'ArrowRight' ? 1 : -1)
-      e.preventDefault()
-      if (i >= 0 && a >= 0 && a < k) { mover(vista, a); enfocarSel(e) }
-      return
-    }
-    const a = e.key === 'ArrowRight' ? (i + 1) % k : e.key === 'ArrowLeft' ? (i - 1 + k) % k : e.key === 'Home' ? 0 : e.key === 'End' ? k - 1 : null
-    if (a == null) return
-    e.preventDefault(); elegir(segmentos[a].id)
-    enfocarSel(e)
+export function OperacionesTaller({ elegir, demo, conPrimerDia }: Navegacion & { conPrimerDia: boolean }) {
+  const avisos = useAvisosOperaciones(demo)
+  const moverFoco = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.metaKey || e.ctrlKey) return
+    const botones = Array.from(e.currentTarget.querySelectorAll('button'))
+    const i = botones.indexOf(e.target as HTMLButtonElement)
+    const destino = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: botones.length - 1 }
+    if (!Object.hasOwn(destino, e.key)) return
+    e.preventDefault()
+    botones[(destino[e.key as keyof typeof destino] + botones.length) % botones.length].focus()
   }
-  return <div ref={fila} className={w.segmentos} data-modo={modo} role="tablist" aria-label={tr('Taller')} onKeyDown={teclas}>
-    {segmentos.map((t, i) => {
-      const Icono = ICONO_SEGMENTO[t.id], k = cuenta(t.id), a = alerta(t.id), activa = vista === t.id
-      // Solo ícono: el nombre (y cuántos trabajan) viaja en aria-label; el tooltip lo dice con su pregunta.
-      const nombrada = modo === 'nombres' || activa
-      return <button key={t.id} role="tab" aria-selected={activa} tabIndex={activa ? 0 : -1} className={w.segmento} data-solo-icono={nombrada ? undefined : ''} onClick={() => elegir(t.id)} title={tr('{etiqueta} · {pregunta} (arrástrala para moverla)', { etiqueta: tr(t.etiqueta), pregunta: tr(t.pregunta) })}
-        aria-label={nombrada ? undefined : k != null ? tr('{etiqueta}, {n} trabajando', { etiqueta: tr(t.etiqueta), n: k }) : tr(t.etiqueta)}
-        aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-        onPointerDown={e => { if (fila.current && e.pointerType !== 'touch') arrastrarFila(e, { lista: fila.current, selector: ':scope > [role="tab"]', desde: i, eje: 'x', alSoltar: d => mover(t.id, d) }) }}>
-        <span className={w.segIcono}><Icono size={15} aria-hidden />{a && <i className={w.segAlerta} data-tono={a} aria-label={tr('pide atención')} />}</span>
-        {nombrada && <span className={w.segEtiqueta} data-etiqueta>{tr(t.etiqueta)}</span>}
-        {nombrada && k != null && <small className={w.segCuenta}>{k}</small>}
-      </button>
-    })}
-  </div>
-}
-
-/**
- * Mide la barra y los nombres y devuelve el modo. Antes de medir (primer pintado del servidor) dice `nombres`; la medida
- * corre en useLayoutEffect, antes de que el ojo vea el cuadro. Vuelve a medir si cambia el ancho, la fuente o los nombres.
- */
-function useModoPestanas(fila: React.RefObject<HTMLDivElement | null>, textos: { nombre: string; cuenta: string }[], clave: string): ModoPestanas {
-  const [modo, setModo] = useState<ModoPestanas>('nombres')
-  const textosRef = useRef(textos); textosRef.current = textos
-  useLayoutEffect(() => {
-    const el = fila.current
-    if (!el) return
-    let lienzo: CanvasRenderingContext2D | null = null
-    const medir = () => {
-      const tab = el.querySelector<HTMLElement>('[role="tab"]')
-      const cs = tab ? getComputedStyle(tab) : null
-      lienzo ??= document.createElement('canvas').getContext('2d')
-      const texto = (s: string, font?: string) => { if (!lienzo || !font) return estimarTexto(s); lienzo.font = font; return lienzo.measureText(s).width }
-      // La fuente por partes: en WebKit (la app de escritorio) el atajo `font` computado puede venir vacío.
-      const fuente = cs ? `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}` : undefined
-      const fuenteCuenta = cs ? `500 11px ${cs.fontFamily}` : undefined
-      const anchos = textosRef.current.map(t => texto(t.nombre, fuente) + (t.cuenta ? MEDIDAS_PESTANA.huecoNombre + texto(t.cuenta, fuenteCuenta) : 0))
-      setModo(modoPestanas(el.clientWidth, anchos))
-    }
-    medir()
-    const ro = new ResizeObserver(medir)
-    ro.observe(el)
-    document.fonts?.ready.then(medir).catch(() => {})
-    return () => ro.disconnect()
-  }, [fila, clave])
-  return modo
+  return <nav className={w.vista} aria-label={tr('Operaciones')} onKeyDown={moverFoco}>
+    <h3 className={w.titular}>{tr('Operaciones')}</h3>
+    <div className={w.opciones}>
+      {opcionesTaller(conPrimerDia).map(({ id, etiqueta, detalle }) => {
+        const Icono = ICONO_SEGMENTO[id]
+        const aviso = id === 'rutinas' || id === 'maquina' ? avisos[id] : ''
+        return <button key={id} type="button" onClick={() => elegir(id)}>
+          <Icono size={18} aria-hidden />
+          <span>{tr(etiqueta)}<small>{tr(detalle)}</small>
+            {aviso && <small className={w.aviso}><CircleAlert size={13} aria-hidden />{aviso}</small>}
+          </span>
+          <ChevronRight size={15} aria-hidden />
+        </button>
+      })}
+    </div>
+  </nav>
 }
 
 // ── Agentes: un solo tablero ──
@@ -203,25 +167,19 @@ const harness = (t: Terminal) => t.proc.toLowerCase() === 'claude' ? 'Claude' : 
  * agente vive en el tablero con la misma cuenta que el encabezado. Aquí solo quedan las terminales de comandos (no son
  * agentes), plegadas.
  */
-export function AgentesTaller({ data: real, onAbrir, onAbrirInterna }: { data: Trabajos; onAbrir: (id: number) => void; onAbrirInterna: (id: string) => void }) {
-  const { datos, demo } = useDatosTaller(real)
-  const data = datos ?? real
+export function AgentesTaller({ data, demo, n, onAbrir, onAbrirInterna, local }: { local?: boolean; data: Trabajos; demo: boolean; n: CuentasTaller | null; onAbrir: (id: number) => void; onAbrirInterna: (id: string) => void }) {
   const shells = (data.terminales ?? []).filter(t => !esAgente(t) && !t.subagente)
-  const hay = totalTablero(armarTablero(data)) > 0
+  const hay = n?.trabajando || n?.evaluando || n?.espera || data.planes?.length
   const vacio = textoTallerVacio(esEdicionCliente(), data)
   return <div className={w.vista}>
-    <div className={w.cabecera}>
-      <h3 className={w.ceja}>{tr('Trabajando para ti')}</h3>
-      <NuevoAgente />
-    </div>
     {/* Cola por memoria (5 nov 2026): lo que espera aire para salir, arriba de lo que ya trabaja. Solo si algo espera. */}
-    <ColaMemoriaTaller />
-    <TableroAgentes data={data} onAbrir={onAbrir} onAbrirInterna={onAbrirInterna} demo={demo} />
-    {!hay && <div className={`${w.calma} ${mov.entra}`} style={escalon(1)}>
-      <Bot size={22} aria-hidden />
-      <p><b>{vacio.titulo}</b> {vacio.cuerpo}</p>
+    {!local && !demo && <ColaMemoriaTaller />}
+    <TableroAgentes data={data} local={local} onAbrir={onAbrir} onAbrirInterna={onAbrirInterna} demo={demo} />
+    {n && !hay && <div className={`${w.calma} ${mov.entra}`} style={escalon(1)}>
+      <Bot size={16} aria-hidden />
+      {local ? <p>{tr('Sin agentes activos en este chat.')}</p> : <p><b>{vacio.titulo}</b> {vacio.cuerpo}</p>}
     </div>}
-    {shells.length > 0 && <details className={w.pliegue}>
+    {!demo && shells.length > 0 && <details className={w.pliegue}>
       <summary><ChevronRight size={12} aria-hidden /><SquareTerminal size={12} aria-hidden />{tr('Terminales')}<small>{shells.length}</small></summary>
       <div className={s.lista}>{shells.map(t => <FilaTerminal key={t.id} t={t} onAbrir={onAbrir} />)}</div>
     </details>}
@@ -241,38 +199,6 @@ function FilaTerminal({ t, onAbrir }: { t: Terminal; onAbrir: (id: number) => vo
       <ChevronRight size={14} className={s.flecha} aria-hidden />
     </button>
   )
-}
-
-/** «Nuevo agente»: Daniel describe la tarea y Levy la recibe en el chat; el botón no lanza nada por su cuenta. */
-function NuevoAgente() {
-  const router = useRouter()
-  const [abierto, setAbierto] = useState(false)
-  const [texto, setTexto] = useState('')
-  const [enviado, setEnviado] = useState(false)
-  const caja = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (abierto) caja.current?.focus() }, [abierto])
-  const pasar = () => {
-    const tarea = texto.trim(); if (!tarea) return
-    const mensaje = `${capital(NOMBRE_DUENO())} quiere un agente para: ${tarea}`
-    if (window.location.pathname.startsWith('/chat')) window.dispatchEvent(new CustomEvent('cabina:enviar', { detail: { texto: mensaje } }))
-    else { try { sessionStorage.setItem('cabina:pendiente', mensaje) } catch { /* sin almacenamiento */ } router.push('/chat') }
-    setTexto(''); setAbierto(false); setEnviado(true)
-    setTimeout(() => setEnviado(false), 6000)
-  }
-  if (!abierto) return enviado
-    ? <span className={`${w.nuevoListo} ${mov.aparece}`}><Check size={12} aria-hidden />{tr('Levy lo recibió en el chat')}</span>
-    : <button className={w.nuevo} onClick={() => { setAbierto(true); setEnviado(false) }}><Plus size={13} aria-hidden />{tr('Nuevo agente')}</button>
-  return <form className={`${s.nuevoCaja} ${w.nuevoCaja} ${mov.aparece}`} onSubmit={e => { e.preventDefault(); pasar() }}>
-    <label htmlFor="nuevo-agente">{tr('¿Qué quieres que haga?')}</label>
-    <textarea id="nuevo-agente" ref={caja} value={texto} onChange={e => setTexto(e.target.value)} rows={3}
-      placeholder={tr('Ej.: revisa los comentarios de YouTube de esta semana y dime cuáles contestar')}
-      onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); pasar() } if (e.key === 'Escape') { e.preventDefault(); setAbierto(false) } }} />
-    <p>{tr('Se lo pasas a Levy en el chat. Él arma el encargo y lanza el agente.')}</p>
-    <div className={s.nuevoAcciones}>
-      <button type="button" className={s.nuevoCancelar} onClick={() => setAbierto(false)}>{tr('Cancelar')}</button>
-      <button type="submit" className={s.nuevoEnviar} disabled={!texto.trim()}>{tr('Pasárselo a Levy')}</button>
-    </div>
-  </form>
 }
 
 // ── Servidores: el semáforo de los miembros y, debajo, solo lo que tiene dueño ──

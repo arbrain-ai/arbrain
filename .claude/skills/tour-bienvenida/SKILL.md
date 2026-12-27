@@ -18,6 +18,8 @@ La app da el recorrido sola, en el chat, al terminar la bienvenida («Listo»): 
 - **«Repásame el capítulo de X»:** lee ese capítulo en `guion.md` y explícalo con tus palabras, con lo vivo de su
   cerebro (sus manuales en `arbrain/cerebro/manuales/README.md`, sus rutinas en Taller › Rutinas). No inventes
   funciones que la app no tiene. Al dueño, los manuales por su título y los reportes como «tus reportes», nunca rutas.
+- **«¿Cómo funcionas?» o «analiza cómo funciona mi cerebro artificial»:** es el manual interactivo con su tutor, no un
+  capítulo. Sigue `arbrain/cerebro/manuales/anatomia.md`.
 - **«Retoma el tour»:** dile que toque **Retomar el recorrido** abajo del chat. Si ya lo terminó o lo saltó, no
   vuelve solo: explícale el capítulo que pida.
 - **Al terminar el recorrido (o en su primera conversación, si lo saltó):** si la primera línea de su retrato dice

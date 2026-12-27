@@ -5,7 +5,8 @@
  */
 // v0.2.29: entran las cuatro revisadas. Los avisos y el modo voz manos libres quedan para un diseño propio: no se
 // muestra un interruptor que no hace nada.
-export const MEJORAS = ['panel-plegable', 'mic-con-turno', 'nota-borrador', 'voz-lemonfox'] as const
+// 15 dic 2026: «Trabajo plegado mientras Levy trabaja» (Daniel: «no hay un toggle as default para ver esto cerrado?»).
+export const MEJORAS = ['panel-plegable', 'mic-con-turno', 'nota-borrador', 'trabajo-plegado', 'voz-lemonfox'] as const
 export type Mejora = (typeof MEJORAS)[number]
 export type EstadoMejoras = Record<Mejora, boolean>
 
@@ -15,6 +16,7 @@ export const MEJORAS_DE_FABRICA: EstadoMejoras = {
   'mic-con-turno': false,
   'nota-borrador': false,
   'voz-lemonfox': false,
+  'trabajo-plegado': false,
 }
 
 export const esMejora = (v: unknown): v is Mejora => typeof v === 'string' && (MEJORAS as readonly string[]).includes(v)

@@ -56,6 +56,17 @@ describe.skipIf(!HAY)('semáforo de carga', () => {
     expect(p.puedeArrancar({ ...b, cupo: 0 }).ok).toBe(false)
   })
 
+  it('la fila respeta el orden de llegada y un congelado no la detiene (22 dic)', () => {
+    const e = (pid: number, desde: string, sondea = true) => ({ pid, desde, sondea })
+    const yo = { pid: 30, desde: '2026-12-22T07:20:00.000Z' }
+    const fila = [e(40, '2026-12-22T07:26:00.000Z'), e(20, '2026-12-22T07:02:00.000Z'), e(30, yo.desde), e(10, '2026-12-22T07:01:00.000Z')]
+    expect(p.vanAntes(fila, yo).map((x: any) => x.pid)).toEqual([10, 20])
+    expect(p.vanAntes(fila, { pid: 10, desde: '2026-12-22T07:01:00.000Z' })).toEqual([])
+    expect(p.vanAntes([e(10, '2026-12-22T07:01:00.000Z', false)], yo)).toEqual([])
+    // Mismo milisegundo: decide el PID, para que dos no se cedan el paso para siempre.
+    expect(p.vanAntes([e(29, yo.desde), e(31, yo.desde)], yo).map((x: any) => x.pid)).toEqual([29])
+  })
+
   it('cuenta la vía vieja que ya corre (turno.sh y lockf de voz), no la que espera', () => {
     const t = p.leerTablaPs([
       '10 1 Fri Nov 27 10:00:00 2026 bash /tmp/render-slots/turno.sh node motor/render.js video 1',

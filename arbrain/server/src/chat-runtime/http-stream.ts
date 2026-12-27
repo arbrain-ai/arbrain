@@ -1,7 +1,24 @@
 import type { ServerResponse } from 'node:http'
-import type { TurnRecord } from './journal.js'
+import { edicionDe, type TurnRecord } from './journal.js'
 import { etiquetaDespertador } from './despertadores.js'
 import type { ChatSupervisor } from './supervisor.js'
+
+// Una entrega web confirmada puede convivir con un lector SSE lento. El daemon
+// espera también al último finish/close de la respuesta original, sin bloquear la cola.
+const observadores = new Map<string, number>()
+export const transmitiendo = (id: string) => observadores.has(id)
+function observarSalida(id: string, res: ServerResponse) {
+  observadores.set(id, (observadores.get(id) ?? 0) + 1)
+  const soltar = () => {
+    res.off('finish', soltar)
+    res.off('close', soltar)
+    const n = (observadores.get(id) ?? 1) - 1
+    if (n) observadores.set(id,n)
+    else observadores.delete(id)
+  }
+  res.once('finish',soltar)
+  res.once('close',soltar)
+}
 
 /** HTTP is only an observer. Read durable pages on demand, never queue model
  * events in socket memory and never cancel a job when its observer disconnects. */
@@ -80,12 +97,14 @@ export function streamDurableTurn(res: ServerResponse, worker: ChatSupervisor, t
   // Subscribe first; notifications only wake the cursor reader. Any event
   // committed before, during or after replay is therefore delivered once.
   unsubscribe = worker.subscribe(turn, wake)
+  observarSalida(turn.turnId,res)
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
-  const input = turn.input as { message?: string; audioUrl?: string; imageUrl?: string; spontaneous?: { label?: string }; despertador?: { id?: string; texto?: string; tipo?: string; desde?: { titulo?: string } } }
+  const input = turn.input as { relevo?: { fase: string }; message?: string; audioUrl?: string; imageUrl?: string; spontaneous?: { label?: string }; despertador?: { id?: string; texto?: string; tipo?: string; desde?: { titulo?: string } } }
   // Chat vivo (3 oct 2026): un turno que Daniel no escribió dice de dónde vino; la web no le pinta burbuja suya.
-  const origen = input.spontaneous ? { tipo: 'espontanea', etiqueta: input.spontaneous.label }
+  const origen = input.relevo ? { tipo: 'espontanea', etiqueta: input.message }
+    : input.spontaneous ? { tipo: 'espontanea', etiqueta: input.spontaneous.label }
     : input.despertador ? { tipo: 'despertador', etiqueta: etiquetaDespertador({ texto: input.despertador.texto ?? '', tipo: input.despertador.tipo, desde: input.despertador.desde }), despertadorId: input.despertador.id } : undefined
-  const meta = { type: 'resume_meta', protocol: 'durable-v1', turnId: turn.turnId, userMessage: input.message, audioUrl: input.audioUrl, imageUrl: input.imageUrl, startedAt: turn.createdAt, ...(origen ? { origen } : {}),
+  const meta = { type: 'resume_meta', protocol: 'durable-v1', turnId: turn.turnId, userMessage: input.message, audioUrl: input.audioUrl, imageUrl: input.imageUrl, startedAt: turn.createdAt, ...edicionDe(input), ...(origen ? { origen } : {}),
     // Lo que Daniel escribió con este turno vivo (7 oct 2026): el reenganche lo pinta dentro de la actividad.
     ...(() => { const inyectados = worker.injectionsOf(turn); return inyectados.length ? { inyectados } : {} })() }
   // One initial write keeps backpressure accounting intact for both frames.

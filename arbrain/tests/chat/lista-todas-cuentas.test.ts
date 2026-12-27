@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // 9 nov 2026: con Opus elegido, la lista de conversaciones del chat escondía las de «Sin filtro». La lista trae todas
-// las cuentas, como la barra lateral, y cada fila ajena lleva su rótulo.
+// las cuentas. Desde el 19 de diciembre la identidad se consulta dentro del chat.
 const raiz = join(__dirname, '..', '..', 'src', 'features', 'chat')
 
 test('la lista del chat pide las conversaciones de todas las cuentas', () => {
@@ -14,8 +14,11 @@ test('la lista del chat pide las conversaciones de todas las cuentas', () => {
   for (const p of pedido) assert.ok(!/account=/.test(p), `la lista no debe filtrar por cuenta: ${p}`)
 })
 
-test('cada fila de otra cuenta lleva su rótulo', () => {
-  const fila = readFileSync(join(raiz, 'components', 'SessionItem.tsx'), 'utf8')
-  assert.match(fila, /cuentaReciente\(cuentaDe\(session\)\)/)
-  assert.match(fila, /cuenta\.corta/)
+test('las filas de otras cuentas conservan el estilo del título sin duplicar la etiqueta del chat', () => {
+  for (const nombre of ['SessionItem', 'RecientesNav']) {
+    const fila = readFileSync(join(raiz, 'components', nombre + '.tsx'), 'utf8')
+    assert.match(fila, /cuentaReciente\(cuentaDe\((session|s)\)\)/)
+    assert.match(fila, /cuenta\.colorNombre/)
+    assert.doesNotMatch(fila, /cuenta\.corta|data-cuenta-reciente/)
+  }
 })

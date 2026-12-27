@@ -17,7 +17,11 @@ export async function* executeCodexTurn(client: Connection, options: {
   effort?: string
   serviceTier?: string
   signal?: AbortSignal
+  soloLectura?: boolean
   maxBufferedEvents?: number
+  /** `turn/start.additionalContext` (R-F4, 15 dic): contexto que no es mensaje del usuario. Un mapa reemplaza el
+   *  conjunto activo al entregar la entrada; `{}` lo limpia; sin el campo, Codex conserva el que haya. */
+  additionalContext?: Record<string, { kind: 'untrusted' | 'application'; value: string; name?: string }>
 }): AsyncGenerator<NativeTurnEvent> {
   if (options.signal?.aborted) throw new Error('Turn interrupted before submission')
   let nativeTurnId: string | undefined
@@ -54,9 +58,13 @@ export async function* executeCodexTurn(client: Connection, options: {
       ...(options.effort ? { effort: options.effort } : {}),
       // Astra defaults to no visible summary even while reasoning is enabled.
       // Request the provider's display summary on each turn, including warm resumes.
-      summary: 'auto',
+      summary: options.soloLectura ? 'none' : 'auto',
+      ...(options.soloLectura ? { approvalPolicy: 'never', sandboxPolicy: {
+        type: 'readOnly', networkAccess: false,
+      } } : {}),
       // Native per-turn override: do not change the tier of later native work.
       ...(options.serviceTier ? { serviceTierForTurn: options.serviceTier } : {}),
+      ...(options.additionalContext ? { additionalContext: options.additionalContext } : {}),
     })
     if (!result.turn?.id) throw new RpcConnectionError('Turn started without a usable identity; reconcile native state')
     nativeTurnId = result.turn.id

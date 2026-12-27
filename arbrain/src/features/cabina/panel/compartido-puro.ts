@@ -123,7 +123,7 @@ export function decodificarVista(v: string | null | undefined, vistas: readonly 
     const r = o as Record<string, unknown>
     if (typeof r.vista !== 'string' || !vistas.includes(r.vista)) return null
     // Solo los campos de una invocación (los mismos del archivero); nada que ordene fijar, guardar o soltar.
-    const CAMPOS = ['vista', 'alcance', 'fecha', 'paginaId', 'titulo', 'enfoque', 'seccion', 'agenteId', 'zona', 'ruta', 'compararCon', 'versiones', 'tiempo', 'quien']
+    const CAMPOS = ['vista', 'alcance', 'fecha', 'paginaId', 'titulo', 'enfoque', 'seccion', 'agenteId', 'zona', 'ruta', 'compararCon', 'versiones', 'tiempo', 'quien', 'icono']
     return Object.fromEntries(Object.entries(r).filter(([k, x]) => CAMPOS.includes(k) && x != null && x !== '')) as { vista: string } & Record<string, unknown>
   } catch { return null }
 }

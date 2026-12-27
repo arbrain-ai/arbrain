@@ -22,7 +22,10 @@ let accesibilidad = false
 let ops: string[] = []
 let servidor: Server
 
+const win = process.platform === 'win32'
+
 beforeAll(async () => {
+  if (win) return
   process.env.ARBRAIN_EDICION = 'cliente'
   process.env.ARBRAIN_CONFIG_DIR = config
   // ArbrainManos falsa: saludo con token (Edicion.swift), `salud` con el permiso que diga la prueba, `pedir_permisos`.
@@ -51,7 +54,7 @@ beforeAll(async () => {
   await new Promise<void>(ok => servidor.listen(ruta, ok))
 })
 afterAll(() => {
-  servidor.close()
+  servidor?.close()
   if (previo.ed === undefined) delete process.env.ARBRAIN_EDICION; else process.env.ARBRAIN_EDICION = previo.ed
   if (previo.cfg === undefined) delete process.env.ARBRAIN_CONFIG_DIR; else process.env.ARBRAIN_CONFIG_DIR = previo.cfg
 })
@@ -75,7 +78,7 @@ describe('revisarPermisosCasa', () => {
   })
 })
 
-describe('cliente de las manos · edición cliente en macOS', () => {
+describe.skipIf(win)('cliente de las manos · edición cliente en macOS', () => {
   it('al conectar con una ArbrainManos sin Accesibilidad, le pide los permisos una vez', async () => {
     accesibilidad = false
     const c = new ClienteCasa(ruta, app, 's-permisos', 'prueba')

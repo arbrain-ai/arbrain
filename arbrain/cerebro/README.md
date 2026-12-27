@@ -30,6 +30,8 @@ decide qué miran los sentidos y qué hacen las manos.
 
 - `meta/libertad-medida-en-dinero.md`: la meta por defecto. La libertad es el fin; el dinero es cómo se mide.
 - `memoria/el-contexto-es-tuyo.md`: tu memoria vive en archivos de texto que son tuyos.
+- `manuales/anatomia.html`: el manual interactivo de tu cerebro. Dile a Levy «analiza cómo funciona mi cerebro artificial» y
+  te lo enseña con una decisión tuya.
 - `manuales/`: cómo conectar tus cuentas (Google Calendar y Gmail, iCloud, Todoist), qué computer use existe en tu
   sistema y el modo monje opcional. Tu Levy te guía con ellos; tú conectas.
 - `sentidos/` y `dolor/`: vacías. Se llenan cuando decidas qué debe vigilar tu cerebro y qué debe despertarte.

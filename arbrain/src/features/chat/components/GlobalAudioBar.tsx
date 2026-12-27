@@ -2,16 +2,19 @@
 
 import { tr } from '@/shared/i18n'
 import { useRef, useCallback } from 'react'
-import { Play, Pause, RotateCcw, RotateCw, X, Zap } from 'lucide-react'
+import { Play, Pause, RotateCcw, RotateCw, X } from 'lucide-react'
 import { useAudio } from '../contexts/AudioContext'
 import {
   AudioBarFrame,
   BTN_CERRAR,
   BTN_PLAY,
   BTN_SALTO,
-  BTN_VELOCIDAD,
   TXT_CONTADOR,
 } from './AudioBarChrome'
+import { VelocidadAudio } from './VelocidadAudio'
+import { ConservaRenglon } from './ConservaRenglon'
+import { useIsMobile } from '@/shared/hooks/useMediaQuery'
+import botonEnviar from './boton-enviar.module.css'
 
 function fmt(s: number) {
   if (!isFinite(s) || s < 0) return '0:00'
@@ -21,10 +24,11 @@ function fmt(s: number) {
 /**
  * Barra del audio de un mensaje (1 oct 2026: mismo marco que ChatSpeechBar, AudioBarChrome).
  * tiempo a la izquierda · velocidad, −15, ▶ (en el eje del hilo), +15 · ✕ a la derecha ·
- * progreso arrastrable como línea fina a todo el ancho.
+ * progreso arrastrable como línea fina a todo el ancho. En el teléfono se ve y se comporta como el lector (LectorFijo).
  */
 export function GlobalAudioBar() {
-  const { state, toggle, skip, cycleSpeed, seekTo, reset } = useAudio()
+  const { state, toggle, skip, setSpeed, seekTo, reset } = useAudio()
+  const telefono = useIsMobile()
   const barRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
 
@@ -61,27 +65,16 @@ export function GlobalAudioBar() {
   }, [])
 
   // Only render when audio is active
-  if (!state.messageId || state.duration <= 0) return null
+  const visible = !!state.messageId && state.duration > 0
+  const renglon = telefono && <ConservaRenglon clave={visible ? 'audio' : ''} />
+  if (!visible) return renglon || null
 
   const pct =
     state.duration > 0 ? (state.currentTime / state.duration) * 100 : 0
 
-  const speedLabel =
-    state.playbackRate === 1
-      ? '1x'
-      : state.playbackRate === 1.5
-        ? '1.5x'
-        : '2x'
-
-  const speedColor =
-    state.playbackRate === 1
-      ? 'text-muted'
-      : state.playbackRate === 1.5
-        ? 'text-brand-ink'
-        : 'text-amber-400'
-
-  return (
-    <AudioBarFrame
+  return <>
+    {renglon}
+    <AudioBarFrame fija={telefono ? tr('Nota de voz') : undefined}
       izquierda={
         <span className={TXT_CONTADOR}>
           {fmt(state.currentTime)}
@@ -89,18 +82,13 @@ export function GlobalAudioBar() {
           <span className="max-sm:hidden"> / {fmt(state.duration)}</span>
         </span>
       }
-      velocidad={
-        <button onClick={cycleSpeed} className={`${BTN_VELOCIDAD} ${speedColor}`} title={tr('Velocidad')}>
-          <Zap size={11} />
-          {speedLabel}
-        </button>
-      }
+      velocidad={<VelocidadAudio valor={state.playbackRate} elegir={setSpeed} />}
       controles={
         <>
           <button onClick={() => skip(-15)} className={BTN_SALTO} title="-15s">
             <RotateCcw size={18} />
           </button>
-          <button onClick={toggle} className={BTN_PLAY}>
+          <button onClick={toggle} className={telefono ? botonEnviar.enviar : BTN_PLAY} aria-label={state.isPlaying ? tr('Pausar') : tr('Reproducir')}>
             {state.isPlaying ? (
               <Pause size={20} className="fill-current" />
             ) : (
@@ -141,5 +129,5 @@ export function GlobalAudioBar() {
         </div>
       }
     />
-  )
+  </>
 }

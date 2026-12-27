@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACCIONES_MAPA, CAPAS_MAPA, PIELES_MAPA, parseMapa, resumenOrden } from './mapa.js'
+import { ACCIONES_MAPA, CAPAS_MAPA, PIELES_MAPA, anioDeTexto, parseMapa, resumenOrden } from './mapa.js'
 import { emitirMapa, informeMapa, sincronizar, VIDA_MAPA_MS, type Comando, type Sincronizacion } from './panel-bus.js'
 
 const ENV = ['ARBRAIN_PANEL_DIR', 'ARBRAIN_PANEL_AJUSTES', 'ARBRAIN_CABINA_SCOPE', 'ARBRAIN_MAPA_ESPERA_MS', 'ARBRAIN_MODO_DIRECTO', 'ARBRAIN_EDICION'] as const
@@ -271,5 +271,35 @@ describe('mapa: la edición del alumno no lo tiene', () => {
     const t = await import('./tools.js')
     expect(t.cabinaToolsVisibles().map(x => x.name)).toContain('mapa')
     expect(t.cabinaDynamicTools().map(x => x.name)).toContain('cabina_mapa')
+  })
+})
+
+// ── Historia larga (17 dic 2026): años antes de Cristo e intervalos ─────────────────────────────────────────────────
+describe('mapa · años de 1000 a. C. a hoy', () => {
+  it('lee el año como lo dice una persona, a numeración astronómica (0 = 1 a. C.)', () => {
+    expect(anioDeTexto(117)).toBe(117)
+    expect(anioDeTexto(-499)).toBe(-499)
+    expect(anioDeTexto('500 a. C.')).toBe(-499)
+    expect(anioDeTexto('44 a.C.')).toBe(-43)
+    expect(anioDeTexto('1 a. C.')).toBe(0)
+    expect(anioDeTexto('500 BC')).toBe(-499)
+    expect(anioDeTexto('1000 antes de Cristo')).toBe(-999)
+    expect(anioDeTexto('1550 d. C.')).toBe(1550)
+    expect(anioDeTexto('AD 117')).toBe(117)
+    expect(anioDeTexto('año 800')).toBe(800)
+    expect(anioDeTexto('hola')).toBeNull()
+  })
+  it('un intervalo vale por su primer año (y la era del final vale para los dos)', () => {
+    expect(anioDeTexto('1547-1551')).toBe(1547)
+    expect(anioDeTexto('146 a. C.–117')).toBe(-145)
+    expect(anioDeTexto('del 1500 al 1520')).toBe(1500)
+    expect(anioDeTexto('500-300 a. C.')).toBe(-499)
+  })
+  it('parseMapa acepta años negativos, texto e intervalos, y explica cómo corregir', () => {
+    expect(parseMapa({ accion: 'anio', anio: -999 })).toEqual({ que: 'anio', anio: -999 })
+    expect(parseMapa({ accion: 'anio', anio: '117 d. C.' })).toEqual({ que: 'anio', anio: 117 })
+    expect(parseMapa({ accion: 'anio', anio: '1547–1551' })).toEqual({ que: 'anio', anio: 1547 })
+    expect(() => parseMapa({ accion: 'anio', anio: 'el imperio' })).toThrow(/a\. C\./)
+    expect(resumenOrden({ que: 'anio', anio: -499 })).toBe('año 500 a. C.')
   })
 })

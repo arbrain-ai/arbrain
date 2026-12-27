@@ -15,7 +15,7 @@ export class ChatAccessError extends Error {
 
 export function accountId(value: unknown): AccountId {
   if (value == null || value === 'default') return 'default'
-  // Edición cliente: las cuentas de la instalación original (segunda cuenta de Claude, Codex) no existen.
+  // Edición cliente: las cuentas de la instalación original (segundas cuentas de Claude y de OpenAI) no existen.
   if (esEspacioChat(value) && !espacioDisponible(value, esEdicionCliente())) throw new ChatAccessError(tr('Cuenta de chat no disponible en esta edición.'), 400)
   if (esEspacioChat(value)) return value
   throw new ChatAccessError(tr('Cuenta de chat desconocida.'), 400)

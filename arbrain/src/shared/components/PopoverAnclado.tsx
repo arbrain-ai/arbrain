@@ -2,7 +2,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { CORTE_HOJA, aCss, colocarPopover, vistaCompleta, type Colocacion, type OpcionesColocar, type Vista } from '@/shared/lib/popover-anclado'
-import css from './popover-anclado.module.css'
+import { zoomUI } from '@/shared/lib/zoom-ui'
 
 // La primitiva de los popovers de la barra de escribir (1 nov 2026, Daniel: «asegúrate de que ambos sean bien
 // responsivos»). Portal a <body> con `position: fixed`, así ningún contenedor con overflow lo recorta; se mide contra
@@ -15,7 +15,7 @@ export function zoomDe(el: Element | null): number {
   const actual = (el as (Element & { currentCSSZoom?: number }) | null)?.currentCSSZoom
   if (typeof actual === 'number' && Number.isFinite(actual) && actual > 0) return actual
   // Motores sin currentCSSZoom: el zoom de la raíz, que es el único que pone la app.
-  const raiz = typeof document === 'undefined' ? 1 : Number.parseFloat(getComputedStyle(document.documentElement).zoom)
+  const raiz = typeof document === 'undefined' ? 1 : Number.parseFloat(getComputedStyle(document.documentElement).zoom) || zoomUI()
   return Number.isFinite(raiz) && raiz > 0 ? raiz : 1
 }
 
@@ -65,7 +65,17 @@ export function usePopoverAnclado(ancla: RefObject<HTMLElement | null> | undefin
     const zoom = zoomDe(el)
     const r = ancla?.current?.getBoundingClientRect()
     const caja = r && (r.width || r.height) ? aCss(r, zoom) : null
-    const c = colocarPopover(caja, vistaDe(zoom), { ancho, altoMax, hojaEnMovil, alinear, altoNatural: altoNatural(el) })
+    const vista = vistaDe(zoom)
+    // Con la rejilla centrada, el ancho decide cuántas filas caben. Medir la caja
+    // exterior ya al ancho definitivo, nunca la cara que se transforma al entrar.
+    if (alinear === 'centro') {
+      const base = colocarPopover(caja, vista, { ancho, hojaEnMovil, alinear, altoNatural: 0 })
+      if (base.modo === 'flotante') el.style.width = px(base.width)
+    }
+    const c = colocarPopover(caja, vista, { ancho, altoMax, hojaEnMovil, alinear, altoNatural: altoNatural(el) })
+    if (alinear === 'centro' && caja && c.modo === 'flotante') {
+      el.style.setProperty('--punta', px((caja.left + caja.right) / 2 - c.left))
+    }
     const s = estilo(c)
     for (const k of Object.keys(s) as (keyof typeof s)[]) if (el.style[k] !== s[k]) el.style[k] = s[k]
     el.dataset.modo = c.modo
@@ -88,6 +98,13 @@ export function usePopoverAnclado(ancla: RefObject<HTMLElement | null> | undefin
     vv?.addEventListener('scroll', pedir)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(pedir)
     if (ancla?.current) ro?.observe(ancla.current)
+    // Abrir un lateral desplaza el disparador sin cambiar su propio tamaño.
+    const barra = ancla?.current?.closest('[data-tts-barra]')
+    if (barra) ro?.observe(barra)
+    // El lector cambia de lugar sin cambiar de tamaño (p. ej. al despejar la palabra activa).
+    const lector = ancla?.current?.closest('[data-lector-chat]')
+    const movimiento = lector && typeof MutationObserver !== 'undefined' ? new MutationObserver(pedir) : null
+    if (lector) movimiento?.observe(lector, { attributeFilter: ['style'] })
     if (panel.current) ro?.observe(panel.current)
     // El contenido que llega después (límites, catálogo) puede cambiar el lado que le cabe.
     const mo = typeof MutationObserver === 'undefined' || !panel.current ? null : new MutationObserver(pedir)
@@ -100,6 +117,7 @@ export function usePopoverAnclado(ancla: RefObject<HTMLElement | null> | undefin
       vv?.removeEventListener('scroll', pedir)
       ro?.disconnect()
       mo?.disconnect()
+      movimiento?.disconnect()
       cancelAnimationFrame(cuadro)
     }
   }, [colocar, ancla, panel])
@@ -127,9 +145,9 @@ export function PopoverAnclado({ ancla, panelRef, ancho, altoMax, hojaEnMovil = 
   if (typeof document === 'undefined') return null
   return createPortal(
     <>
-      {modo === 'hoja' && <div className={css.velo} aria-hidden data-popover-velo />}
-      <div ref={unir} data-popover-composer data-modo={modo} className={`${css.panel}${className ? ` ${className}` : ''}`} {...resto}>
-        {modo === 'hoja' && <span className={css.asa} aria-hidden />}
+      {modo === 'hoja' && <div aria-hidden data-popover-velo />}
+      <div ref={unir} data-popover-composer data-modo={modo} className={className} {...resto}>
+        {modo === 'hoja' && <span data-popover-asa aria-hidden />}
         {children}
       </div>
     </>,

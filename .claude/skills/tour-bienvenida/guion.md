@@ -16,7 +16,7 @@ Cómo se escribe:
   persona solo le llegan los demás, como «Novedades».
 - `<!-- mostrar: <destino> -->` justo debajo del título abre ese panel al llegar al capítulo. Destinos: `calendario`,
   `calendario:semana`, `calendario:mes`, `tareas`, `taller`, `taller:rutinas`, `taller:memoria`, `taller:maquina`,
-  `ajustes`, `ajustes:llaves`, `ajustes:voz`, `ajustes:seguridad`, `ajustes:privacidad`, `ajustes:telefono`.
+  `manual`, `ajustes`, `ajustes:llaves`, `ajustes:voz`, `ajustes:seguridad`, `ajustes:privacidad`, `ajustes:telefono`.
 - `{{manuales}}` se llena con los títulos del índice de manuales; `{{rutinas}}`, con tus rutinas reales (Taller ›
   Rutinas); `{{nombre}}`, con tu primer nombre.
 - Corto y en la voz de tu estratega: directo, con energía, sin muros de texto. Cada capítulo se lee en menos de 30
@@ -96,6 +96,17 @@ Los que tienes:
 
 Pídemelo así: «guíame para conectar mi Google Calendar».
 
+## anatomia · Cómo funciona tu cerebro
+<!-- mostrar: manual -->
+
+Te acabo de abrir un manual que se toca. Enseña qué pasa entre tu mensaje y mi respuesta: qué recuerdo, de dónde saco
+tu agenda y hasta dónde llega mi permiso. Es una simulación: no lee ni cambia nada tuyo.
+
+¿Te lo enseño yo? Dime **«analiza cómo funciona mi cerebro artificial»**. Empezamos con una decisión real tuya, una
+pregunta a la vez, y puedes saltar la que quieras. Así aprendo a decidir como tú.
+
+Cuando lo quieras otra vez, está en **Ayuda**: el libro junto a tu nombre, al pie de la barra izquierda.
+
 ## rutinas · Tus rutinas
 <!-- mostrar: taller:rutinas -->
 
@@ -103,9 +114,10 @@ Una rutina es algo que hago solo, a la hora que digas. Te dejé listas estas:
 
 {{rutinas}}
 
-Vienen **en pausa**: nada corre sin tu sí. En **Taller › Rutinas** toca **Activar**, o **Probar una vez** para ver qué
-haría. Ahí mismo quedan tus reportes. Corren con tu computadora prendida y una llave en Ajustes › Llaves (con la
-suscripción de Claude no corren solas).
+Las que dicen **en pausa** no corren hasta que tú las enciendas: en **Taller › Rutinas** toca **Activar**, o **Probar una vez** para
+ver qué harían. **Tu memoria de la noche** ya viene encendida si tu Arbrain es nuevo: de madrugada guarda lo importante de lo
+que me dijiste ese día. Si no la quieres, páusala ahí mismo, donde también quedan tus reportes. Corren con tu computadora
+prendida y una llave en Ajustes › Llaves (con la suscripción de Claude no corren solas).
 
 ## freno · El freno
 

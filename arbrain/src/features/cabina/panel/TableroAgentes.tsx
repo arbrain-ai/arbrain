@@ -9,7 +9,7 @@
  *  · Dos vistas: «Ahora» (te espera, trabajando, falló, murió) y «Hecho» (listo para revisar, con lo que entregó y el
  *    veredicto del juez separado). Esperar a un agente no significa que terminó: solo pasa a «Hecho» cuando su turno
  *    cerró, y el juez dice si cumple lo pedido.
- *  · Color solo donde significa algo: estado en morado claro con forma (anillo que late, palomita, X, punteado), rojo
+ *  · Color solo donde significa algo: estado con forma (robot ámbar, palomita, X, punteado), rojo
  *    solo en peligro (detener), «le faltó algo» neutro con ícono, y una sola acción principal: «Responder», cuando un agente te espera. Lo demás vive en «⋯».
  *  · El modelo, el latido técnico y la conversación de origen van al detalle del renglón.
  *  · `demo`: datos de ejemplo SOLO para capturas (`?demo-tablero=1`), rotulado en pantalla y sin botones activos.
@@ -21,7 +21,8 @@
  *
  * Ronda 4 (crítico ciego: «demasiadas categorías técnicas»; referente: Tasks de bb en Cloudroom): sin pestañas
  * Ahora/Hecho. Tres grupos a la vista, Te espera, Trabajando y Listo, y una sola fila plegada «Más actividad» con lo
- * demás. Cada renglón de «Te espera» dice qué te toca con su botón: «Responder», «Ver qué pasó» o «¿Lo retomo?».
+ * demás. Cada renglón de «Te espera» dice qué te toca con su botón: «Ver qué pasó» o «¿Lo retomo?». La pregunta de un encargo es
+ * de Levy (23 dic 2026): el renglón dice que la tiene él, sin botón; si ninguna conversación suya la tiene, «Pasársela a Levy».
  *
  * Por conversación (29 oct 2026, Daniel: «antes yo ya categorizaba los subagentes por conversaciones, y eso se perdió»):
  * los grupos de estado ceden a un grupo por la conversación que lanzó a sus agentes (`tablero-por-conversacion.ts`), la
@@ -34,26 +35,34 @@
  * conversación queda en disco, nunca borra archivos). «Ver resultados» abre el visor de su evidencia (VisorResultados).
  * `?ver-resultados=<agente>&cwd=<carpeta>` abre el visor directo (capturas y enlaces de Levy).
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, Check, ChevronDown, Images, Undo2, ChevronRight, ChevronsUp, CircleAlert, CirclePause, Clock, Copy, Ellipsis, ExternalLink, GitBranch, GitCommitHorizontal, GitCompare, FileText, Hourglass, MessageCircleQuestionMark, MessageSquarePlus, NotebookPen, Play, Reply, RotateCcw, Square, UserRoundCheck, X, type LucideIcon } from 'lucide-react'
+import { modelDisplayName } from '../../chat/stores/model-store'
+import { LogoArnes } from '@/shared/components/LogoArnes'
+import { createContext, useContext, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { ArrowUpRight, Bot, Check, ChevronDown, Images, Undo2, ChevronRight, ChevronsUp, CircleAlert, CirclePause, Clock, Copy, Ellipsis, ExternalLink, GitBranch, GitCommitHorizontal, GitCompare, FileText, Hourglass, MessageCircleQuestionMark, MessageSquarePlus, NotebookPen, Play, Reply, RotateCcw, Scale, Square, UserRoundCheck, X, type LucideIcon } from 'lucide-react'
+import { contieneFila, equipoTaller, type RamaTaller } from '../equipo-taller'
+import { seguimientoTaller, type Seguimiento } from '../misiones'
+import { HistorialMisiones, TarjetaMision } from './Misiones'
 import { escalon, mov } from '@/shared/movimiento'
 import { releer } from '../datos'
 import { useAbrirConversacion, useConversacionActiva, useTituloConversacion } from '../conversaciones'
+import { esTituloTecnico, nombreDeJuez, tituloHumano, titulosDistintos } from './titulo-humano'
 import {
-  COLUMNA, DEMO_TITULOS, PERFIL_EN_PALABRAS, SIN_REVISAR, VEREDICTO, VEREDICTO_POR_QUE, armarTablero, cambiosEnPalabras, cuentas, demoTablero, duracion, esfuerzoEnPalabras, esfuerzoReintento, estaRecibido, laten, latidoEnPalabras, modeloCorto, senal, terminoSuEncargo, tiempoDe, totalTablero,
+  arnesDeFila, COLUMNA, DEMO_TITULOS, PERFIL_EN_PALABRAS, SIN_REVISAR, VEREDICTO, VEREDICTO_POR_QUE, actividadTaller, cambiosEnPalabras, cuentas, demoTablero, duracion, esfuerzoEnPalabras, esfuerzoReintento, estaRecibido, laten, latidoEnPalabras, modeloCorto, senal, terminoSuEncargo, tiempoDe, tituloEstado,
   type Entregable, type FilaTablero,
 } from '../tablero-modelo'
 import { agruparPorConversacion, claveFila, type GrupoConversacion } from '../tablero-por-conversacion'
 import type { HijosResumen, PlanPendiente, Veredicto } from '../trabajos-modelo'
 import { abrirSeccion } from './Secciones'
+import { pedirALevy } from '../documento/enviar'
 import { hace, urlPanel, type Trabajos } from './datos'
+import { TiempoEncargo } from './TiempoEncargo'
 import t from './tablero.module.css'
 import s from './panel.module.css'
-import { AgenteRespira } from './AgenteRespira'
 import { pedirSegmentoTaller } from './taller-segmento'
 import { pedirCarrilHistoria } from '@/features/historia/carril-pedido'
 import { sinRespuestaDelServidor } from '@/lib/edicion'
 import { VisorResultados, type PedidoVisor } from './VisorResultados'
+import { tituloModelo } from './ficha-modelo'
 import { tr, trn } from '@/shared/i18n'
 
 const modelo = (f: FilaTablero) => {
@@ -75,18 +84,13 @@ const archivoEntregado = (f: FilaTablero): string | null => {
 const verCambios = (rama: string) => { pedirCarrilHistoria(rama); pedirSegmentoTaller('historia') }
 
 /** `?demo-tablero=1` en la URL: modo de demostración explícito (capturas). Nunca se activa solo. */
-export function useDemoTablero(): Trabajos | null {
-  const [demo, setDemo] = useState<Trabajos | null>(null)
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('demo-tablero') === '1') setDemo(demoTablero()) }, [])
-  return demo
+export function esDemoTablero() {
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo-tablero') === '1'
 }
 
-/** Los datos del Taller con el demo encima: los agentes del ejemplo reemplazan a los reales en TODO el Taller
- *  (encabezado, pestaña y tablero), para que el demo no mezcle cuentas reales con renglones de ejemplo. */
-export function useDatosTaller(data: Trabajos | undefined): { datos: Trabajos | undefined; demo: boolean } {
-  const demo = useDemoTablero()
-  if (!demo) return { datos: data, demo: false }
-  return { datos: data && { ...data, terminales: demo.terminales, internas: demo.internas, planes: demo.planes }, demo: true }
+export function useDemoTablero(): Trabajos | null {
+  const [demo] = useState(() => esDemoTablero() ? demoTablero() : null)
+  return demo
 }
 
 /** Reloj para «lleva 12 min»: cada 15 s basta (la lectura del panel también repinta cada 4 s). */
@@ -96,7 +100,7 @@ function useAhora(ms = 15_000) {
   return ahora
 }
 
-async function accion(que: 'detener' | 'responder' | 'cerrar' | 'recibido', agente: number, texto?: string, esfuerzo?: string, si?: boolean): Promise<string> {
+export async function accionAgente(que: 'detener' | 'responder' | 'cerrar' | 'recibido', agente: number, texto?: string, esfuerzo?: string, si?: boolean): Promise<string> {
   const r = await fetch(`/api/cabina/${que}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agente, ...(texto ? { texto } : {}), ...(esfuerzo ? { esfuerzo } : {}), ...(si != null ? { si } : {}) }), signal: AbortSignal.timeout(50_000) })
   const b = await r.json().catch(() => ({})) as { texto?: string; error?: string }
   if (!r.ok) throw new Error(b.error ?? sinRespuestaDelServidor())
@@ -104,44 +108,75 @@ async function accion(que: 'detener' | 'responder' | 'cerrar' | 'recibido', agen
   return b.texto ? tr(b.texto) : tr('Hecho.')
 }
 
-/** Retomar un agente que se detuvo: la misma vía que «Responder», con un mensaje fijo. */
+/** Una pregunta que ninguna conversación de Levy tiene se la pasa el dueño en el chat abierto: Levy la contesta y se queda con él. */
+export const pasarALevy = (id: number | string, nombre: string) =>
+  pedirALevy(tr('Atiende la pregunta del subagente «{nombre}» (agenteId {id}) y contéstale con retomar. Si la decisión es mía, pregúntamela aquí.', { nombre, id }))
+
+/** Retomar un agente que se detuvo: la misma vía que «Mandarle un mensaje», con un mensaje fijo. */
 export const MENSAJE_RETOMAR = 'Retoma donde te quedaste y termina el encargo. Si algo te lo impide, dime qué.'
 
-export function TableroAgentes({ data, onAbrir, onAbrirInterna, demo = false }: { data: Trabajos | undefined; onAbrir: (id: number) => void; onAbrirInterna: (id: string) => void; demo?: boolean }) {
+// El id puede reutilizarse. Las sesiones propias sin fecha estable conservan su menú entre sondeos.
+const claveRenglon = (f: FilaTablero) => f.tipo === 'encargo' ? claveFila(f) + ':' + f.creado : claveFila(f)
+
+export const RegresoTaller = createContext<string | number | null>(null)
+
+export function TableroAgentes({ data, onAbrir, onAbrirInterna, local, demo = false, historial = false }: { local?: boolean; historial?: boolean; data: Trabajos | undefined; onAbrir: (id: number) => void; onAbrirInterna: (id: string) => void; demo?: boolean }) {
   const ahora = useAhora()
   const activa = useConversacionActiva()
-  const tablero = armarTablero(data, undefined, ahora)
+  const regreso = useContext(RegresoTaller)
+  const [verActividad, mostrarActividad] = useState(regreso != null && historial)
+  const [titulos, setTitulos] = useState<Record<string, string>>({})
+  const anotarTitulo = useCallback((id: string, titulo: string) => setTitulos(prev => prev[id] === titulo ? prev : { ...prev, [id]: titulo }), [])
+  const { actual: tablero, terminados } = actividadTaller(data, ahora)
   const planes = data?.planes ?? []
-  if (!totalTablero(tablero) && !planes.length) return null
   const n = cuentas(tablero)
   // El que todavía prepara su copia no tiene conversación que abrir: su renglón solo dice que está naciendo.
-  const abrir = (f: FilaTablero) => f.tipo === 'preparando' ? undefined : typeof f.id === 'number' ? onAbrir(f.id) : onAbrirInterna(f.id)
-  const filas = (lista: FilaTablero[], quieto = false) => <div className={t.lista}>{lista.map(f => <Renglon key={claveFila(f)} f={f} onAbrir={abrir} demo={demo} ahora={ahora} quieto={quieto} />)}</div>
-  // 29 oct 2026: por conversación (la lógica del 1 y 3 oct, sobre el tablero de hoy). Misma cuenta, otra forma de juntar.
-  // En el demo, «Plan de la semana 1» hace de conversación abierta.
+  const abrir = (f: FilaTablero) => demo || f.tipo === 'preparando' ? undefined : typeof f.id === 'number' ? onAbrir(f.id) : onAbrirInterna(f.id)
+  const { porFila, recientes } = seguimientoTaller(demo ? [] : data?.misiones ?? [], [
+    ...tablero['te-espera'], ...tablero.trabajando, ...tablero['falló'], ...tablero['murió'],
+    ...tablero.detenido, ...terminados, ...tablero.recibidos, ...tablero.anteriores,
+  ])
+  // El grupo implícito de un encargo suelto carece de evaluación y versiones.
+  const registradas = new Set(data?.misiones?.map(m => m.id))
+  for (const [fila, m] of porFila) if (!registradas.has(m.id)) porFila.delete(fila)
+  const aviso = !demo && data?.errorMisiones && <p role="status">{tr('No se pudo cargar la relación entre encargos. Se conserva la actividad individual.')}</p>
+  if (historial) {
+    const mas = [
+      { clave: 'detenidos', titulo: tr('Detenidos por Levy'), lista: tablero.detenido },
+      { clave: 'terminados', titulo: tr('Entregas terminadas'), lista: terminados },
+      { clave: 'procesos', titulo: tr('Comandos corriendo en segundo plano'), lista: tablero.procesos },
+      { clave: 'cortas', titulo: tr('Tareas rápidas de Levy y sesiones tuyas'), lista: tablero.cortas },
+      { clave: 'comandos', titulo: tr('Comandos que terminaron'), lista: tablero.comandosHechos },
+      { clave: 'anteriores', titulo: tr('Hace más de un día'), lista: tablero.anteriores },
+      { clave: 'recibidos', titulo: tr('Recibidos'), lista: tablero.recibidos },
+    ].filter(x => x.lista.length)
+    return <div className={t.tablero}>
+      {demo && <p className={t.demo} role="note">{tr('Modo demostración')}</p>}
+      {aviso}
+      {!demo && <HistorialMisiones recientes={recientes} abrir={abrir} />}
+      {mas.length > 0 && <details className={t.pliegue} data-grupo="mas" open={verActividad} onToggle={e => mostrarActividad(e.currentTarget.open)}>
+        <summary><ChevronRight size={13} aria-hidden />{tr('Más actividad')}<small>{n.mas + terminados.length}</small></summary>
+        {verActividad && mas.map(x => <div key={x.clave} className={t.subgrupo} data-columna={x.clave}>
+          <h5 className={t.subgrupoCabeza}>{x.titulo}<small>{x.lista.length}</small></h5>
+          <div className={t.lista}>{x.lista.map(f =>
+            <Renglon key={claveRenglon(f)} f={f} m={porFila.get(f)} onAbrir={abrir} demo={demo} ahora={ahora} quieto />)}</div>
+        </div>)}
+      </details>}
+      {!mas.length && !recientes.length && <p className={t.vacio}>{tr('Sin actividad reciente.')}</p>}
+    </div>
+  }
   const grupos = agruparPorConversacion(tablero, { activa: demo ? 'demo-cohorte' : activa, ahora })
-  // Lo plegado: cuatro listas que no son trabajo para ti ahora mismo, en una sola fila.
-  const mas = [
-    { clave: 'procesos', titulo: tr('Comandos corriendo en segundo plano'), lista: tablero.procesos },
-    { clave: 'cortas', titulo: tr('Tareas rápidas de Levy y sesiones tuyas'), lista: tablero.cortas },
-    { clave: 'comandos', titulo: tr('Comandos que terminaron'), lista: tablero.comandosHechos },
-    { clave: 'anteriores', titulo: tr('Hace más de un día'), lista: tablero.anteriores },
-    { clave: 'recibidos', titulo: tr('Recibidos'), lista: tablero.recibidos },
-  ].filter(x => x.lista.length)
+  // Cada grupo conoce su título vivo; aquí se juntan para que dos recortes iguales no se confundan (titulosDistintos).
+  const conTitulo = grupos.filter(g => g.conversacion && titulos[g.conversacion])
+  const breves = new Map(titulosDistintos(conTitulo.map(g => titulos[g.conversacion]), tr('Conversación sin título')).map((b, i) => [conTitulo[i].conversacion, b]))
   return <div className={t.tablero} aria-label={tr('Agentes de Levy por conversación')}>
     {demo && <p className={t.demo} role="note">{tr('Modo demostración: datos de ejemplo para la captura. Los botones no hacen nada.')}</p>}
+    {aviso}
+    {grupos.map((g, k) => local
+      ? <div key={g.conversacion} className={t.lista}>{equipoTaller(g.filas, porFila).map(r => <Rama key={claveRenglon(r.fila)} rama={r} porFila={porFila} onAbrir={abrir} demo={demo} ahora={ahora} />)}</div>
+      : <GrupoConversacionVista key={g.conversacion || 'sin-conversacion'} g={g} breveDistinto={breves.get(g.conversacion)} onTitulo={anotarTitulo} porFila={porFila} i={k + 1} demo={demo} ahora={ahora} onAbrir={abrir} />)}
     {planes.length > 0 && <PlanesPorCorrer planes={planes} demo={demo} />}
-    {grupos.map((g, k) => <GrupoConversacionVista key={g.conversacion || 'sin-conversacion'} g={g} i={k + 1} demo={demo} ahora={ahora} onAbrir={abrir} />)}
-    {!grupos.length && <p className={t.vacio}>{tr('Nadie trabaja ni te espera ahora.')}</p>}
-    {mas.length > 0 && <details className={t.pliegue} data-grupo="mas">
-      <summary><ChevronRight size={13} aria-hidden />{tr('Más actividad')}<small>{n.mas}</small></summary>
-      {mas.map(x => <div key={x.clave} className={t.subgrupo} data-columna={x.clave}>
-        <h5 className={t.subgrupoCabeza}>{x.titulo}<small>{x.lista.length}</small></h5>
-        {filas(x.lista, true)}
-      </div>)}
-    </details>}
-    {n.listos > 0 && <p className={t.honesto}>{tr('Algo pasa a «Listo» solo cuando terminó, y otro agente que no vio el trabajo revisa si cumple lo pedido.')}</p>}
-    <VisorPorEnlace />
+    {!demo && <VisorPorEnlace />}
   </div>
 }
 
@@ -171,13 +206,19 @@ function guardarPlegado(id: string, plegado: boolean) {
  * resumen en una línea con su línea de tiempo y los renglones por estado. Se pliega con el chevrón o tocando el
  * resumen; el pliegue se recuerda. Pasar el cursor por un tramo de la línea resalta su renglón, y al revés.
  */
-function GrupoConversacionVista({ g, i, demo, ahora, onAbrir }: { g: GrupoConversacion; i: number; demo: boolean; ahora: number; onAbrir: (f: FilaTablero) => void }) {
+function GrupoConversacionVista({ g, i, demo, ahora, onAbrir, porFila, breveDistinto, onTitulo }: { breveDistinto?: string; onTitulo: (id: string, titulo: string) => void; porFila: Map<FilaTablero, Seguimiento>; g: GrupoConversacion; i: number; demo: boolean; ahora: number; onAbrir: (f: FilaTablero) => void }) {
   const tituloVivo = useTituloConversacion(g.conversacion && !demo ? g.conversacion : '')
-  const titulo = !g.conversacion ? tr('Sin conversación') : demo ? DEMO_TITULOS[g.conversacion] ?? tituloVivo : tituloVivo
+  const titulo = !g.conversacion ? tr('Sin conversación') : demo ? DEMO_TITULOS[g.conversacion] ?? tr('Ejemplo') : tituloVivo
+  // En la portada, breve y humano; el completo queda en el title y el aria-label de abajo (nunca «/model …»).
+  const breve = breveDistinto ?? tituloHumano(titulo, tr('Conversación sin título'))
+  useEffect(() => { if (g.conversacion) onTitulo(g.conversacion, titulo) }, [g.conversacion, titulo, onTitulo])
+  // En táctil no hay `title`: si el título se recortó, «…» lo muestra entero en su lugar (y lo vuelve a recoger).
+  const [entero, setEntero] = useState(false)
+  const recortado = !!g.conversacion && breve.endsWith('…') && !esTituloTecnico(titulo)
   const abrirConv = useAbrirConversacion()
   const id = g.conversacion || '-'
   const cuerpo = useId()
-  const [elegido, setElegido] = useState<boolean | null>(() => typeof window === 'undefined' ? null : leerPlegados()[id] ?? null)
+  const [elegido, setElegido] = useState<boolean | null>(() => demo || typeof window === 'undefined' ? null : leerPlegados()[id] ?? null)
   const plegado = elegido ?? g.plegadoInicial
   // Desplegado y quieto: la lista deja de recortar (el menú «⋯» del último renglón se sale de la caja). Mientras se
   // abre o se cierra, recorta: así el pliegue no derrama renglones sobre el grupo de abajo.
@@ -187,54 +228,42 @@ function GrupoConversacionVista({ g, i, demo, ahora, onAbrir }: { g: GrupoConver
     const r = setTimeout(() => setAsentado(true), 420)
     return () => clearTimeout(r)
   }, [plegado])
-  const [resaltado, setResaltado] = useState<string | null>(null)
-  const alternar = () => { const v = !plegado; setElegido(v); guardarPlegado(id, v) }
+  const alternar = () => { const v = !plegado; setElegido(v); if (!demo) guardarPlegado(id, v) }
   return <section className={`${t.conv} ${mov.entra}`} style={escalon(i)} data-activa={g.activa || undefined} data-plegado={plegado || undefined} aria-label={g.activa ? tr('Esta conversación: {titulo}', { titulo }) : titulo}>
     <div className={t.convCabeza}>
       <button type="button" className={t.convPliegue} aria-expanded={!plegado} aria-controls={cuerpo} aria-label={plegado ? tr('Desplegar «{titulo}»', { titulo }) : tr('Plegar «{titulo}»', { titulo })} onClick={alternar}><ChevronRight size={13} aria-hidden /></button>
       {g.conversacion
         ? <button type="button" className={t.convTitulo} onClick={() => { if (!demo) abrirConv(g.conversacion) }} title={g.activa ? tr('«{titulo}»: la conversación que tienes abierta', { titulo }) : tr('Abrir «{titulo}» en el chat', { titulo })}>
-          <span className={t.convTituloTexto}>{titulo}</span>{!g.activa && <ArrowUpRight size={12} className={t.convIr} aria-hidden />}
+          <span className={t.convTituloTexto} data-entero={entero || undefined}>{entero && recortado ? titulo : breve}</span>{!g.activa && <ArrowUpRight size={12} className={t.convIr} aria-hidden />}
         </button>
         : <span className={t.convTitulo} data-sin title={tr('Crons, sesiones que abriste a mano y registros sin conversación')}><span className={t.convTituloTexto}>{titulo}</span></span>}
+      {recortado && <button type="button" className={t.convEntero} aria-pressed={entero} data-titulo-completo onClick={() => setEntero(x => !x)}
+        aria-label={entero ? tr('Abreviar el título') : tr('Ver el título completo: {titulo}', { titulo })}>{entero ? tr('menos') : tr('más')}</button>}
       {g.activa && <span className={t.convAqui}>{tr('Esta conversación')}</span>}
-      <span className={t.convCuenta} title={trn(g.filas.length, '{n} agente en este grupo', '{n} agentes en este grupo')}>{g.filas.length}</span>
     </div>
-    <div className={t.convResumen} onClick={alternar}>
-      <span className={t.convPartes}>{g.resumen.map(p => <span key={p.parte} className={t.convParte} data-parte={p.parte}><i aria-hidden />{p.texto}</span>)}</span>
-      <LineaGrupo linea={g.linea} resaltado={resaltado} onResaltar={setResaltado} />
-    </div>
+    {/* Portada limpia (20 dic 2026): el contador del grupo, la línea de tiempo con su antigüedad y el resumen que repetía
+        lo que ya dicen los renglones se fueron. Queda solo donde informa: plegado (es lo único a la vista) o con una
+        evaluación en curso (dice que el juez no cuenta como agente). */}
+    {(plegado || g.cuenta.evaluando > 0) && <div className={t.convResumen} onClick={alternar}>
+      <span className={t.convPartes}>{g.resumen.filter(p => plegado || p.parte === 'evaluando').map(p => <span key={p.parte} className={t.convParte} data-parte={p.parte}><i aria-hidden />{p.texto}</span>)}</span>
+    </div>}
     <div id={cuerpo} className={`${mov.pliega} ${t.convCuerpo}`} data-plegada={plegado || undefined} data-asentado={asentado || undefined}>
       <div inert={plegado || undefined}>
-        <div className={t.lista}>{g.filas.map((f, k) => <Renglon key={claveFila(f)} f={f} onAbrir={onAbrir} demo={demo} ahora={ahora} entrada={k}
-          resaltado={resaltado === claveFila(f)} onResaltar={on => setResaltado(on ? claveFila(f) : null)} />)}</div>
+        <div className={t.lista}>{equipoTaller(g.filas, porFila).map(r =>
+          <Rama key={claveRenglon(r.fila)} rama={r} porFila={porFila} onAbrir={onAbrir} demo={demo} ahora={ahora} />)}</div>
       </div>
     </div>
   </section>
 }
 
-/** La línea de tiempo del grupo: un carril por agente, de su arranque a su última señal (o a ahora). Solo con dos o más. */
-function LineaGrupo({ linea, resaltado, onResaltar }: { linea: GrupoConversacion['linea']; resaltado: string | null; onResaltar: (clave: string | null) => void }) {
-  if (linea.tramos.length < 2) return null
-  return <span className={t.linea} role="img" aria-label={linea.titulo} title={linea.titulo} onClick={e => e.stopPropagation()}>
-    <small className={t.lineaEscala} aria-hidden>{linea.escala}</small>
-    <span className={t.carriles}>{linea.tramos.map(x => <span key={x.clave} className={t.carril}>
-      <i className={t.tramo} data-columna={x.columna} data-abierto={x.abierto || undefined} data-resaltado={resaltado === x.clave || undefined}
-        style={{ left: `${x.x * 100}%`, width: `${x.ancho * 100}%` }} title={`${x.nombre} · ${tr(COLUMNA[x.columna].singular)}`}
-        onPointerEnter={() => onResaltar(x.clave)} onPointerLeave={() => onResaltar(null)} />
-    </span>)}</span>
-    {linea.ocultos > 0 && <small className={t.lineaMas}>+{linea.ocultos}</small>}
-  </span>
-}
-
 /** La forma del estado: se lee sin color. En un encargo terminado, la forma ES el veredicto del juez. */
-const FORMA: Record<FilaTablero['columna'], LucideIcon | null> = { trabajando: null, 'te-espera': MessageCircleQuestionMark, listo: Check, 'falló': CircleAlert, 'murió': CirclePause }
+const FORMA: Record<FilaTablero['columna'], LucideIcon | null> = { detenido: CirclePause, trabajando: null, 'te-espera': MessageCircleQuestionMark, listo: Check, 'falló': CircleAlert, 'murió': CirclePause }
 const FORMA_VEREDICTO: Record<Veredicto | 'pendiente', LucideIcon> = { cumple: Check, 'no-cumple': X, 'no-verificable': Clock, 'sin-dod': UserRoundCheck, pendiente: Hourglass }
 const veredictoDe = (f: FilaTablero): Veredicto | 'pendiente' | null => f.tipo === 'encargo' && f.columna === 'listo' ? f.juicio?.veredicto ?? 'pendiente' : null
 function Forma({ f, ahora }: { f: FilaTablero; ahora: number }) {
   const ver = veredictoDe(f)
   const Icono = ver ? FORMA_VEREDICTO[ver] : FORMA[f.columna]
-  if (!Icono) return <AgenteRespira tam={12} late={laten(f, ahora)} />
+  if (!Icono) { const vivo = laten(f, ahora); return <Bot className={t.agenteActivo} data-pulso={vivo || undefined} data-forma-trabajando size={14} strokeWidth={vivo ? 2.25 : 1.75} aria-hidden /> }
   return <Icono size={16} className={t.forma} data-veredicto={ver ?? undefined} aria-hidden />
 }
 
@@ -250,43 +279,43 @@ function Pieza({ e, demo, onNota }: { e: Entregable; demo: boolean; onNota: (tex
   const Icono = e.tipo === 'commit' ? GitCommitHorizontal : FileText
   return <button type="button" className={t.pieza} title={e.tipo === 'commit' ? tr('Sus cambios quedaron guardados ({ref}) · clic para copiar la referencia', { ref: e.valor }) : tr('{ruta} · clic para copiar', { ruta: e.valor })} onClick={ev => {
     ev.stopPropagation()
+    if (demo) return
     void navigator.clipboard?.writeText(e.valor).then(() => onNota(e.tipo === 'commit' ? tr('Referencia copiada.') : tr('Ruta copiada.')), () => onNota(e.valor))
   }}><Icono size={11} aria-hidden /><span className={t.piezaTexto}>{e.etiqueta}</span><Copy size={10} className={t.copiar} aria-hidden /></button>
 }
 
-/**
- * Sus propios agentes (2 dic 2026, Daniel: «un punto amarillo y el numero de subagentes trabajando para el subagente…
- * como lo hacemos en el header al lado de levy»). La misma píldora que la del encabezado (`agentesVivos` compacta con
- * `puntoVivo`, AgentesTrabajando.tsx): punto amarillo que late y el número. Solo existe con hijos trabajando; tocarla
- * despliega la lista debajo del renglón. Los datos salen de su bitácora en el servidor (server/src/cabina/hijos.ts).
- */
-function PildoraHijos({ h, nombre, abierto, controla, onAlternar }: { h: HijosResumen; nombre: string; abierto: boolean; controla: string; onAlternar: () => void }) {
-  const cuantos = trn(h.trabajando, '{n} agente trabajando para {nombre}', '{n} agentes trabajando para {nombre}', { nombre })
+/** Equipo directo. Las evaluaciones se muestran aparte, sin sumarlas al equipo. */
+function PildoraHijos({ cantidad, nombre, abierto, controla, onAlternar }: { cantidad: number; nombre: string; abierto: boolean; controla: string; onAlternar: () => void }) {
+  const cuantos = trn(cantidad, '{n} integrante del equipo de {nombre}', '{n} integrantes del equipo de {nombre}', { nombre })
   return <span className={`${s.agentesVivos} ${t.hijosPildora}`} data-compacta>
     <button type="button" onClick={onAlternar} aria-expanded={abierto} aria-controls={controla} data-testid="hijos-trabajando"
       title={abierto ? tr('Ocultar sus agentes') : tr('Ver sus agentes')} aria-label={`${cuantos}. ${abierto ? tr('Ocultar sus agentes') : tr('Ver sus agentes')}`}>
-      <i className={s.puntoVivo} aria-hidden /><span>{h.trabajando}</span>
+      <ChevronRight size={13} aria-hidden /><span>{tr('Equipo')} {cantidad}</span>
     </button>
   </span>
 }
 
 /** La lista de sus agentes, con sangría bajo el renglón: qué encargo lleva cada uno, qué hace ahora y cuánto lleva. */
-function ListaHijos({ id, h, nombre, ahora }: { id: string; h: HijosResumen; nombre: string; ahora: number }) {
+export function ListaHijos({ id, h, nombre, ahora }: { id: string; h: HijosResumen; nombre: string; ahora: number }) {
   const ocultos = h.trabajando - h.lista.length
   const hechos = [h.terminados > 0 && trn(h.terminados, '{n} terminado', '{n} terminados'), h.fallaron > 0 && trn(h.fallaron, '{n} no terminó', '{n} no terminaron')].filter(Boolean).join(' · ')
   return <div id={id} className={`${t.hijos} ${mov.aparece}`} role="group" aria-label={tr('Agentes de {nombre}', { nombre })}>
     <ul className={t.hijosLista}>
       {h.lista.map(x => {
         const lleva = duracion(Math.max(0, ahora - x.desde))
+        const modelo = modelDisplayName(x.modelo)
         return <li key={x.id} className={t.hijo}>
           <i className={`${s.puntoVivo} ${t.hijoPunto}`} aria-hidden />
-          <span className={t.hijoTextos}>
-            <span className={t.hijoNombre}>{x.descripcion}</span>
-            <span className={t.hijoPaso}>{x.actividad ?? tr('Arrancando')}{x.fondo && <span className={t.hijoFondo}> · {tr('en segundo plano')}</span>}</span>
-          </span>
-          {x.propios > 0 && <span className={`${s.agentesVivos} ${t.hijosPildora}`} data-compacta title={trn(x.propios, '{n} agente trabajando para este', '{n} agentes trabajando para este')}>
-            <span className={t.hijosNumero}><i className={s.puntoVivo} aria-hidden />{x.propios}</span>
-          </span>}
+          <details className={t.hijoTextos}>
+            <summary className={t.hijoNombre}>
+              {x.descripcion}
+              {modelo && <span className={t.hijoModelo} title={x.modelo}>
+                <LogoArnes arnes="claude" tamano={13} />{modelo}
+              </span>}
+            </summary>
+            <span className={t.hijoPaso}>{x.actividad ?? tr('Sin actividad detallada')}{x.fondo && <span className={t.hijoFondo}> · {tr('en segundo plano')}</span>}</span>
+            {x.propios > 0 && <span className={t.hijoPaso}>{trn(x.propios, '{n} operador sin nombre disponible', '{n} operadores sin nombres disponibles')}</span>}
+          </details>
           <span className={t.hijoTiempo} title={tr('Lleva {tiempo}', { tiempo: lleva })}>{lleva}</span>
         </li>
       })}
@@ -295,20 +324,35 @@ function ListaHijos({ id, h, nombre, ahora }: { id: string; h: HijosResumen; nom
   </div>
 }
 
-/** `quieto`: renglón dentro de «Más actividad» (no te toca ahora): sin botón visible; sus acciones siguen en «⋯». */
-function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, onResaltar }: {
-  f: FilaTablero; onAbrir: (f: FilaTablero) => void; demo: boolean; ahora: number; quieto?: boolean
-  /** Índice de entrada al grupo: un renglón que llega (o cambia de conversación) sube escalonado una vez. */
-  entrada?: number; resaltado?: boolean; onResaltar?: (on: boolean) => void
+type AccionesFila = { onAbrir: (f: FilaTablero) => void; demo: boolean; ahora: number }
+
+function Rama({ rama, porFila, ...acciones }: AccionesFila & { rama: RamaTaller; porFila: Map<FilaTablero, Seguimiento> }) {
+  const f = rama.fila
+  const regreso = useContext(RegresoTaller)
+  const pintar = (r: RamaTaller) => <Rama key={claveRenglon(r.fila)} rama={r} porFila={porFila} {...acciones} />
+  return <>
+    <Renglon f={f} m={porFila.get(f)} {...acciones} evaluado={rama.evaluado}
+      desplegar={regreso != null && rama.equipo.some(r => contieneFila(r, regreso))}
+      equipo={rama.equipo.map(pintar)} />
+    {rama.jueces.length > 0 && <div className={t.rama} data-evaluaciones role="group" aria-label={tr('Evaluación de {nombre}', { nombre: f.nombre })}>
+      {rama.jueces.map(pintar)}
+    </div>}
+  </>
+}
+
+function Renglon({ f, m, onAbrir, demo, ahora, quieto = false, equipo = [], desplegar, evaluado }: AccionesFila & {
+  m?: Seguimiento; f: FilaTablero; quieto?: boolean; equipo?: ReactNode[]; desplegar?: boolean; evaluado?: string
 }) {
-  const desde = useTituloConversacion(f.origen && !demo ? f.origen : '')
-  const [modo, setModo] = useState<'nada' | 'responder' | 'detener' | 'detalle' | 'retomar' | 'cerrar'>('nada')
+  const [modo, setModo] = useState<'nada' | 'responder' | 'detener' | 'detalle' | 'mision' | 'retomar' | 'cerrar'>('nada')
+  const desde = useTituloConversacion(modo === 'detalle' && f.origen && !demo ? f.origen : '')
   const [visor, setVisor] = useState(false)
   const [menu, setMenu] = useState(false)
   const [texto, setTexto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [nota, setNota] = useState<{ texto: string; error?: boolean } | null>(null)
-  const [verHijos, setVerHijos] = useState(false)
+  const [verHijos, setVerHijos] = useState(!!desplegar)
+  const cantidad = equipo.length + (f.hijos?.trabajando ?? 0)
+  const botonMenu = useRef<HTMLButtonElement>(null)
   const listaHijos = useId()
   const caja = useRef<HTMLTextAreaElement>(null)
   const raiz = useRef<HTMLElement>(null)
@@ -316,14 +360,13 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
   useEffect(() => {
     if (!menu) return
     const fuera = (e: PointerEvent) => { if (!raiz.current?.contains(e.target as Node)) setMenu(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setMenu(false); botonMenu.current?.focus() } }
     document.addEventListener('pointerdown', fuera); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', esc) }
   }, [menu])
   const tiempo = tiempoDe(f, ahora)
   const sinSenal = senal(f, ahora)
   const encargo = f.tipo === 'encargo' && typeof f.id === 'number'
-  const teEspera = encargo && f.columna === 'te-espera' && !f.conLevy
   const sinTerminar = encargo && !quieto && (f.columna === 'falló' || f.columna === 'murió')
   // Lo que terminó su encargo: Recibido y Cerrar siempre a la vista; «Ver resultados» a la vista si está listo.
   const cierre = terminoSuEncargo(f)
@@ -331,21 +374,21 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
   const correr = async (que: 'detener' | 'responder' | 'cerrar' | 'recibido', fijo?: string, esfuerzo?: string, si?: boolean) => {
     if (demo || typeof f.id !== 'number') { setModo('nada'); if (demo && (que === 'cerrar' || que === 'recibido')) setNota({ texto: tr('Ejemplo: aquí se marcaría.') }); return }
     setOcupado(true); setNota(null)
-    try { setNota({ texto: await accion(que, f.id, que === 'responder' ? fijo ?? texto.trim() : undefined, esfuerzo, si) }); setTexto(''); setModo('nada') }
+    try { setNota({ texto: await accionAgente(que, f.id, que === 'responder' ? fijo ?? texto.trim() : undefined, esfuerzo, si) }); setTexto(''); setModo('nada') }
     catch (e) { setNota({ texto: e instanceof Error ? e.message : tr('No se pudo.'), error: true }) }
     finally { setOcupado(false) }
   }
-  const verResultados = () => { setMenu(false); setVisor(true) }
+  const verResultados = () => { setMenu(false); if (!demo) setVisor(true) }
   const elegir = (m: typeof modo) => { setMenu(false); setNota(null); setModo(x => x === m ? 'nada' : m) }
   // Un turno nuevo en la misma sesión, un nivel de esfuerzo arriba: para lo que falló o no cumplió lo pedido
   const subir = encargo && (f.columna === 'falló' || f.juicio?.veredicto === 'no-cumple') ? esfuerzoReintento(f) : null
   const desajuste = encargo ? f.coherencia?.desajuste ?? null : null
-  // El modelo a la vista, bajo el tiempo (17 nov 2026): discreto y en la misma columna en todos los renglones.
   const corto = modeloCorto(f)
   const opciones: { etiqueta: string; icono: LucideIcon; hacer: () => void; peligro?: boolean }[] = [
-    { etiqueta: encargo ? tr('Abrir su conversación') : tr('Ver lo que hizo'), icono: ArrowUpRight, hacer: () => { setMenu(false); onAbrir(f) } },
+    { etiqueta: encargo ? tr('Abrir su ficha') : tr('Ver lo que hizo'), icono: ArrowUpRight, hacer: () => { setMenu(false); onAbrir(f) } },
+    ...(m && !demo ? [{ etiqueta: tr('Evaluación y versiones'), icono: Scale, hacer: () => elegir('mision') }] : []),
     ...(cierre ? [{ etiqueta: tr('Ver resultados'), icono: Images, hacer: verResultados }] : []),
-    ...(teEspera || !encargo ? [] : [{ etiqueta: tr('Mandarle un mensaje'), icono: Reply, hacer: () => elegir('responder') }]),
+    ...(encargo ? [{ etiqueta: tr('Mandarle un mensaje'), icono: Reply, hacer: () => elegir('responder') }] : []),
     ...(f.columna === 'falló' && encargo ? [{ etiqueta: tr('Que lo intente otra vez'), icono: RotateCcw, hacer: () => { setMenu(false); void correr('responder', MENSAJE_RETOMAR) } }] : []),
     ...(subir ? [{ etiqueta: tr('Reintentar con más esfuerzo ({nivel})', { nivel: subir }), icono: ChevronsUp, hacer: () => { setMenu(false); void correr('responder', MENSAJE_RETOMAR, subir) } }] : []),
     ...(f.cambios ? [{ etiqueta: tr('Ver cambios'), icono: GitBranch, hacer: () => { setMenu(false); verCambios(f.cambios!.rama) } }] : []),
@@ -356,56 +399,77 @@ function Renglon({ f, onAbrir, demo, ahora, quieto = false, entrada, resaltado, 
     { etiqueta: modo === 'detalle' ? tr('Ocultar detalles') : tr('Ver detalles'), icono: ChevronDown, hacer: () => elegir('detalle') },
     ...(f.puedeDetener ? [{ etiqueta: tr('Detener este paso'), icono: Square, hacer: () => elegir('detener'), peligro: true }] : []),
   ]
-  const segunda: ReactNode = f.columna === 'listo' && encargo
-    ? <span className={t.entrega}><Insignia f={f} />{f.entregables.map(e => <Pieza key={e.valor} e={e} demo={demo} onNota={x => setNota({ texto: x })} />)}{!f.entregables.length && <span className={t.paso}>{f.paso}</span>}</span>
-    : <span className={t.paso}>{f.paso}{sinSenal && <span className={t.sinSenal}> · {sinSenal}</span>}</span>
-  return <article ref={raiz} className={`${t.renglon}${entrada != null ? ` ${mov.entra}` : ''}`} style={entrada != null ? escalon(entrada) : undefined}
-    data-columna={f.columna} data-abierto={modo !== 'nada' || undefined} data-resaltado={resaltado || undefined}
-    onPointerEnter={onResaltar && (() => onResaltar(true))} onPointerLeave={onResaltar && (() => onResaltar(false))}>
+  const trabaja = f.columna === 'trabajando'
+  const motivo = trabaja ? tr(f.motivo) : f.motivo
+  const nombre = tituloHumano(f.nombre, tr('Agente'), Infinity)
+  const objetivo = evaluado ?? f.nombreEvaluado ?? m?.miembros.find(a => a.id === f.evaluacionDe)?.nombre
+  return <article ref={raiz} className={t.renglon}
+    data-compacto={!quieto || undefined} data-columna={f.columna} data-con-levy={f.conLevy && !f.suelta || undefined} data-abierto={modo !== 'nada' || undefined}>
     <div className={t.fila}>
-      <button type="button" className={t.principal} onClick={() => onAbrir(f)} title={`${f.nombre} · ${encargo ? tr('ver su conversación') : tr('ver lo que hizo')}`}>
+      <button type="button" className={t.principal} onClick={() => onAbrir(f)} data-abrir-ficha={f.id}
+        title={encargo ? tr('Abrir su ficha') : tr('Ver lo que hizo')}>
+        <span className="sr-only">{tituloEstado(f)} · </span>
         <span className={t.marca}><Forma f={f} ahora={ahora} /></span>
         <span className={t.textos}>
-          <span className={t.nombreLinea}><span className={t.nombre}>{f.nombre}</span>{desajuste && <span className={t.desajuste} title={tr('Su CLI reporta que corre otra cosa que lo que se pidió')}>{desajuste}</span>}</span>
-          {segunda}
+          <span className={t.nombreLinea}><span className={t.nombre} data-nombre>{f.evaluacionDe ? nombreDeJuez(nombre, tr('Juez')) : nombre}</span></span>
+          {f.evaluacionDe && <span className={t.evalua} data-evalua>{objetivo
+            ? tr('Evalúa «{nombre}»', { nombre: tituloHumano(objetivo, tr('Agente'), Infinity) }) : tr('Entrega sin nombre disponible')}</span>}
+          {desajuste && <span className={t.desajuste}>{desajuste}</span>}
+          {!trabaja && (f.columna === 'listo' && encargo ? <Insignia f={f} /> : <span className={t.paso} data-fila-estado>{f.paso}</span>)}
+          {sinSenal && <span className={t.sinSenal}>{sinSenal}</span>}
         </span>
       </button>
-      {f.hijos && <PildoraHijos h={f.hijos} nombre={f.nombre} abierto={verHijos} controla={listaHijos} onAlternar={() => setVerHijos(x => !x)} />}
-      <span className={t.meta}>
-        <span className={t.tiempo} title={tiempo.titulo}>{tiempo.texto}</span>
-        {corto && <span className={t.modeloCorto} data-sin-medir={!corto.medido || undefined} title={corto.medido ? modelo(f) : `${modelo(f)} · ${tr('pedido, sin medir')}`}>{corto.texto}</span>}
-      </span>
-      {/* Las acciones van juntas (1 dic 2026, «mira el overflow…»): si no caben junto al nombre bajan a su propia línea. */}
-      <span className={t.accionesFila}>
-      {teEspera && <button type="button" className={t.responderAmbar} onClick={() => elegir('responder')} title={tr('Contestarle (por la misma vía que Levy)')}>{tr('Responder')}</button>}
-      {sinTerminar && f.columna === 'falló' && <button type="button" className={t.accionSuave} onClick={() => elegir('detalle')} aria-expanded={modo === 'detalle'}>{tr('Ver qué pasó')}</button>}
-      {sinTerminar && f.columna === 'murió' && <button type="button" className={t.accionSuave} onClick={() => elegir('retomar')} aria-expanded={modo === 'retomar'}>{tr('¿Lo retomo?')}</button>}
-      {cierre && f.columna === 'listo' && <button type="button" className={`${t.accionSuave} ${t.accionConIcono}`} onClick={verResultados} aria-label={tr('Ver resultados')} title={tr('Lo que entregó: imágenes, videos, documentos y gráficas')}><Images size={13} aria-hidden /><span className={t.verTexto}>{tr('Ver resultados')}</span></button>}
-      {cierre && (recibido
-        ? <button type="button" className={t.accionIconoBoton} onClick={() => void correr('recibido', undefined, undefined, false)} disabled={ocupado} aria-label={tr('Devolver {nombre} a su lista', { nombre: f.nombre })} title={tr('Devolverlo a su lista')}><Undo2 size={14} aria-hidden /></button>
-        : <button type="button" className={t.accionIconoBoton} data-accion="recibido" onClick={() => void correr('recibido', undefined, undefined, true)} disabled={ocupado} aria-label={tr('Recibido: {nombre}', { nombre: f.nombre })} title={tr('Recibido: sale de «Trabajando para ti» y queda en «Recibidos» (se puede devolver)')}><Check size={15} aria-hidden /></button>)}
-      {cierre && <button type="button" className={t.accionIconoBoton} data-accion="cerrar" onClick={() => elegir('cerrar')} aria-expanded={modo === 'cerrar'} aria-label={tr('Cerrar {nombre}', { nombre: f.nombre })} title={tr('Cerrarlo: sale de la lista y libera su lugar. Su conversación y sus archivos quedan en disco.')}><X size={15} aria-hidden /></button>}
-      <div className={t.menuCaja}>
-        <button type="button" className={t.mas} aria-haspopup="menu" aria-expanded={menu} aria-label={tr('Más acciones para {nombre}', { nombre: f.nombre })} onClick={() => setMenu(x => !x)}><Ellipsis size={15} aria-hidden /></button>
-        {menu && <div className={`${t.menu} ${mov.aparece}`} role="menu">
-          {opciones.map(o => <button key={o.etiqueta} type="button" role="menuitem" className={t.menuItem} data-peligro={o.peligro || undefined} onClick={o.hacer}><o.icono size={13} aria-hidden />{o.etiqueta}</button>)}
-        </div>}
+      <div className={t.meta}>
+        {corto && <span className={t.datosFila} data-fila-modelo title={tituloModelo(f, corto)}>
+          <LogoArnes arnes={arnesDeFila(f)} tamano={16} className="mr-1" />{corto.texto}
+        </span>}
+        {encargo ? <button type="button" className={t.tiempo} data-fila-tiempo title={tiempo.titulo}
+          aria-label={tr('Tiempo de {nombre}. {detalle}', { nombre, detalle: tiempo.titulo })}
+          aria-expanded={modo === 'detalle'} onClick={() => elegir('detalle')}>{tiempo.texto}</button>
+          : <span className={t.tiempo} data-fila-tiempo title={tiempo.titulo}>{tiempo.texto}</span>}
+        {cantidad > 0 && <PildoraHijos cantidad={cantidad} nombre={nombre} abierto={verHijos} controla={listaHijos} onAlternar={() => setVerHijos(x => !x)} />}
+        <div className={t.accionesFila}>
+          {encargo && f.columna === 'detenido' && <button type="button" className={t.accionSuave} onClick={() => elegir('retomar')} aria-expanded={modo === 'retomar'}>{tr('Retomar')}</button>}
+          {f.suelta && <button type="button" className={t.responderAmbar} onClick={() => { if (!demo) pasarALevy(f.id, f.nombre) }} title={tr('Ninguna conversación de Levy tiene su pregunta: se la pasas en este chat')}>{tr('Pasársela a Levy')}</button>}
+          {sinTerminar && f.columna === 'falló' && <button type="button" className={t.accionSuave} onClick={() => elegir('detalle')} aria-expanded={modo === 'detalle'}>{tr('Ver qué pasó')}</button>}
+          {sinTerminar && f.columna === 'murió' && <button type="button" className={t.accionSuave} onClick={() => elegir('retomar')} aria-expanded={modo === 'retomar'}>{tr('¿Lo retomo?')}</button>}
+          {cierre && f.columna === 'listo' && <button type="button" className={`${t.accionSuave} ${t.accionConIcono}`} onClick={verResultados} aria-label={tr('Ver resultados')} title={tr('Lo que entregó: imágenes, videos, documentos y gráficas')}><Images size={13} aria-hidden /><span className={t.verTexto}>{tr('Ver resultados')}</span></button>}
+          {cierre && (recibido
+            ? <button type="button" className={t.accionIconoBoton} onClick={() => void correr('recibido', undefined, undefined, false)} disabled={ocupado} aria-label={tr('Devolver {nombre} a su lista', { nombre: f.nombre })} title={tr('Devolverlo a su lista')}><Undo2 size={14} aria-hidden /></button>
+            : <button type="button" className={t.accionIconoBoton} data-accion="recibido" onClick={() => void correr('recibido', undefined, undefined, true)} disabled={ocupado} aria-label={tr('Recibido: {nombre}', { nombre: f.nombre })} title={tr('Recibido: sale de «Trabajando para ti» y queda en «Recibidos» (se puede devolver)')}><Check size={15} aria-hidden /></button>)}
+          {cierre && <button type="button" className={t.accionIconoBoton} data-accion="cerrar" onClick={() => elegir('cerrar')} aria-expanded={modo === 'cerrar'} aria-label={tr('Cerrar {nombre}', { nombre: f.nombre })} title={tr('Cerrarlo: sale de la lista y libera su lugar. Su conversación y sus archivos quedan en disco.')}><X size={15} aria-hidden /></button>}
+          <div className={t.menuCaja}>
+            <button ref={botonMenu} type="button" className={t.mas} aria-haspopup="menu" aria-expanded={menu} aria-label={tr('Más acciones para {nombre}', { nombre: f.nombre })} onClick={() => setMenu(x => !x)}><Ellipsis size={15} aria-hidden /></button>
+            {menu && <div className={`${t.menu} ${mov.aparece}`} role="menu">
+              {opciones.map(o => <button key={o.etiqueta} type="button" role="menuitem" className={t.menuItem} data-peligro={o.peligro || undefined} onClick={demo ? () => setMenu(false) : o.hacer}><o.icono size={13} aria-hidden />{o.etiqueta}</button>)}
+            </div>}
+          </div>
+        </div>
       </div>
-      </span>
     </div>
-    {f.hijos && verHijos && <ListaHijos id={listaHijos} h={f.hijos} nombre={f.nombre} ahora={ahora} />}
+    {f.entregables.length > 0 && <div className={t.piezas}>
+      {f.entregables.map(e => <Pieza key={e.valor} e={e} demo={demo} onNota={x => setNota({ texto: x })} />)}
+    </div>}
+    {cantidad > 0 && verHijos && <div id={listaHijos}>
+      {equipo.length > 0 && <div className={t.rama} role="group" aria-label={tr('Equipo de {nombre}', { nombre })}>{equipo}</div>}
+      {f.hijos && <ListaHijos id={listaHijos + '-sdk'} h={f.hijos} nombre={nombre} ahora={ahora} />}
+    </div>}
+    {modo === 'mision' && m && !demo && <TarjetaMision key={m.id} m={m} encargo={Number(f.id)} abrir={onAbrir} />}
     {modo === 'detalle' && <dl className={`${t.detalle} ${mov.aparece}`}>
-      <div><dt>{f.columna === 'falló' ? tr('Qué pasó') : tr('Estado')}</dt><dd>{!encargo ? f.motivo : f.conLevy && f.columna === 'te-espera' ? tr('Con Levy · {motivo}', { motivo: f.motivo }) : f.columna === 'falló' ? f.motivo : `${tr(COLUMNA[f.columna].titulo)} · ${f.motivo}`}</dd></div>
-      <div><dt>{tr('Empezó')}</dt><dd>{hace(f.creado)}{!demo && desde && f.origen ? ` · ${tr('desde «{conversacion}»', { conversacion: desde })}` : ''}</dd></div>
+      <div><dt>{f.columna === 'falló' ? tr('Qué pasó') : tr('Estado')}</dt><dd>{!encargo ? f.motivo : f.columna === 'falló' || motivo === tr(COLUMNA[f.columna].titulo) ? motivo : `${tituloEstado(f)} · ${motivo}`}</dd></div>
+      {encargo ? <>
+        <TiempoEncargo f={f} ahora={ahora} />
+        {!demo && desde && f.origen && <div><dt>{tr('Origen')}</dt><dd>{desde}</dd></div>}
+      </> : <div><dt>{tr('Empezó')}</dt><dd>{hace(f.creado)}{!demo && desde && f.origen ? ` · ${tr('desde «{conversacion}»', { conversacion: desde })}` : ''}</dd></div>}
       <div><dt>{tr('Quién')}</dt><dd>{f.tipo === 'preparando' ? tr('Encargo de Levy que todavía prepara su copia') : f.tipo === 'interna' ? tr('Tarea dentro de un turno de Levy') : f.tipo === 'tuya' ? tr('Sesión abierta por ti') : f.tipo === 'proceso' ? tr('Comando en segundo plano') : modelo(f)}</dd></div>
       {desajuste && <div><dt>{tr('Ojo')}</dt><dd className={t.ambar}>{tr('{desajuste}. Lo reportó su CLI: corre con eso, no con lo pedido.', { desajuste })}</dd></div>}
       {f.perfil && <div><dt>{tr('Permisos')}</dt><dd>{tr(PERFIL_EN_PALABRAS[f.perfil])}</dd></div>}
       {f.plan && <div><dt>{tr('Plan')}</dt><dd className={t.cambios}><span>{f.plan.ruta.split('/').pop()}{f.plan.commit ? ` · ${tr('aprobado en {commit}', { commit: f.plan.commit.slice(0, 7) })}` : ''}</span>
-        <button type="button" className={t.enlace} onClick={() => abrirSeccion({ vista: 'documento', ruta: f.plan!.ruta, titulo: tr('Plan · {nombre}', { nombre: f.nombre }) })}><NotebookPen size={12} aria-hidden />{tr('Ver lo pedido')}</button></dd></div>}
-      {f.cambios && <div><dt>{tr('Cambios')}</dt><dd className={t.cambios}><span>{cambiosEnPalabras(f.cambios)}</span><button type="button" className={t.enlace} onClick={() => verCambios(f.cambios!.rama)}><GitBranch size={12} aria-hidden />{tr('Ver cambios')}</button></dd></div>}
+        <button type="button" className={t.enlace} onClick={() => !demo && abrirSeccion({ vista: 'documento', ruta: f.plan!.ruta, titulo: tr('Plan · {nombre}', { nombre: f.nombre }) })}><NotebookPen size={12} aria-hidden />{tr('Ver lo pedido')}</button></dd></div>}
+      {f.cambios && <div><dt>{tr('Cambios')}</dt><dd className={t.cambios}><span>{cambiosEnPalabras(f.cambios)}</span><button type="button" className={t.enlace} onClick={() => !demo && verCambios(f.cambios!.rama)}><GitBranch size={12} aria-hidden />{tr('Ver cambios')}</button></dd></div>}
       {latidoEnPalabras(f, ahora) && <div><dt>{tr('Señal')}</dt><dd>{latidoEnPalabras(f, ahora)}</dd></div>}
       {f.juicio && <div><dt>{tr('Revisión')}</dt><dd>{tr(VEREDICTO[f.juicio.veredicto])} · {f.juicio.razon}</dd></div>}
-      {f.linea && f.linea !== f.paso && <div><dt>{tr('Dijo')}</dt><dd>{f.linea}</dd></div>}
+      {!trabaja && f.linea && f.linea !== f.paso && <div><dt>{tr('Dijo')}</dt><dd>{f.linea}</dd></div>}
       {f.cwd && <div><dt>{tr('Carpeta')}</dt><dd>{f.cwd}</dd></div>}
     </dl>}
     {modo === 'responder' && <form className={t.responder} onSubmit={e => { e.preventDefault(); if (texto.trim()) void correr('responder') }}>
@@ -456,7 +520,7 @@ function PlanesPorCorrer({ planes, demo }: { planes: PlanPendiente[]; demo: bool
   const [nota, setNota] = useState<Record<string, { texto: string; error?: boolean }>>({})
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [descartar, setDescartar] = useState<string | null>(null)
-  const abrir = (p: PlanPendiente, comparar?: boolean) => abrirSeccion({ vista: 'documento', ruta: p.abs, titulo: tr('Plan · {nombre}', { nombre: p.nombre }), ...(comparar ? { compararCon: 'HEAD' } : {}) })
+  const abrir = (p: PlanPendiente, comparar?: boolean) => !demo && abrirSeccion({ vista: 'documento', ruta: p.abs, titulo: tr('Plan · {nombre}', { nombre: p.nombre }), ...(comparar ? { compararCon: 'HEAD' } : {}) })
   const hacer = async (que: 'correr-plan' | 'descartar-plan', p: PlanPendiente) => {
     if (demo) { setNota(n => ({ ...n, [p.ruta]: { texto: tr('Ejemplo: aquí correría el plan.') } })); return }
     setOcupado(p.ruta)
@@ -475,7 +539,7 @@ function PlanesPorCorrer({ planes, demo }: { planes: PlanPendiente[]; demo: bool
         <div className={t.planTexto}>
           <button type="button" className={t.planNombre} onClick={() => abrir(p)} title={tr('Abrir para leerlo o editarlo')}>{p.nombre}</button>
           <p className={t.planResumen}>{p.resumen}</p>
-          <p className={t.planMeta}>{p.harness} · {tr(PERFIL_EN_PALABRAS[p.perfil]).split(':')[0]}{p.propuesto ? ` · ${tr('propuesto {cuando}', { cuando: hace(p.propuesto) })}` : ''}</p>
+          <p className={t.planMeta}><LogoArnes arnes={p.harness} tamano={16} className="mr-1" />{p.harness} · {tr(PERFIL_EN_PALABRAS[p.perfil]).split(':')[0]}{p.propuesto ? ` · ${tr('propuesto {cuando}', { cuando: hace(p.propuesto) })}` : ''}</p>
         </div>
       </div>
       <div className={t.planAcciones}>

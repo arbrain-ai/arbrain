@@ -32,6 +32,8 @@ export interface MostrarInput { vista: Vista; alcance?: Alcance; fecha?: string;
   explorador?: 'previa' | 'fija'
   /** Levy quita del panel la pestaña de esta vista. */
   soltar?: boolean
+  /** El ícono propio de un lienzo o documento (panel/iconos-pestana.ts, 22 dic 2026); sin él se deduce de su nombre. */
+  icono?: string
   /** Con `soltar`: el id de la pestaña (el que devuelve `panel listar`); cierra solo esa. */
   pestana?: string
   /** Levy la guardó en el archivero (3 oct 2026): con fijar, la pestaña queda marcada como guardada y no se cierra sola. */
@@ -88,6 +90,7 @@ export function parseMostrar(raw: string | undefined): MostrarInput | null {
     quien: o.vista === 'diario' && (o.quien === DUENO() || o.quien === SEGUNDA()) ? o.quien : undefined,
     modo: o.vista === 'casa' && o.modo === 'tu-casa' ? 'tu-casa' : undefined, repetir: o.vista === 'casa' && o.repetir === true || undefined,
     proyecto: o.vista === 'editor' && typeof o.proyecto === 'string' && /^prj_[A-Za-z0-9]{4,40}$/.test(o.proyecto) ? o.proyecto : undefined,
+    icono: (o.vista === 'documento' || o.vista === 'lienzo') && typeof o.icono === 'string' && /^[a-z]{2,20}$/.test(o.icono) ? o.icono : undefined,
     soltar: o.soltar === true || undefined, pestana: o.soltar === true ? str(o.pestana, 120)?.trim() || undefined : undefined, guardar: o.guardar === true || undefined }
   if (input.vista === 'documento' && !input.ruta) return null
   return input.vista === 'lienzo' && !input.paginaId ? null : input
@@ -111,13 +114,15 @@ export function invocacionesDe(msg: Pick<ChatMessage, 'toolCalls' | 'toolInputs'
   return out
 }
 
+export const esDelegacion = (nombre: string) => /(?:^|__|_)cabina(?:__|_)delegar$|^(Agent|Task)$/.test(nombre)
+
 /**
  * La tarjeta de Trabajos en el chat es para cuando el dueño la pide, no el eco de una delegación (27 oct 2026, captura de
  * las 18:17: «demasiado texto… eso se ve en prima de tool usage»). Si el turno delegó, la delegación ya es una línea del
  * razonamiento con clic al Taller; `mostrar trabajos` en ese turno no pinta tarjeta (fijada en el panel sí se respeta).
  */
 export function sinEcoDeDelegar(msg: Pick<ChatMessage, 'toolCalls'>, invs: Invocacion[]): Invocacion[] {
-  const delego = (msg.toolCalls ?? []).some(t => /(?:^|__|_)cabina(?:__|_)delegar$|^(Agent|Task)$/.test(t.toolName))
+  const delego = (msg.toolCalls ?? []).some(t => esDelegacion(t.toolName))
   return delego ? invs.filter(i => !(i.verbo === 'mostrar' && i.input?.vista === 'trabajos' && !i.input.fijar)) : invs
 }
 

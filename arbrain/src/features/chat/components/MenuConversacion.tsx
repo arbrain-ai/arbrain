@@ -116,7 +116,7 @@ export function MenuConversacion({ sesion, control, clase }: { sesion: ChatSessi
   const { abierto, setAbierto, opciones, ejecutar, confirmando, setConfirmando, punto, abiertoEn } = control
   const boton = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const [coords, setCoords] = useState<{ left: number; top: number; arriba: boolean } | null>(null)
+  const [coords, setCoords] = useState<{ left: number; top: number; width: number; maxHeight: number; arriba: boolean } | null>(null)
   const titulo = tr(textMessageTitle(sesion.title) || 'Conversación')
 
   // El UI tiene CSS `zoom` en <html> (--ui-zoom): getBoundingClientRect da coordenadas de pantalla y un `left/top`
@@ -130,12 +130,14 @@ export function MenuConversacion({ sesion, control, clase }: { sesion: ChatSessi
     const vw = window.innerWidth
     const vh = window.innerHeight
     const ancho = Math.min(ANCHO_MENU * z, vw - 2 * MARGEN)
-    const alto = menu.current?.getBoundingClientRect().height ?? 300 * z
+    const alto = (menu.current?.scrollHeight ?? 300) * z
     const deseado = punto ? punto.x : r.right - ancho
     const left = Math.max(MARGEN, Math.min(deseado, vw - ancho - MARGEN))
     const abajo = r.bottom + SEPARACION
-    const arriba = abajo + alto > vh - MARGEN && r.top - SEPARACION - alto >= MARGEN
-    setCoords({ left: left / z, top: (arriba ? r.top - SEPARACION : abajo) / z, arriba })
+    const hasta = Math.min(vh - MARGEN, r.top - SEPARACION)
+    const arriba = abajo + alto > vh - MARGEN && hasta > vh - abajo
+    const espacio = arriba ? hasta - MARGEN : vh - MARGEN - abajo
+    setCoords({ left: left / z, top: (arriba ? hasta : abajo) / z, width: ancho / z, maxHeight: espacio / z, arriba })
   }, [punto])
 
   useLayoutEffect(() => {
@@ -189,14 +191,16 @@ export function MenuConversacion({ sesion, control, clase }: { sesion: ChatSessi
     document.addEventListener('mousedown', alClic)
     window.addEventListener('scroll', alScroll, true)
     window.addEventListener('resize', cerrar)
+    window.addEventListener('arbrain:ui-zoom', reposicionar)
     window.addEventListener('keydown', alTeclado, true)
     return () => {
       document.removeEventListener('mousedown', alClic)
       window.removeEventListener('scroll', alScroll, true)
       window.removeEventListener('resize', cerrar)
+      window.removeEventListener('arbrain:ui-zoom', reposicionar)
       window.removeEventListener('keydown', alTeclado, true)
     }
-  }, [abierto, setAbierto, opciones, ejecutar, abiertoEn])
+  }, [abierto, setAbierto, opciones, ejecutar, abiertoEn, reposicionar])
 
   if (!tieneMenu(sesion)) return null
 
@@ -221,15 +225,16 @@ export function MenuConversacion({ sesion, control, clase }: { sesion: ChatSessi
           ref={menu}
           role="menu"
           aria-label={tr('Opciones de {titulo}', { titulo })}
-          className="titanium-panel overflow-hidden p-1"
+          className="titanium-panel overflow-y-auto overscroll-contain p-1"
           // position/zIndex inline: `.titanium-panel` define position:relative sin @layer y le ganaría a las utilidades.
           style={{
             position: 'fixed',
             left: coords.left,
             top: coords.top,
-            width: `min(${ANCHO_MENU / 16}rem, calc(100vw - 1rem))`,
+            width: coords.width,
+            maxHeight: coords.maxHeight,
             transform: coords.arriba ? 'translateY(-100%)' : undefined,
-            boxShadow: 'var(--depth-hover)',
+            boxShadow: 'var(--ui-flotante)',
             zIndex: 70,
           }}
           onClick={(e) => e.stopPropagation()}

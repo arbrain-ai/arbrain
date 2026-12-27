@@ -18,8 +18,8 @@
  * terminados») con su propia cuenta (el viejo «Terminados hoy 82» eran 82 comandos, no agentes).
  *
  * Ronda 4 (crítico ciego: «agrupa por estado de forma más limpia, y aquí hay demasiadas categorías técnicas»): tres
- * grupos visibles, en palabras de quien no programa. «Te espera» junta lo que necesita una decisión tuya (una pregunta,
- * algo que no pudo terminar, algo que se detuvo); «Trabajando»; «Listo», con el veredicto del juez. Lo demás (comandos en
+ * grupos visibles, en palabras de quien no programa. «Te espera» junta lo que se detuvo esperando algo (una pregunta, que
+ * si es de un encargo la contesta Levy desde el 23 dic 2026; algo que no pudo terminar; algo que se detuvo); «Trabajando»; «Listo», con el veredicto del juez. Lo demás (comandos en
  * segundo plano, tareas rápidas de Levy, comandos terminados y lo de hace más de 24 h) va plegado en «Más actividad».
  * Las cinco columnas del spec siguen en el modelo (y «murió» se sigue detectando); solo cambia cómo se nombran. El
  * detalle técnico (código de salida, modelo, latido) vive tras «Ver detalles».
@@ -28,16 +28,19 @@
  * el dueño marcó sale de su grupo y va a «Recibidos», dentro de «Más actividad». Si después vuelve a trabajar (un turno
  * nuevo escribe en su bitácora después de la marca), regresa solo a su grupo: la marca vale para lo que ya vio.
  */
-import { esAgente, esProceso, preguntaAlgo, esperaALevy, ultimaRespuesta, type CambiosRama, type Coherencia, type Columna, type EstadoTablero, type HijosResumen, type Juicio, type Preparando, type TareaInterna, type Terminal, type Trabajos, type Veredicto } from './trabajos-modelo'
+import { terminalesConOrigen } from './origen-trabajos'
+import { detenidoPorLevy, esAgente, esProceso, preguntaAlgo, preguntaSuelta, ultimaRespuesta, type CambiosRama, type Coherencia, type Columna, type EstadoTablero, type HijosResumen, type Juicio, type Preparando, type TareaInterna, type Terminal, type Trabajos, type Veredicto } from './trabajos-modelo'
 import { agenteTerminado, resumenInterna, resumenTerminal, unaLinea } from './terminados'
 import { actividadLegible, tituloLegible } from './internas-lectura'
 import { modelDisplayName } from '../chat/stores/model-store'
 import { localeIntl, tr, trMarca, trn } from '@/shared/i18n'
 
 export type { Columna }
+// Solo las columnas de la vista por conversación. Las detenciones van al historial.
 export const ORDEN_COLUMNAS: Columna[] = ['te-espera', 'trabajando', 'listo', 'falló', 'murió']
 /** Cómo se nombra cada estado del modelo. «Falló» y «murió» existen en el modelo; en pantalla se dicen como lo que te toca. */
 export const COLUMNA: Record<Columna, { titulo: string; singular: string; plural: string }> = {
+  detenido: { titulo: trMarca('Detenido por Levy'), singular: trMarca('detenido'), plural: trMarca('detenidos') },
   'te-espera': { titulo: trMarca('Te pregunta algo'), singular: trMarca('te pregunta algo'), plural: trMarca('te preguntan algo') },
   trabajando: { titulo: trMarca('Trabajando'), singular: trMarca('trabajando'), plural: trMarca('trabajando') },
   listo: { titulo: trMarca('Listo'), singular: trMarca('listo'), plural: trMarca('listos') },
@@ -49,7 +52,7 @@ export const COLUMNA: Record<Columna, { titulo: string; singular: string; plural
 export type Grupo = 'te-espera' | 'trabajando' | 'listo'
 export const ORDEN_GRUPOS: Grupo[] = ['te-espera', 'trabajando', 'listo']
 export const GRUPO: Record<Grupo, string> = { 'te-espera': trMarca('Te espera'), trabajando: trMarca('Trabajando'), listo: trMarca('Listo') }
-export const GRUPO_DE: Record<Columna, Grupo> = { 'te-espera': 'te-espera', 'falló': 'te-espera', 'murió': 'te-espera', trabajando: 'trabajando', listo: 'listo' }
+export const GRUPO_DE: Record<Columna, Grupo | 'mas'> = { detenido: 'mas', 'te-espera': 'te-espera', 'falló': 'te-espera', 'murió': 'te-espera', trabajando: 'trabajando', listo: 'listo' }
 /** Los renglones de un grupo, en orden de urgencia: primero las preguntas, luego lo que no pudo terminar, luego lo detenido. */
 export function filasDeGrupo(t: Tablero, g: Grupo): FilaTablero[] {
   return ORDEN_COLUMNAS.filter(c => GRUPO_DE[c] === g).flatMap(c => t[c])
@@ -88,6 +91,7 @@ export const VENTANA_MS = 24 * 3_600_000
 
 /** La columna de una terminal de Levy: la del servidor si la trae; si no, la regla de siempre (pantalla del motor). */
 export function columnaDe(t: Terminal): Columna {
+  if (detenidoPorLevy(t)) return 'detenido'
   if (t.tablero) return t.tablero.columna
   if (preguntaAlgo(t)) return 'te-espera'
   if (t.estado === 'trabajando') return 'trabajando'
@@ -101,6 +105,10 @@ export interface Entregable { tipo: 'enlace' | 'archivo' | 'commit'; valor: stri
 /** De dónde sale el renglón: un encargo de Levy (`delegar`), una tarea dentro de un turno suyo, una sesión tuya o un comando. */
 export type TipoFila = 'encargo' | 'interna' | 'tuya' | 'proceso' | 'preparando'
 export interface FilaTablero {
+  evaluacionDe?: number
+  nombreEvaluado?: string
+  padre?: string
+  turno?: string
   /** Número de la terminal (encargos y sesiones) o id de la tarea interna. */
   id: number | string; tipo: TipoFila; nombre: string; columna: Columna; motivo: string; harness: string; modelo: string | null
   creado: string; origen: string | null; cwd: string
@@ -111,12 +119,16 @@ export interface FilaTablero {
   latido: EstadoTablero['latido'] | null
   /** ms epoch en que empezó su turno actual (o cuando nació). */
   desde: number
+  /** Inicio que reportó el servidor, sin suplir con la creación. */
+  inicioTurno?: number
   /** ms epoch de su último hecho medido (última escritura, fin de la tarea o nacimiento): decide «reciente» o «anterior». */
   fin: number
   juicio: Juicio | null
   entregables: Entregable[]
-  /** La pregunta es de Levy (no subió a Daniel): «te espera» la atiende Levy primero. */
+  /** Un encargo que espera algo lo atiende Levy; «te espera» es para las sesiones que abrió el dueño. */
   conLevy: boolean
+  /** Su pregunta no llegó a ninguna conversación de Levy: hay que pasársela a una. */
+  suelta?: boolean
   /** Corta un paso en curso: solo si su proceso trabaja. */
   puedeDetener: boolean
   /** Lo pedido contra lo que su CLI reportó que corre (solo encargos sin pantalla). */
@@ -164,8 +176,14 @@ export function pasoDesdeAccion(accion: string | null | undefined): string | nul
 /** Qué hace o qué hizo, en español y en una frase, según su estado. */
 export function pasoDe(t: Terminal, columna: Columna, conLevy: boolean): string {
   const dijo = unaLinea(ultimaRespuesta(t)?.texto) ?? unaLinea(t.ultimas.at(-1))
+  if (columna === 'detenido') return tr('Levy detuvo el paso')
   if (columna === 'trabajando') return t.tablero?.paso ?? pasoDesdeAccion(t.ultimaAccion) ?? (t.tablero?.latido.ultimaEscritura == null ? tr('Arrancando') : tr('Pensando'))
-  if (columna === 'te-espera') return conLevy ? (dijo ? tr('Levy lo está atendiendo: {dijo}', { dijo }) : tr('Levy lo está atendiendo')) : dijo ?? tr('Te hizo una pregunta')
+  if (columna === 'te-espera') {
+    if (!conLevy) return dijo ?? tr('Te hizo una pregunta')
+    if (!preguntaAlgo(t)) return tr('Con Levy · {motivo}', { motivo: t.tablero?.motivo || tr('Terminó su turno') })
+    if (preguntaSuelta(t)) return dijo ? tr('Pregunta sin atender: {dijo}', { dijo }) : tr('Pregunta sin atender')
+    return dijo ? tr('Le preguntó a Levy: {dijo}', { dijo }) : tr('Le preguntó a Levy')
+  }
   if (columna === 'falló') return tr('No pudo terminar: {razon}', { razon: razonHumana([t.conversacion?.error, t.tablero?.motivo, dijo].filter(Boolean).join(' ')) })
   if (columna === 'murió') {
     const m = t.tablero?.motivo ?? ''
@@ -195,17 +213,22 @@ export function filaDe(t: Terminal): FilaTablero {
   if (!t.subagente) return filaDeSesion(t)
   const columna = columnaDe(t)
   const s = t.subagente
-  const conLevy = esperaALevy(t)
+  const conLevy = columna === 'te-espera'
+  const cierre = columna === 'detenido' ? t.tablero?.detencion : undefined
+  const detalle = cierre ? [
+    cierre.codigo != null ? tr('Código de salida {codigo}', { codigo: cierre.codigo }) : tr('Sin código de salida'),
+    cierre.diagnostico,
+  ].filter(Boolean).join(' · ') : null
   const textoFinal = [ultimaRespuesta(t)?.texto, ...t.ultimas].filter(Boolean).join('\n')
   const desde = t.tablero?.desde ?? (Date.parse(s.creado) || Date.now())
   return {
-    id: t.id, tipo: 'encargo', nombre: s.nombre, columna, motivo: t.tablero?.motivo ?? (columna === 'trabajando' ? tr('Trabajando') : columna === 'te-espera' ? tr('Te pregunta algo') : columna === 'falló' ? t.conversacion?.error ?? tr('Falló') : tr('Terminó su turno')),
+    id: t.id, tipo: 'encargo', inicioTurno: t.tablero?.desde, ...(s.evaluacionDe && { evaluacionDe: s.evaluacionDe, nombreEvaluado: s.nombreEvaluado }), nombre: s.nombre, columna, motivo: detalle ?? t.tablero?.motivo ?? (columna === 'trabajando' ? tr('Trabajando') : columna === 'te-espera' ? tr('Le preguntó a Levy') : columna === 'falló' ? t.conversacion?.error ?? tr('Falló') : tr('Terminó su turno')),
     // el modelo que corre (lo reportó el CLI) manda sobre el pedido; si no lo reportó, el pedido
     harness: s.harness, modelo: t.conversacion?.coherencia?.modelo.efectivo ?? s.modelo ?? t.conversacion?.modelo ?? null, creado: s.creado, origen: s.origen ?? null, cwd: t.cwd,
     paso: pasoDe(t, columna, conLevy),
     linea: unaLinea(ultimaRespuesta(t)?.texto) ?? unaLinea(t.ultimas.at(-1)) ?? null,
     latido: t.tablero?.latido ?? null, desde, fin: t.tablero?.latido.ultimaEscritura ?? desde, juicio: s.juicio ?? null,
-    entregables: columna === 'listo' ? entregablesDe(textoFinal) : [], conLevy,
+    entregables: columna === 'listo' ? entregablesDe(textoFinal) : [], conLevy, ...(preguntaSuelta(t) ? { suelta: true } : {}),
     puedeDetener: t.origen === 'sin-pantalla' && (t.estado === 'trabajando' || !!t.tablero?.latido.procesoVivo) && columna !== 'listo' && columna !== 'falló',
     coherencia: t.conversacion?.coherencia ?? null, cambios: t.cambios ?? null,
     perfil: s.perfil ?? 'total', plan: s.plan ?? null,
@@ -247,7 +270,7 @@ export function filaDeInterna(x: TareaInterna): FilaTablero {
   const dijo = resumenInterna(x)
   const cerro = dijo && dijo !== unaLinea(nombre) && dijo !== nombre ? dijo : columna === 'listo' ? tr('Terminó') : columna === 'falló' ? tr('No pudo terminar') : tr('Se detuvo antes de terminar')
   return {
-    id: x.id, tipo: esProceso(x) ? 'proceso' : 'interna', nombre, columna,
+    id: x.id, padre: x.padre, turno: x.turno, tipo: esProceso(x) ? 'proceso' : 'interna', nombre, columna,
     motivo: columna === 'trabajando' ? tr('Trabajando') : columna === 'listo' ? tr('Terminó') : columna === 'falló' ? tr('No pudo terminar') : tr('Se detuvo'),
     harness: 'claude', modelo: x.modelo ?? null, creado: new Date(desde).toISOString(), origen: x.conversacion || null, cwd: '',
     paso: columna === 'trabajando' ? (act ? MAYUS(act) : tr('Trabajando')) : cerro,
@@ -289,7 +312,7 @@ const abierta = (c: Columna) => c === 'te-espera' || c === 'trabajando'
  * servidor lo dejaba en `te-espera` 21 días después de que su proceso terminó). Va a «Anteriores», en «Más actividad».
  */
 const sigueViva = (f: FilaTablero) => abierta(f.columna) && (f.latido == null || f.latido.procesoVivo)
-const vacio = (): Tablero => ({ 'te-espera': [], trabajando: [], listo: [], 'falló': [], 'murió': [], cortas: [], procesos: [], comandosHechos: [], anteriores: [], recibidos: [] })
+const vacio = (): Tablero => ({ detenido: [], 'te-espera': [], trabajando: [], listo: [], 'falló': [], 'murió': [], cortas: [], procesos: [], comandosHechos: [], anteriores: [], recibidos: [] })
 
 /**
  * Todo lo que es un agente, por columna; lo más reciente primero. `conversacion` filtra por origen (la píldora del chat):
@@ -302,7 +325,7 @@ export function armarTablero(d: Trabajos | undefined, conversacion?: string | nu
   if (conversacion !== undefined && !conversacion) return t
   const deAqui = (origen: string | null | undefined) => conversacion === undefined || id(origen) === id(conversacion)
   const reciente = (f: FilaTablero) => ahora - f.fin < VENTANA_MS
-  for (const term of d?.terminales ?? []) {
+  for (const term of terminalesConOrigen(d?.terminales ?? [])) {
     if (term.subagente) {
       if (!deAqui(term.subagente.origen)) continue
       const f = filaDe(term)
@@ -323,6 +346,7 @@ export function armarTablero(d: Trabajos | undefined, conversacion?: string | nu
   }
   const nuevo = (a: FilaTablero, b: FilaTablero) => b.desde - a.desde
   for (const c of ORDEN_COLUMNAS) t[c].sort(nuevo)
+  t.detenido.sort((a, b) => b.fin - a.fin)
   t.procesos.sort(nuevo)
   for (const l of [t.cortas, t.comandosHechos, t.anteriores]) l.sort((a, b) => b.fin - a.fin)
   t.recibidos.sort((a, b) => (b.recibido ?? 0) - (a.recibido ?? 0))
@@ -332,22 +356,32 @@ export function armarTablero(d: Trabajos | undefined, conversacion?: string | nu
 /**
  * La única fuente de conteo (ronda 3; grupos de la ronda 4). Encabezado, pestaña «Agentes», cada grupo y la píldora leen
  * de aquí. `trabajando` = renglones de «Trabajando»; `espera` = renglones de «Te espera» (preguntas + no pudo terminar +
- * se detuvo); `listos` = «Listo»; `mas` = lo plegado en «Más actividad» (procesos, tareas rápidas, comandos terminados y
- * anteriores), que no suma a los grupos.
+ * se interrumpió sin explicación); `listos` = «Listo»; `mas` = lo plegado en «Más actividad» (procesos, tareas rápidas, comandos terminados y
+ * anteriores, recibidos y detenidos por Levy), que no suma a los grupos.
  */
 export interface Cuentas {
+  /** De lo que espera: `preguntan` = tus sesiones; `conLevy` = encargos que atiende Levy; `sueltas` = los que ninguna conversación suya tiene. */
+  conLevy: number; sueltas: number
   trabajando: number; teEspera: number; preguntan: number; fallo: number; murio: number; listos: number; cortas: number
-  procesos: number; comandosHechos: number; anteriores: number; recibidos: number; espera: number; mas: number
+  detenidos: number; procesos: number; comandosHechos: number; anteriores: number; recibidos: number; espera: number; mas: number
 }
 export function cuentas(t: Tablero): Cuentas {
   const n = (c: Columna) => t[c].length
   return {
-    trabajando: n('trabajando'), teEspera: n('te-espera'), preguntan: t['te-espera'].filter(f => !f.conLevy).length,
-    fallo: n('falló'), murio: n('murió'), listos: n('listo'), cortas: t.cortas.length, procesos: t.procesos.length, comandosHechos: t.comandosHechos.length, anteriores: t.anteriores.length, recibidos: t.recibidos.length,
-    espera: n('te-espera') + n('falló') + n('murió'), mas: t.procesos.length + t.cortas.length + t.comandosHechos.length + t.anteriores.length + t.recibidos.length,
+    trabajando: t.trabajando.filter(f => !f.evaluacionDe).length, teEspera: n('te-espera'), preguntan: t['te-espera'].filter(f => !f.conLevy).length,
+    conLevy: t['te-espera'].filter(f => f.conLevy && !f.suelta).length, sueltas: t['te-espera'].filter(f => f.suelta).length,
+    detenidos: n('detenido'), fallo: n('falló'), murio: n('murió'), listos: n('listo'), cortas: t.cortas.length, procesos: t.procesos.length, comandosHechos: t.comandosHechos.length, anteriores: t.anteriores.length, recibidos: t.recibidos.length,
+    espera: n('te-espera') + n('falló') + n('murió'), mas: t.detenido.length + t.procesos.length + t.cortas.length + t.comandosHechos.length + t.anteriores.length + t.recibidos.length,
   }
 }
-export const totalTablero = (t: Tablero) => { const c = cuentas(t); return c.espera + c.trabajando + c.listos + c.mas }
+/** El alcance lo determina la vista antes de separar los cierres. Un cierre pasa al historial
+ * sin marcarlo leído, aprobarlo ni esconder preguntas y fallos. */
+export function actividadTaller(d: Trabajos | undefined, ahora = Date.now()) {
+  const t = armarTablero(d, undefined, ahora)
+  return { actual: { ...t, listo: [] as FilaTablero[] }, terminados: t.listo }
+}
+
+export const totalTablero = (t: Tablero) => { const c = cuentas(t); return c.espera + t.trabajando.length + c.listos + c.mas }
 
 /** Recorta un nombre largo por el centro y conserva la extensión: «taller-clar…80.png», nunca «taller-claro-1280.pn». */
 export function recortarMedio(texto: string, max = 20): string {
@@ -356,14 +390,18 @@ export function recortarMedio(texto: string, max = 20): string {
   return `${texto.slice(0, frente)}…${texto.slice(texto.length - (resto - frente))}`
 }
 
+/** El estado de un renglón, dicho completo (lector de pantalla y detalle): lo que espera un encargo es de Levy. */
+export const tituloEstado = (f: Pick<FilaTablero, 'columna' | 'conLevy' | 'suelta'>) =>
+  f.columna !== 'te-espera' || !f.conLevy ? tr(COLUMNA[f.columna].titulo) : f.suelta ? tr('Pregunta sin atender') : tr('Con Levy')
+
 /** El resumen de la píldora: «2 trabajando · 1 sin terminar · 1 listo», en el orden de lectura y solo lo que hay.
  *  Lo que no pudo terminar y lo detenido se dicen juntos («sin terminar»): los dos piden lo mismo de ti. */
 export type PartePildora = 'trabajando' | 'pregunta' | 'sin-terminar' | 'listo'
 export function resumenPildora(t: Tablero): { parte: PartePildora; n: number; texto: string }[] {
   const sin = t['falló'].length + t['murió'].length
   const partes: { parte: PartePildora; n: number; texto: (n: number) => string }[] = [
-    { parte: 'trabajando', n: t.trabajando.length, texto: n => tr('{n} trabajando', { n }) },
-    { parte: 'pregunta', n: t['te-espera'].length, texto: n => trn(n, '{n} te pregunta algo', '{n} te preguntan algo') },
+    { parte: 'trabajando', n: t.trabajando.filter(f => !f.evaluacionDe).length, texto: n => tr('{n} trabajando', { n }) },
+    { parte: 'pregunta', n: t['te-espera'].filter(f => !f.conLevy).length, texto: n => trn(n, '{n} te pregunta algo', '{n} te preguntan algo') },
     { parte: 'sin-terminar', n: sin, texto: n => tr('{n} sin terminar', { n }) },
     { parte: 'listo', n: t.listo.length, texto: n => trn(n, '{n} listo', '{n} listos') },
   ]
@@ -372,7 +410,7 @@ export function resumenPildora(t: Tablero): { parte: PartePildora; n: number; te
 
 export const duracion = (ms: number) => ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`
 
-/** Señal reciente: escribió en su bitácora hace menos de 2 min. Solo entonces late el punto. */
+/** Señal reciente: escribió en su bitácora hace menos de 2 min. El robot se distingue por el grosor del trazo. */
 export const LATIDO_FRESCO_MS = 2 * 60_000
 export function laten(f: Pick<FilaTablero, 'latido' | 'columna'>, ahora = Date.now()): boolean {
   if (f.columna !== 'trabajando') return false
@@ -385,6 +423,7 @@ export function latidoEnPalabras(f: Pick<FilaTablero, 'latido' | 'columna'>, aho
   const l = f.latido
   if (!l) return null
   if (l.ultimaEscritura == null) return l.procesoVivo ? tr('proceso vivo, sin bitácora aún') : tr('sin proceso ni bitácora')
+  if (!valido(l.ultimaEscritura, ahora)) return null
   const edad = Math.max(0, ahora - l.ultimaEscritura)
   const tiempo = duracion(edad)
   if (f.columna === 'trabajando' || f.columna === 'te-espera') return [edad > l.umbralMs ? tr('sin latido hace {tiempo}', { tiempo }) : tr('latido hace {tiempo}', { tiempo }), l.procesoVivo ? null : tr('proceso terminado')].filter(Boolean).join(' · ')
@@ -394,19 +433,56 @@ export function latidoEnPalabras(f: Pick<FilaTablero, 'latido' | 'columna'>, aho
 /** La señal de vida en humano para el renglón: «hace 40 s» si es reciente, «sin señales hace 8 min» si no. */
 export function senal(f: Pick<FilaTablero, 'latido' | 'columna'>, ahora = Date.now()): string | null {
   const u = f.latido?.ultimaEscritura
-  if (f.columna !== 'trabajando' || u == null) return null
+  if (f.columna !== 'trabajando' || !valido(u, ahora)) return null
   const edad = Math.max(0, ahora - u)
   return edad < LATIDO_FRESCO_MS ? null : tr('sin señales hace {tiempo}', { tiempo: duracion(edad) })
 }
 
-/** El tiempo del renglón: trabajando = cuánto lleva; lo demás = hace cuánto pasó. */
-export function tiempoDe(f: Pick<FilaTablero, 'columna' | 'desde' | 'fin'>, ahora = Date.now()): { texto: string; titulo: string } {
+type FilaConReloj = Pick<FilaTablero, 'columna' | 'desde' | 'fin'> &
+  Partial<Pick<FilaTablero, 'tipo' | 'creado' | 'inicioTurno' | 'latido'>>
+
+function intervalo(ms: number): string {
+  const minutos = Math.floor(ms / 60_000)
+  if (!minutos) return ms < 1000 ? '<1 s' : `${Math.floor(ms / 1000)} s`
+  if (minutos < 60) return `${minutos} min`
+  return `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, '0')} min`
+}
+
+const valido = (t: unknown, ahora: number): t is number =>
+  typeof t === 'number' && t > 0 && t <= ahora && Number.isFinite(new Date(t).getTime())
+
+/** La API da la última escritura, no el tiempo de CPU ni la suma de turnos.
+ * No usar fin ni desde de clasificación: en ausencia de datos tienen sustitutos. */
+export function relojEncargo(f: FilaConReloj, ahora: number) {
+  const activo = f.columna === 'trabajando'
+  const origen = Date.parse(f.creado ?? '')
+  const inicio = valido(origen, ahora) ? origen : null
+  const turno = valido(f.inicioTurno, ahora) && (inicio == null || f.inicioTurno >= inicio) ? f.inicioTurno : null
+  const tope = activo ? ahora : f.latido?.ultimaEscritura
+  const hasta = valido(tope, ahora) && tope >= (turno ?? inicio ?? 0) ? tope : null
+  const lapso = (t: number | null) => t != null && hasta != null ? intervalo(hasta - t) : null
+  return { activo, inicio, turno, hasta, total: lapso(inicio), actual: lapso(turno) }
+}
+
+export function tiempoDe(f: FilaConReloj, ahora = Date.now()): { texto: string; titulo: string } {
+  if (f.tipo === 'encargo') {
+    const { total, activo } = relojEncargo(f, ahora)
+    if (!total) return { texto: '—', titulo: tr('Sin duración disponible') }
+    return { texto: total, titulo: activo
+      ? tr('Desde el inicio, incluidas las pausas · {tiempo}', { tiempo: total })
+      : tr('Hasta la última señal, incluidas las pausas · {tiempo}', { tiempo: total }) }
+  }
   if (f.columna === 'trabajando') return { texto: duracion(Math.max(0, ahora - f.desde)), titulo: tr('Lleva {tiempo} en este turno', { tiempo: duracion(Math.max(0, ahora - f.desde)) }) }
   const t = duracion(Math.max(0, ahora - f.fin))
   return { texto: t, titulo: tr('Hace {tiempo}', { tiempo: t }) }
 }
 
 // ── Modelo, esfuerzo y cambios del agente (29 oct 2026, benchmark de orquestación: brechas 1, 4 y 5) ──
+
+// Las tareas internas heredan un «claude» fijo. Solo un encargo o una sesión identifica al arnés.
+export function arnesDeFila(f: Pick<FilaTablero, 'tipo' | 'harness'>): string | null {
+  return f.tipo === 'encargo' || f.tipo === 'tuya' ? f.harness : null
+}
 
 /** El modelo del renglón en dos palabras («Opus 5.5»), a la vista sin abrir el detalle (17 nov 2026, Daniel: «que pueda
  *  ver el modelo que está usando… de forma sutil»). `medido`: lo reportó su CLI o su conversación; un encargo que solo
@@ -494,12 +570,12 @@ export function demoTablero(ahora = Date.now()): Trabajos {
       interna('demo-i4', 'tarea de anteayer', 'completada', 2900, 2890, { resumen: 'Listo.' }),
     ],
     terminales: [
-      t(900063, 'borrador del correo de bienvenida', 'esperando', { columna: 'te-espera', motivo: 'Terminó con una pregunta', latido: lat(6, false) }, { escalado: hace(2) }, '¿Lo firmo con tu nombre o como el equipo de Arbrain?', 14),
+      t(900063, 'borrador del correo de bienvenida', 'esperando', { columna: 'te-espera', motivo: 'Terminó con una pregunta', latido: lat(6, false) }, { pregunta: { texto: '¿Lo firmo con tu nombre o como el equipo de Arbrain?', tipo: 'pregunta', desde: ahora - 6 * 60_000 } }, '¿Lo firmo con tu nombre o como el equipo de Arbrain?', 14),
       trabajando(900041, 'revisar el calendario de la cohorte', 'Leyendo plan-semana-1.md', 0.4, 9),
       ((x: Terminal) => con(x, { proc: 'codex', subagente: { ...x.subagente!, harness: 'codex', modelo: 'gpt-5.6-terra', esfuerzo: 'max', rama: 'migrar-las-memorias-viejas' }, cambios: { rama: 'migrar-las-memorias-viejas', mas: 214, menos: 37, archivos: 6 } },
         { harness: 'codex', modelo: 'gpt-5.6-terra', esfuerzo: 'medium', coherencia: coh('max', 'medium', 'gpt-5.6-terra') }))(trabajando(900052, 'migrar las memorias viejas', 'Editando MEMORY-indice.md', 1, 23)),
       trabajando(900053, 'probar el servidor', 'Corriendo las pruebas', 0.2, 4),
-      // Un orquestador con sus propios agentes (2 dic 2026): la píldora amarilla con su número y la lista al desplegarla.
+      // Un orquestador con sus propios agentes (2 dic 2026): la píldora de equipo con su número y la lista al desplegarla.
       con(trabajando(900054, 'capturas del tablero', 'Pidiendo ayuda a otro agente', 0.2, 17), { hijos: { trabajando: 3, terminados: 2, fallaron: 0, lista: [
         { id: 'demo-h1', descripcion: 'Capturas a 520 px', tipo: 'general-purpose', fondo: false, actividad: 'Tomando capturas', desde: ahora - 6 * 60_000, propios: 0 },
         { id: 'demo-h2', descripcion: 'Juez ciego del tablero', tipo: 'general-purpose', fondo: true, actividad: 'Leyendo taller-claro-1280.png', desde: ahora - 3 * 60_000, propios: 0 },

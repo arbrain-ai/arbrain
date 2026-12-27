@@ -69,8 +69,14 @@ class BitacoraMcp implements SinkBitacora {
     this.actual = null
     const actos = r.pasos.filter(x => x.resultado !== 'lectura')
     const ultimo = actos[actos.length - 1]
-    const ok = !!ultimo && ultimo.resultado === 'ok'
-    r.verificacion = { ok, como: 'el último acto del pedido terminó bien (el MCP no ve la verificación del modelo)' }
+    // Falsos positivos (17 dic 2026): un acto que «terminó bien» seguido de una lectura que NO cumple no es un pedido bien
+    // hecho; y sin lectura después, el ok es solo del transporte.
+    const iUltimo = ultimo ? r.pasos.lastIndexOf(ultimo) : -1
+    const lecturas = r.pasos.slice(iUltimo + 1).filter(x => x.resultado === 'lectura')
+    const noCumple = lecturas.some(x => /^no cumple\b/.test(x.detalle ?? ''))
+    const cumple = lecturas.some(x => /^cumple\b/.test(x.detalle ?? ''))
+    const ok = !!ultimo && ultimo.resultado === 'ok' && !noCumple
+    r.verificacion = { ok, como: noCumple ? 'una lectura posterior al último acto NO cumple' : cumple ? 'el último acto terminó bien y una lectura posterior cumple' : 'el último acto terminó bien; sin lectura que lo compruebe (el MCP no ve la verificación del modelo)' }
     r.cerrar(ok, { falla: ok ? undefined : ultimo?.detalle ?? 'pedido sin actos', intentos: 1 + actos.filter(x => x.resultado === 'fallo').length })
   }
 }

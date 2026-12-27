@@ -13,76 +13,42 @@
 /* En pantalla completa el Taller no se estira de borde a borde: una columna que se lee. */
 .taller > * { width: 100%; max-width: 1040px; margin-inline: auto; flex-shrink: 0; }
 
-/* ── Pulso: la respuesta de 3 segundos ── */
-.pulso {
-  position: relative; display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 14px 16px 13px 16px;
-  border-radius: 16px; border: 1px solid var(--border); overflow: hidden;
-  background: radial-gradient(120% 110% at 0% 0%, rgba(var(--l-velo-morado-rgb, var(--brand-rgb)), 0.09), transparent 62%), var(--card);
-  box-shadow: 0 1px 0 rgba(var(--l-sombra-rgb, 15, 23, 42), 0.03), 0 12px 26px -22px rgba(var(--l-sombra-rgb, 15, 23, 42), 0.45);
+/* La actividad puede ocupar varias líneas sin desplazar Operaciones de la esquina. */
+.cabecera { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; padding: 6px 10px 0; }
+.pulso { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 2px; }
+.taller > .pulso { padding: 0 10px; }
+.operaciones, .pulso button, .volver {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
+  border: 0; border-radius: 8px; padding: 0 6px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 12.5px; font-weight: 500; text-decoration: none; cursor: pointer;
 }
-.taller > .pulso { width: calc(100% - 28px); }
-:global(.dark) .pulso { background: radial-gradient(120% 110% at 0% 0%, rgba(var(--l-velo-morado-rgb, var(--brand-rgb)), 0.16), transparent 64%), rgba(var(--l-luz-rgb, 255, 255, 255), 0.03); box-shadow: none; }
-.pulso::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--tono, color-mix(in srgb, var(--success) 70%, transparent)); }
-.pulso[data-tono='atencion'] { --tono: var(--atencion); }
-.pulso[data-tono='falla'] { --tono: var(--falla); border-color: color-mix(in srgb, var(--falla) 30%, var(--border)); }
-.pulso[data-tono='cargando'] { --tono: color-mix(in srgb, var(--muted) 40%, transparent); }
-.pulsoLuz { flex: none; width: 11px; height: 11px; margin-top: 8px; border-radius: 999px; background: var(--success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 16%, transparent); }
-.pulsoLuz[data-vivo] { background: var(--gold); box-shadow: none; }
-.pulso[data-tono='cargando'] .pulsoLuz { background: transparent; border: 1.5px solid var(--muted); box-shadow: none; }
-.pulsoTexto { min-width: 0; flex: 1; }
-.pulsoTitular { margin: 0; font-family: var(--serif-ui); font-size: 21px; line-height: 1.22; font-weight: 600; letter-spacing: -0.01em; color: var(--foreground); text-wrap: balance; }
-.pulso[data-tono='cargando'] .pulsoTitular { color: var(--muted); font-weight: 500; }
-.pulsoIr { margin: 0 -4px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; font: inherit; color: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; transition: background 120ms; }
-.pulsoIr:hover { background: rgba(var(--foreground-rgb), 0.05); }
-.pulsoIr:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.pulsoLinea { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0 0; }
-.enOrden { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
-.enOrden svg { color: var(--success); }
-.alerta {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 9px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 550;
-  border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); color: var(--foreground); cursor: pointer;
-  transition: background 140ms, border-color 140ms; animation: mov-aparecer var(--mov-entrada) ease-out backwards; animation-delay: calc(var(--i, 0) * var(--mov-paso));
+.operaciones { flex: none; margin-left: auto; }
+.volver { color: var(--l-tinta-morado, var(--brand-ink)); }
+.operaciones:hover, .pulso button:hover, .opciones button:hover, .volver:hover {
+  color: var(--l-tinta-morado, var(--brand-ink)); background: rgba(var(--brand-rgb), .07);
 }
-.alerta i { width: 7px; height: 7px; border-radius: 4px; background: var(--c); }
-.alerta[data-tono='falla'] { --c: var(--falla); }
-.alerta[data-tono='atencion'] { --c: var(--atencion); }
-.alerta[data-tono='oro'] { --c: var(--gold); }
-.alerta:hover { background: color-mix(in srgb, var(--c) 16%, transparent); }
-.alerta:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-@media (prefers-reduced-motion: reduce) { .alerta { animation: none; } }
-@container (max-width: 420px) { .pulsoTitular { font-size: 19px; } }
+.operaciones:focus-visible, .pulso button:focus-visible, .opciones button:focus-visible, .volver:focus-visible {
+  outline: 2px solid var(--brand-ink); outline-offset: -2px;
+}
+.operaciones .aviso, .pulso .espera svg, .opciones .aviso svg { color: var(--warning); flex: none; }
+.opciones { border-radius: 16px; border: 1px solid var(--border); background: var(--card); overflow: hidden; }
+.opciones button {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 15px; border: 0; text-align: left;
+  background: transparent; color: var(--foreground); cursor: pointer; font: inherit; font-weight: 600; font-size: 14px;
+}
+.opciones button + button { border-top: 1px solid var(--border); }
+.opciones button > svg { flex: none; color: var(--muted); }
+.opciones button > svg:first-child { color: var(--l-tinta-morado, var(--brand-ink)); }
+.opciones span { flex: 1; overflow-wrap: anywhere; }
+.opciones small { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.opciones .aviso { color: var(--foreground); font-weight: 500; }
 
-/* ── Pestañas con ícono ── */
-.segmentos { display: flex; gap: 2px; margin-top: 10px; padding: 3px; border-radius: 12px; background: rgba(var(--foreground-rgb), 0.05); }
-.taller > .segmentos { width: calc(100% - 28px); }
-:global(.dark) .segmentos { background: rgba(var(--l-luz-rgb, 255, 255, 255), 0.05); }
-.segmento {
-  flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 8px;
-  border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; white-space: nowrap;
-  transition: color 140ms, background 160ms;
-}
-.segmento:hover { color: var(--foreground); }
-.segmento[aria-selected='true'] { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.12); }
-:global(.dark) .segmento[aria-selected='true'] { background: rgba(var(--l-luz-rgb, 255, 255, 255), 0.09); }
-.segmento[aria-selected='true'] .segIcono { color: var(--l-tinta-morado, var(--brand-ink)); }
-.segmento:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.segIcono { position: relative; display: inline-grid; place-items: center; flex: none; transition: color 160ms; }
-.segAlerta { position: absolute; top: -3px; right: -4px; width: 7px; height: 7px; border-radius: 4px; box-shadow: 0 0 0 2px var(--surface); }
-.segAlerta[data-tono='falla'] { background: var(--falla); }
-.segAlerta[data-tono='atencion'] { background: var(--atencion); }
-.segAlerta[data-tono='oro'] { background: var(--gold); }
-/* El nombre va entero o no va (24 nov 2026): sin «…». Si no caben todos, la barra (taller-pestanas-modo.ts) deja solo íconos. */
-.segEtiqueta { flex: none; }
-.segCuenta { font-size: 11px; font-weight: 500; opacity: 0.65; font-variant-numeric: tabular-nums; }
-/* Solo íconos: se reparten el sobrante y la activa conserva su nombre entero. Las medidas viven en taller-pestanas-modo.ts. */
-.segmento[data-solo-icono] { flex: 1 1 0; min-width: 31px; padding: 0; }
-.segmentos[data-modo='iconos'] .segmento[aria-selected='true'] { flex: 0 0 auto; }
+@media (pointer: coarse) { .operaciones, .pulso button, .volver { min-height: 44px; } }
 
 /* ── Vista y tarjetas ── */
 .vista { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 8px; min-width: 0; }
-.cabecera { display: flex; align-items: center; gap: 10px; min-height: 30px; flex-wrap: wrap; }
-.ceja, .titular { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .ceja { flex: 1; }
+.ceja, .titular { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .titular { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .titular small { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.75; font-variant-numeric: tabular-nums; }
 
@@ -104,7 +70,7 @@
 .areaIcono[data-tono='atencion'] { color: color-mix(in srgb, var(--atencion) 85%, var(--foreground)); background: color-mix(in srgb, var(--atencion) 14%, transparent); }
 .areaIcono[data-tono='falla'] { color: var(--falla); background: color-mix(in srgb, var(--falla) 12%, transparent); }
 
-.calma { display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px; border-radius: 14px; border: 1px dashed var(--border); color: var(--muted); }
+.calma { display: flex; align-items: flex-start; gap: 8px; padding: 4px 2px; color: var(--muted); }
 .calma svg { flex: none; color: var(--l-tinta-morado, rgba(var(--brand-rgb), 0.6)); margin-top: 1px; }
 .calma p { margin: 0; font-size: 13.5px; line-height: 1.5; }
 .calma b { color: var(--foreground); font-weight: 600; }
@@ -126,17 +92,6 @@
 .nota { margin: 2px 4px 4px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
 .enOrdenFila { display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--success) 7%, transparent); }
 .enOrdenFila svg { color: var(--success); }
-
-/* «Nuevo agente», discreto a la derecha de la ceja. */
-.nuevo {
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600;
-  border: 1px solid var(--l-borde-morado, rgba(var(--brand-rgb), 0.28)); background: rgba(var(--l-velo-morado-rgb, var(--brand-rgb)), 0.06); color: var(--l-tinta-morado, var(--brand-ink)); cursor: pointer; transition: background 140ms, border-color 140ms;
-}
-.nuevo:hover { background: rgba(var(--brand-rgb), 0.12); border-color: rgba(var(--brand-rgb), 0.45); }
-.nuevo:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.nuevoListo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
-.nuevoListo svg { color: var(--success); }
-.nuevoCaja { flex-basis: 100%; margin: 4px 0 0; }
 
 /* ── Servidores ── */
 .semaforo { min-width: 0; }
@@ -310,7 +265,6 @@ button.chip:hover { border-color: rgba(var(--brand-rgb), 0.4); background: rgba(
 .lectorMeta { margin: 0; font-size: 11.5px; color: var(--muted); }
 .lectorTexto { margin-top: 6px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); }
 :global(.dark) .lectorTexto { background: rgba(var(--l-luz-rgb, 255, 255, 255), 0.03); }
-.registroVolver { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; }
 /* Rutinas: la vista viva (10 oct 2026, features/rutinas/RutinasViva.tsx), con el aire del Taller. */
 .rutinas { min-width: 0; padding: 12px 14px 0; }
 .rutinas > .vista { padding: 0 0 8px; }
@@ -319,18 +273,7 @@ button.chip:hover { border-color: rgba(var(--brand-rgb), 0.4); background: rgba(
 .procesos { margin: -2px 0 2px 34px; }
 .procesos > summary { padding: 4px 8px; font-size: 12px; }
 
-/* Lenguaje unificado (27 oct 2026): el segmento elegido es la tecla apagada del botón de enviar (tapa de titanio, canto de luz
-   arriba, sombra de contacto). Sin morado: lo elegido se nota por el relieve, no por el color. */
-:global(html[data-estilo='unificado']) .segmento[aria-selected='true'] { background: var(--l-tecla-cara); color: var(--l-tecla-tinta); box-shadow: var(--l-tecla-sombra), 0 0 0 1px var(--l-tecla-canto); }
-
-/* Lenguaje unificado (27 oct 2026): una sola alarma por pantalla. Los avisos del héroe son chips neutros con su punto de
-   color (rojo = falla, ámbar = atención); la tarjeta no se enmarca de rojo. */
-:global(html[data-estilo='unificado']) .alerta { border-color: var(--l-borde-fuerte); background: transparent; }
-:global(html[data-estilo='unificado']) .alerta:hover { background: rgba(var(--l-velo-morado-rgb), 0.08); }
-:global(html[data-estilo='unificado']) .pulso[data-tono='falla'] { border-color: var(--l-borde-fuerte); }
 :global(html[data-estilo='unificado']) .huerfanos { border-color: var(--l-borde-fuerte); background: var(--l-placa); }
-:global(html[data-estilo='unificado']) .nuevo { color: var(--l-tinta-1); border-color: var(--l-borde-fuerte); background: transparent; }
-:global(html[data-estilo='unificado']) .nuevo:hover { background: rgba(var(--l-velo-morado-rgb), 0.08); border-color: var(--l-borde-fuerte); }
 
 /* Habilidades (16 nov 2026): para qué sirve en dos líneas y de dónde viene (copia del alumno: con Arbrain o tuya). */
 .paraQue { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }

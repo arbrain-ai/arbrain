@@ -100,7 +100,7 @@ export function DetalleInterna({ id, onVolver }: { id: string; onVolver: () => v
 
   return <div className={s.detalle}>
     <div className={s.fijadaCabecera}>
-      <button className={s.icono} onClick={onVolver} aria-label={tr('Volver')} title={tr('Volver (Esc)')}><ArrowLeft size={15} /></button>
+      <button data-ficha-volver className={s.icono} onClick={onVolver} aria-label={tr('Volver')} title={tr('Volver (Esc)')}><ArrowLeft size={15} /></button>
       {t && <IconoTipo tipo={tipoInterna(t)} estado={estadoInterna(t)} grande />}
       <div className={s.detalleTitulo}>
         <b className={i.titulo} title={titulo}>{titulo}</b>
@@ -121,7 +121,7 @@ export function DetalleInterna({ id, onVolver }: { id: string; onVolver: () => v
     {t && <Origen t={t} />}
     {!t && <p className={s.nota}>{lista.data || lecturaEnCache<Trabajos>(urlPanel(false)) ? tr('Esta tarea ya no está en el registro de hoy.') : tr('Leyendo…')}</p>}
 
-    {actividad && <p className={i.ahora}><i className={s.punto} data-estado="trabajando" aria-hidden />{tr('Ahora: {a}', { a: actividad })}</p>}
+    {actividad && <p className={i.ahora}><i className={esAgente ? s.puntoVivo : s.punto} data-estado="trabajando" aria-hidden />{tr('Ahora: {a}', { a: actividad })}</p>}
     {t && (t.estado === 'falló' || t.estado === 'detenida') && (t.nota || t.estado === 'falló') && <p className={i.aviso} data-falla={t.estado === 'falló' || undefined}>{t.nota ?? resultadoCorto(t.resumen) ?? tr('Falló sin dejar un motivo.')}</p>}
 
     {esAgente && trabajando && dicho.length > 0 && <section className={i.bloque} aria-label={tr('Lo último que dijo')}>

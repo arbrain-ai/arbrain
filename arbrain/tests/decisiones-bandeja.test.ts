@@ -66,11 +66,11 @@ test('«Esperan tu toque» vive DENTRO de la tarjeta HOY (4 nov 2026), junto a l
   assert.match(dia, /aviso=\{<AvisoDecisiones n=\{esperan\} \/>\} abrirSenal=\{abrirHoy\}/)
   assert.match(f('features/decisiones/FranjaDecisiones.tsx'), /const pendientes = enOrden\(b\.vista\?\.pendientes \?\? \[\]\)/)
   // 19:31 (Daniel: «quita eso de 5 te esperan… debería solo aparecer en la vista de mi hoy»): fuera del encabezado del chat y fuera de
-  // la franja propia de /telefono. La píldora conserva subagentes y «N pregunta».
+  // la franja propia de /telefono. La píldora solo cuenta subagentes: sus preguntas las contesta Levy (23 dic 2026).
   const pildora = f('features/cabina/panel/AgentesTrabajando.tsx')
   assert.doesNotMatch(pildora, /te-espera|useBandeja|irADecisiones/)
   assert.match(pildora, /data-testid="agentes-trabajando"/)
-  assert.match(pildora, /data-testid="te-pregunta"/)
+  assert.doesNotMatch(pildora, /te-pregunta/)
   assert.doesNotMatch(f('features/cabina/panel/PanelTelefono.tsx'), /FranjaDecisiones/)
   assert.doesNotMatch(f('features/decisiones/FranjaDecisiones.tsx'), /export function FranjaDecisiones/)
 })

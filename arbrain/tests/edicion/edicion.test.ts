@@ -9,6 +9,18 @@ import { dirConfigArbrain, raizWorkspace } from '../../src/lib/rutas-instalacion
 import { INSTALACION as GENERICA } from '../../src/config/instalacion.plantilla'
 import { INSTALACION as DANIEL } from '../../src/config/instalacion'
 
+import { ACCIONES_GOOGLE } from '../../src/features/google/lib/rutas'
+
+test('Ajustes › Google solo pasa con sesión y solo para las operaciones del contrato', () => {
+  for (const nombre of Object.keys(ACCIONES_GOOGLE)) {
+    const ruta = '/api/google/' + nombre
+    assert.equal(decidirCliente(ruta, true).tipo, 'pasa')
+    assert.equal((decidirCliente(ruta, false) as { status: number }).status, 401)
+  }
+  for (const ruta of ['/api/google', '/api/google/enviar', '/api/google/estado-falso', '/api/google/callback'])
+    assert.equal(apiPermitidaEnCliente(ruta), false)
+})
+
 const previo = { ...process.env }
 afterEach(() => {
   for (const k of ['ARBRAIN_EDICION', 'ARBRAIN_DATA_DIR', 'ARBRAIN_CONFIG_DIR', 'ARBRAIN_HOME', 'BUSINESS_OS_ROOT']) {

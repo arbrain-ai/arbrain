@@ -73,8 +73,29 @@ describe('GET /proveedores: una fuente caída no tumba a las demás', () => {
     expect(por.openrouter.estado.conectado).toBe(false)
     expect(por['sin-filtro'].estado).toMatchObject({ conectado: false, detalle: 'Sin llave' })
 
-    // Antigravity sin instalar: desconectado con su acción, sin tumbar a nadie; nunca entra en la edición cliente.
+    // Antigravity sin instalar: desconectado con su acción, sin tumbar a nadie.
     expect(por.antigravity).toMatchObject({ cuenta: 'antigravity', estado: { conectado: false, accion: { etiqueta: 'Instalar Antigravity' } }, modelos: [] })
+  })
+})
+
+describe('edición cliente', () => {
+  const nada = async (): Promise<never> => { throw new Error('sin leer') }
+  const ids = (contenible: boolean, cliente = true) => fuentesDelSelector({
+    cliente, contenible: () => contenible, claude: { read: nada }, codex: { cuenta: nada, models: nada },
+    porUso: { openrouter: async () => ({ consultadoEn: '', modelos: null, error: null }), habilitados: () => [], motorApi: false, llave: false, abliterated: { modelo: 'x', motivo: null } },
+  }).map(f => f.id)
+  it('una cuenta por proveedor: sin apodo sacado del correo', async () => {
+    const antes = process.env.ARBRAIN_EDICION
+    process.env.ARBRAIN_EDICION = 'cliente'
+    try {
+      const { proveedores } = await leerProveedores([fuenteFija('c', { harness: 'codex', estado: async () => ({ conectado: true, detalle: 'ana.perez@x.com' }) })])
+      expect(proveedores[0].alias).toBeNull()
+    } finally { if (antes === undefined) delete process.env.ARBRAIN_EDICION; else process.env.ARBRAIN_EDICION = antes }
+  })
+  it('Claude, ChatGPT y, solo donde el sistema lo contiene, Antigravity; nunca las cuentas alternas ni un OpenRouter que no puede conectar', () => {
+    expect(ids(true)).toEqual(['claude-default', 'chatgpt-codex', 'antigravity', 'sin-filtro'])
+    expect(ids(false)).toEqual(['claude-default', 'chatgpt-codex', 'sin-filtro'])
+    expect(ids(false, false)).toEqual(['claude-default', 'claude-bro', 'chatgpt-codex', 'chatgpt-yt', 'antigravity', 'openrouter', 'sin-filtro'])
   })
 })
 
@@ -109,6 +130,19 @@ describe('Codex lista lo que diga model/list', () => {
 describe('Claude desde su catálogo vivo', () => {
   const fila = (value: string, resolvedModel: string | undefined, displayName: string, description: string, extra: Partial<ModelInfo> = {}) =>
     ({ value, resolvedModel, displayName, description, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], ...extra }) as ModelInfo
+
+  it('ofrece Opus 5.6 con su id fijo en ambas cuentas cuando el SDK lo anuncia', async () => {
+    const lector = { read: async (account: string): Promise<ClaudeCapabilities> => ({
+      account, observedAt: 'x', commandNames: [], agentNames: [],
+      models: [fila('opus', 'claude-opus-5-6', 'Opus', 'Opus 5.6 · For complex work')],
+    }) }
+    const { proveedores } = await leerProveedores(['default', 'bro'].map(cuenta =>
+      fuenteClaude({ id: 'claude-' + cuenta, cuenta, lector })))
+    for (const p of proveedores) {
+      expect(p.modelos).toMatchObject([{ nombre: 'Opus 5.6', id: 'claude-opus-5-6', espacio: p.cuenta,
+        esfuerzos: ['low', 'medium', 'high', 'xhigh', 'max'] }])
+    }
+  })
 
   it('sin alias sueltos ni «default»; nombre y niveles del SDK; plan y correo de accountInfo', async () => {
     const catalogo: ClaudeCapabilities = { account: 'default', observedAt: 'x', commandNames: [], agentNames: [], identidad: { email: 'persona.g00@example.com', plan: 'max' }, models: [

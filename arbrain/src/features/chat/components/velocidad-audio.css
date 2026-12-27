@@ -1,0 +1,88 @@
+.lector-velocidad {
+  position:relative;
+  font-variant-numeric:tabular-nums;
+  color:var(--brand-ink);
+  cursor:pointer;
+}
+.lector-velocidad:hover, .lector-velocidad[aria-expanded=true] { background:color-mix(in srgb,var(--brand-ink) 10%, transparent); }
+.lector-velocidad select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+
+/* El portal no se transforma. La cara nace en la punta y la rejilla conserva sus medidas. */
+.lector-velocidades {
+  z-index:1000;
+  --eje:clamp(16px,var(--punta),calc(100% - 16px));
+  container: velocidades / inline-size;
+  font:550 13px/1.2 var(--font-inter, system-ui), sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:var(--foreground);
+  --cara:color-mix(in srgb, var(--card) 96%, var(--brand-ink));
+  --origen:0%;
+  --direccion:-5px;
+}
+.lector-velocidades[data-lado=arriba] { --origen:100%; --direccion:5px; }
+.lector-superficie {
+  position:relative;
+  max-height:inherit;
+  background:var(--cara);
+  border-radius:18px;
+  box-shadow:0 0 0 1px var(--ui-filo), var(--ui-flotante);
+  transform-origin:var(--eje) var(--origen);
+}
+.lector-superficie::before {
+  content:"";
+  position:absolute;
+  left:var(--eje);
+  top:-5px;
+  width:10px; height:10px;
+  border-radius:2px 0 0;
+  background:var(--cara);
+  box-shadow:-1px -1px 0 var(--border-subtle);
+  transform:translateX(-50%) rotate(45deg);
+}
+[data-lado=arriba] > .lector-superficie::before { top:auto; bottom:-5px; transform:translateX(-50%) rotate(225deg); }
+.lector-velocidades[data-lado=sobre] .lector-superficie::before { display:none; }
+.lector-opciones { max-height:inherit; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; border-radius:inherit; }
+.lector-velocidades [data-ritmos] {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  padding:7px;
+  gap:3px;
+}
+.lector-velocidades button {
+  position:relative;
+  cursor:pointer;
+  border-radius:11px;
+  color:inherit;
+  min-height:37px;
+  padding:0;
+  touch-action:manipulation;
+}
+.lector-velocidades button:hover { background:color-mix(in srgb,var(--foreground) 7%,transparent); }
+.lector-velocidades button[aria-checked=true] {
+  background:linear-gradient(180deg,rgba(var(--l-luz-rgb,255,255,255),.12),transparent 65%), color-mix(in srgb, var(--brand) 85%, var(--l-gris-0,black));
+  color:var(--l-gris-16,white);
+  box-shadow:inset 0 1px 1px rgba(var(--l-luz-rgb,255,255,255),.32), inset 0 -1px 1px rgba(var(--l-sombra-rgb,0,0,0),.14), 0 3px 8px -3px rgba(var(--brand-rgb),.5);
+  font-weight:700;
+}
+.lector-velocidades button:focus-visible, .lector-velocidad:focus-visible, .lector-velocidad:has(select:focus-visible) {
+  outline:2px solid var(--brand-ink); outline-offset:-2px;
+}
+.lector-velocidades button[aria-checked=true]:focus-visible { outline-color:var(--l-gris-16,white); outline-offset:-4px; }
+@media (pointer:coarse),(max-width:767px) { .lector-velocidades button { min-height:44px; } }
+@container velocidades (max-width:269px) {
+  .lector-velocidades [data-ritmos] { padding:6px; gap:2px; }
+  .lector-velocidades button { font-size:12px; }
+}
+@container velocidades (max-width:239px) {
+  .lector-velocidades [data-ritmos] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .lector-superficie { animation:lector-abrir 260ms cubic-bezier(.2,.83,.25,1) backwards; }
+  .lector-velocidades button { transition:background-color 130ms ease, scale 140ms ease; }
+  .lector-velocidades button:active { scale:.95; }
+  @keyframes lector-abrir {
+    from { opacity:0; transform:translateY(var(--direccion)) scale(.72,.58); }
+    60% { opacity:1; transform:scale(1.006,1.015); }
+    to { transform:none; }
+  }
+}

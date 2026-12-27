@@ -32,7 +32,8 @@ export const DIR_PLANES = 'docs/planes'
 export interface DatosPlan {
   nombre: string; harness: string; cwd: string
   perfil?: Perfil; modelo?: string; esfuerzo?: string; aislamiento?: 'worktree' | 'carpeta'
-  /** La conversación que lo propuso («owner|account|conversationId»): al correrlo desde el Taller, su aviso vuelve ahí. */
+  /** La conversación que lo propuso («owner|account|conversationId»): al correrlo desde el Taller, su aviso vuelve ahí.
+   *  `no` = se propuso en silencio y así corre, lo lance quien lo lance. */
   avisar?: string
 }
 export interface Plan extends DatosPlan {
@@ -181,6 +182,7 @@ export function planesPendientes(usados: Set<string>, o: { repo?: string; max?: 
   return fuera
 }
 
+export const SIN_AVISO = 'no'
 /** «owner|account|conversationId» ↔ el origen de un subagente. */
 export const origenATexto = (o: { owner: string; account: string; conversationId: string }) => [o.owner, o.account, o.conversationId].join('|')
 export function textoAOrigen(t: string | undefined): { owner: string; account: string; conversationId: string } | undefined {
@@ -194,10 +196,11 @@ type Delegar = (p: import('./sin-pantalla.js').PedidoDelegar) => Promise<import(
  * Correr un plan (botón del Taller o `delegar {plan: "<ruta>"}`): lo aprueba (commit de la versión de hoy) y lanza el
  * subagente con ESE texto por la vía de siempre. `avisarA` explícito gana; si no, la conversación que lo propuso.
  */
-export async function correrPlan(pedida: string, o: { avisarA?: { owner: string; account: string; conversationId: string }; repo?: string; git?: Git; delegar?: Delegar } = {}): Promise<{ sub: import('./cuerpo.js').Subagente; plan: Plan & { commit: string | null; aviso?: string } }> {
+export async function correrPlan(pedida: string, o: { avisarA?: import('./cuerpo.js').SubagenteOrigen; repo?: string; git?: Git; delegar?: Delegar } = {}): Promise<{ sub: import('./cuerpo.js').Subagente; plan: Plan & { commit: string | null; aviso?: string } }> {
   const plan = await aprobarPlan(pedida, { ...(o.repo ? { repo: o.repo } : {}), ...(o.git ? { git: o.git } : {}) })
   const delegar = o.delegar ?? (await import('./cuerpo.js')).delegar
-  const avisarA = o.avisarA ?? textoAOrigen(plan.avisar)
+  const quien = o.avisarA ?? textoAOrigen(plan.avisar)
+  const avisarA = quien && plan.avisar === SIN_AVISO ? { ...quien, sinAviso: true as const } : quien
   const sub = await delegar({
     nombre: plan.nombre, harness: plan.harness, encargo: plan.encargo, cwd: plan.cwd,
     ...(plan.modelo ? { modelo: plan.modelo } : {}), ...(plan.esfuerzo ? { esfuerzo: plan.esfuerzo } : {}),

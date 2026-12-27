@@ -1,3 +1,5 @@
+import { adjuntarMisiones } from '@/lib/cabina/misiones-taller'
+import { dirConfigArbrain } from '@/lib/rutas-instalacion'
 import { planningOwner, planningError, checkMutationOrigin } from '@/lib/planning/server'
 import { getSchedulerUrl, CLAUDECLAW_TOKEN } from '@/lib/claudeclaw'
 import { sinRespuestaDelServidor } from '@/lib/edicion'
@@ -13,6 +15,7 @@ import { tr } from '@/shared/i18n'
 // «salida» = la salida de un subagente interno o comando en segundo plano de Levy;
 // «actividad» (7 oct) = lo que hace un subagente sin pantalla, leído de su bitácora desde un offset (agente, desde, turno).
 // «masterclass» (7 oct) = la fuente única de la masterclass del 17 oct, leída del repo del Studio.
+// «trabajos?ligero=1» (14 dic) = solo lo que decide estado, para los sondeos del chat (agent-server cabina/trabajos-ligero.ts).
 // con el mismo bearer que ya usa la planificación.
 
 export const runtime = 'nodejs'
@@ -29,11 +32,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ que:
     const q = new URL(request.url).searchParams
     const res = await fetch(`${await getSchedulerUrl()}/cabina`, {
       method: 'POST', headers: { Authorization: `Bearer ${CLAUDECLAW_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ que, conTexto: q.get('texto') === '1', lineas: Number(q.get('lineas')) || undefined, ...(que === 'servidores' ? { ahora: q.get('ahora') === '1' } : {}), ...(que === 'memoria' && q.get('leer') ? { leer: q.get('leer')!.slice(0, 300) } : {}), ...(que === 'contexto' ? { conversacion: q.get('conversacion')?.slice(0, 80) || undefined, medir: q.get('medir') === '1' } : {}), ...(que === 'salida' ? { tarea: (q.get('tarea') ?? '').slice(0, 120) } : {}), ...(que === 'actividad' ? actividad(q) : {}) }),
+      body: JSON.stringify({ que, conTexto: q.get('texto') === '1', lineas: Number(q.get('lineas')) || undefined, ...(que === 'trabajos' && q.get('ligero') === '1' ? { ligero: true } : {}), ...(que === 'servidores' ? { ahora: q.get('ahora') === '1' } : {}), ...(que === 'memoria' && q.get('leer') ? { leer: q.get('leer')!.slice(0, 300) } : {}), ...(que === 'contexto' ? { conversacion: q.get('conversacion')?.slice(0, 80) || undefined, medir: q.get('medir') === '1' } : {}), ...(que === 'salida' ? { tarea: (q.get('tarea') ?? '').slice(0, 120) } : {}), ...(que === 'actividad' ? actividad(q) : {}) }),
       signal: AbortSignal.timeout(40_000), cache: 'no-store',
     })
     const body = await res.json().catch(() => ({ error: tr(sinRespuestaDelServidor()) }))
-    if (que === 'trabajos' && res.ok) await sinTrabajosAjenos(body, dueno)
+    if (que === 'trabajos' && res.ok) {
+      await sinTrabajosAjenos(body, dueno)
+      // Motores anteriores o sin reparto: la lista de trabajo sigue disponible.
+      try { await adjuntarMisiones(body, dirConfigArbrain(), q.get('ligero') === '1') }
+      catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') body.errorMisiones = true }
+    }
     return Response.json(body, { status: res.status, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) { return planningError(error) }
 }

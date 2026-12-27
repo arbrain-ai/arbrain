@@ -20,14 +20,14 @@
 .acciones { display: flex; gap: 2px; }
 .acciones button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
 .acciones button:hover { background: rgba(var(--brand-rgb), 0.08); color: var(--foreground); }
-.enviar:focus-visible, .acciones button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.enviar:focus-visible, .acciones button:focus-visible { outline: 2px solid var(--ui-acento); outline-offset: -2px; }
 .nota { display: flex; align-items: center; gap: 5px; margin: 4px 0 0; font-size: 11px; color: var(--muted); }
-@media (max-width: 767px) { .acciones button { width: 40px; height: 40px; } .enviar { height: 34px; } }
+@media (max-width: 767px) { .acciones button { width: 44px; height: 44px; } .enviar { height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cola, .estado[data-vivo] { animation: none; } }
 
 /* v2 (crítico ronda 4): la fila se viste neutra; su estado lo dice solo el punto (morado en
    curso, oro en pausa) y el botón «Enviar ya». Un acento por elemento. */
-.cola { border-color: var(--border-subtle); background: var(--card); }
+.cola { border-color:var(--ui-filo); background:var(--card); box-shadow:var(--ui-relieve); }
 .cola[data-pausada] { border-color: color-mix(in srgb, var(--l-borde-ambar, var(--gold)) 30%, var(--border-subtle)); background: var(--card); }
 .servidor { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--muted-foreground); }
 .servidor[data-falla] { color: var(--l-tinta-ambar, rgb(var(--gold-rgb))); }

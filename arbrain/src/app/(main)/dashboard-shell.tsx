@@ -12,7 +12,7 @@ import { useAskLevy } from '@/shared/hooks/useAskLevy'
 import { useAnchoBarra, BARRA_MIN, BARRA_MAX } from '@/shared/hooks/useAnchoBarra'
 import { KeyboardShortcutsHelp } from '@/shared/components/KeyboardShortcutsHelp'
 import { VistaUso } from '@/features/uso/VistaUso'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { BotonBarraLateral } from '@/shared/components/BotonBarraLateral'
 import { RouteGuard } from '@/shared/components/RouteGuard'
 import { KeepAliveRouter } from '@/shared/components/KeepAliveRouter'
 import { SyncAutonomo } from '@/shared/components/SyncAutonomo'
@@ -28,7 +28,10 @@ import { AperturaPrimerDia } from '@/features/primer-dia/AperturaPrimerDia'
 
 /** Edición cliente: el freno pide el clic humano en un diálogo (AUDITORIA I8). En la instalación de Daniel no hay endpoint. */
 const EDICION_CLIENTE = esEdicionCliente()
+/** `--zona-*` solo la fijan las pruebas: WebKit de escritorio no deja simular la zona segura de un iPhone. */
+const ZONA_ARRIBA = 'var(--zona-arriba, env(safe-area-inset-top, 0px))'
 import { PanelDerechoShell, recordarSegmentoTaller } from '@/features/cabina/panel/PanelDerecho'
+import { LectorFijo } from '@/features/chat/components/LectorFijo'
 import { FilaPestanas } from '@/features/cabina/panel/FilaPestanas'
 import { esSeccionCompleta, useReabrirEnChat, useVistaTelefono } from '@/features/cabina/panel/telefono-pestanas'
 import { abrirCasa, abrirDia } from '@/features/cabina/panel/Secciones'
@@ -79,7 +82,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search), panel = q.get('panel')
     if (panel !== 'tareas' && panel !== 'taller') return
-    if (panel === 'taller' && q.get('taller')) recordarSegmentoTaller(q.get('taller')!)
+    if (panel === 'taller') recordarSegmentoTaller(q.get('taller') || 'terminales')
     // `&cerebro=1` (/segundo-cerebro, 5 oct 2026): Taller › Memoria abre en «Ver tu cerebro».
     if (q.get('cerebro')) try { localStorage.setItem(LLAVE_PARTE_MEMORIA, 'cerebro') } catch { /* sin almacenamiento */ }
     if (panel === 'tareas') abrirDia()
@@ -282,7 +285,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   // 6 oct 2026 (Daniel: «se ve blanco y el resto sombreado, no son buenas prácticas»): el cajón es una hoja de alto completo
   // que tapa también la cabecera, con esquinas redondeadas del lado abierto y sombra suave, como las hojas de iOS;
   // antes empezaba debajo de la cabecera y era un bloque blanco de canto duro.
-  const cajonMovil = 'fixed left-0 top-0 z-50 flex w-[min(20rem,84vw)] shrink-0 flex-col overflow-hidden rounded-r-[28px] bg-surface pt-[env(safe-area-inset-top,0px)] transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]'
+  const cajonMovil = 'fixed left-0 top-0 z-50 flex w-[min(20rem,calc(var(--ui-zoomed-app-w,100vw)*0.84))] shrink-0 flex-col overflow-hidden rounded-r-[28px] bg-surface pt-[env(safe-area-inset-top,0px)] transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]'
   // La sombra y el filo solo con el cajón abierto: cerrado queda fuera de pantalla, pero su sombra (48 px de desenfoque) se asomaba como un borde gris a la izquierda.
   const cajonAbierto = 'translate-x-0 shadow-[12px_0_48px_-16px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:ring-white/10'
   return (
@@ -302,7 +305,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       style={{
         height: appHeight,
         width: appWidth,
-        paddingTop: 'env(safe-area-inset-top)',
+        paddingTop: ZONA_ARRIBA,
       }}
     >
       {/* Header — solo móvil (incluye landscape de teléfono). Desktop usa sidebar
@@ -311,18 +314,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Franja de la barra de estado (safe-area, PWA black-translucent): mismo color sólido
           que la cabecera del teléfono (c6339bd6), sin el degradado del shell ni vidrio. */}
       {!drawFullscreen && isMobile && (
-        <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-20" style={{ height: 'env(safe-area-inset-top, 0px)', background: 'var(--surface)' }} />
+        <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-20" style={{ height: ZONA_ARRIBA, background: 'var(--surface)' }} />
       )}
       {/* 6 oct 2026 (el dueño: «¿por qué hasta arriba se ve como blur?»): la franja de la barra de estado del teléfono
           mostraba el degradado gris del fondo (.mission-shell, --background) y no el color de la cabecera (--surface).
           Una franja sólida del mismo color la une a la cabecera; el velo del cajón (z-45) sigue tapándola. */}
-      {isMobile && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[44] bg-surface" style={{ height: 'env(safe-area-inset-top, 0px)' }} />}
+      {isMobile && <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[44] bg-surface" style={{ height: ZONA_ARRIBA }} />}
       {!drawFullscreen && isMobile && <Header />}
       {/* Segunda fila (6 oct 2026; siempre visible desde el 10 oct): las pestañas abiertas del panel y el «+». */}
       {!drawFullscreen && isMobile && <FilaPestanas />}
+      {/* El lector (21 dic 2026): segunda cabecera, debajo de la línea que esté puesta. En tableta y escritorio flota (ChatPanel). */}
+      {!drawFullscreen && isMobile && <LectorFijo />}
 
       {/* Body */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div data-columnas-app className="flex-1 flex overflow-hidden relative">
         {/* Gesto: borde izquierdo -> abre el cajón de conversaciones (móvil, sin overlays activos) */}
         {isMobile && !conversationsDrawerOpen && !drawFullscreen && !libraryOpen && !enPestana && (
           <div
@@ -352,19 +357,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           />
         )}
 
-        {/* ESCRITORIO: una sola barra lateral, la de conversaciones. Oculta se vuelve a mostrar con ⌘⇧B, `[` o el asa
-            del borde. Las secciones ya no tienen barra: viven en el «+» del panel, por ruta directa y con Ctrl+1…7. */}
+        {/* ESCRITORIO: una sola barra lateral, la de conversaciones. Se muestra y se esconde con el botón de la esquina
+            superior izquierda (15 dic 2026, como ChatGPT y Claude: el mismo punto con la barra abierta y cerrada, sin mover
+            el ratón), con ⌘⇧B, `[` o ⌘⌃H. Las flechas «<» «>» del borde se quitaron ese día (el dueño: «ese no me gusta»).
+            Las secciones no tienen barra: viven en el «+» del panel, por ruta directa y con Ctrl+1…7.
+            Dentro de [data-oculta-enfoque]: al ampliar el panel, los semáforos pasan a la tira de pestañas. */}
         <div className="contents" data-oculta-enfoque>
 
+        {/* Cerrada: el gemelo flota justo donde queda el de la fila de «+ Crear» (globals.css). En el chat cae a la izquierda de su cabecera, que está vacía (Levy va al centro). */}
         {!isMobile && !drawFullscreen && !verConversaciones && (
-          <button
-            onClick={() => useBarras.getState().alternarConversaciones()}
-            className="solo-escritorio icon-btn absolute left-1 top-1/2 z-30 flex size-7 -translate-y-1/2"
-            title={tr('Mostrar las conversaciones (⌘⇧B)')}
-            aria-label={tr('Mostrar las conversaciones')}
-          >
-            <ChevronRight size={14} />
-          </button>
+          <BotonBarraLateral abierta={false} className="solo-escritorio absolute left-3 top-3 z-30" />
         )}
 
         {!isMobile && !drawFullscreen && verConversaciones && (
@@ -373,8 +375,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             className={`solo-escritorio relative z-10 flex shrink-0 flex-col overflow-visible border-r border-border-subtle bg-surface/90 shadow-depth-rest-soft backdrop-blur-xl ${barra.arrastrando ? '' : 'transition-[width] duration-300 ease-in-out'}`}
             style={{ height: alturaEscritorio, width: barra.ancho }}
           >
-            {/* Divisor para cambiar el ancho, como el del panel derecho. Hijo directo del aside (el hook mide
-                su padre). Debajo del botón de esconder (z-20) para que ese siga a mano. */}
+            {/* Divisor para cambiar el ancho, como el del panel derecho. Hijo directo del aside (el hook mide su padre). */}
             <div
               role="separator" aria-orientation="vertical" tabIndex={0}
               aria-label={tr('Cambiar el ancho de la columna de conversaciones')} aria-valuenow={barra.ancho} aria-valuemin={BARRA_MIN} aria-valuemax={BARRA_MAX}
@@ -384,15 +385,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             >
               <span className={`absolute left-1 top-0 bottom-0 w-0.5 transition-colors ${barra.arrastrando ? 'bg-brand/55' : 'bg-transparent group-hover/divisor:bg-brand/55 group-focus-visible/divisor:bg-brand/55'}`} aria-hidden />
             </div>
-            <button
-              onClick={() => useBarras.getState().alternarConversaciones()}
-              className="icon-btn absolute -right-3 top-1/2 z-20 flex size-7 -translate-y-1/2"
-              title={tr('Esconder las conversaciones')}
-              aria-label={tr('Esconder las conversaciones')}
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <ColumnaConversaciones />
+            <ColumnaConversaciones boton={<BotonBarraLateral abierta />} />
           </aside>
         )}
 
@@ -408,7 +401,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               className={`${conversationsDrawerOpen ? cajonAbierto : '-translate-x-full'} ${cajonMovil}`}
               style={{ height: 'var(--app-h, var(--ui-zoomed-app-h, 100dvh))' }}
             >
-              <ColumnaConversaciones tactil onElegir={() => { closeConversationsDrawer(); useLayoutStore.getState().setPanelDerecho(false) }} />
+              {/* El gemelo del botón de la cabecera (15 dic 2026): abierto el cajón tapa la cabecera; el botón queda en el mismo punto y lo cierra. */}
+              <ColumnaConversaciones tactil boton={<BotonBarraLateral abierta tactil />} onElegir={() => { closeConversationsDrawer(); useLayoutStore.getState().setPanelDerecho(false) }} />
             </aside>
           </>
         )}

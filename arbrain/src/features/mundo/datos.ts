@@ -17,6 +17,11 @@ export interface Manifiesto {
   vectores?: Partial<Record<NombreVector, CapaVector>>
   glifos?: string
   historia?: { rango: [number, number]; url: string; propiedades?: string; fuente: string; indice?: string }
+  /**
+   * La historia larga (17 dic 2026): Cliopatria de 1000 a. C. a 1885, un archivo por tramo (`url` con `{desde}`), su índice
+   * de tramos y la capa reconstruida por Arbrain dentro de los mismos archivos. Años astronómicos (0 = 1 a. C.).
+   */
+  historia_larga?: { rango: [number, number]; costura: number; url: string; indice: string; fuente: string; fuentes_extra: string[]; reconstruidas: number }
 }
 
 export const URL_MANIFIESTO = '/api/mundo/manifiesto.json'
@@ -36,6 +41,8 @@ export async function leerManifiesto(senal?: AbortSignal): Promise<{ manifiesto:
 
 const esTexto = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 const esAnio = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 3000
+/** Un año astronómico de la historia larga (puede ser negativo: −1000 = 1001 a. C.). */
+const esAnioLargo = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > -10_000 && v < 3000
 
 /** Lo que llegó, filtrado a la forma del contrato: una capa a medias se ignora en lugar de tumbar el globo. */
 export function normalizarManifiesto(crudo: unknown): Manifiesto | null {
@@ -65,6 +72,15 @@ export function normalizarManifiesto(crudo: unknown): Manifiesto | null {
   const h = o.historia as Record<string, unknown> | undefined
   if (h && esTexto(h.url) && Array.isArray(h.rango) && esAnio(h.rango[0]) && esAnio(h.rango[1]) && h.rango[0] <= h.rango[1])
     m.historia = { rango: [h.rango[0], h.rango[1]], url: h.url, propiedades: esTexto(h.propiedades) ? h.propiedades : undefined, fuente: String(h.fuente ?? ''), indice: esTexto(h.indice) ? h.indice : undefined }
+  const hl = o.historia_larga as Record<string, unknown> | undefined
+  if (hl && esTexto(hl.url) && hl.url.includes('{desde}') && esTexto(hl.indice) && Array.isArray(hl.rango) && esAnioLargo(hl.rango[0]) && esAnioLargo(hl.rango[1]) && hl.rango[0] <= hl.rango[1]) {
+    const rec = hl.reconstruccion as Record<string, unknown> | undefined
+    m.historia_larga = {
+      rango: [hl.rango[0], hl.rango[1]], costura: esAnio(hl.costura) ? hl.costura : hl.rango[1] + 1, url: hl.url, indice: hl.indice,
+      fuente: String(hl.fuente ?? ''), fuentes_extra: Array.isArray(hl.fuentes_extra) ? hl.fuentes_extra.filter(esTexto) : [],
+      reconstruidas: typeof rec?.tramos === 'number' ? rec.tramos : 0,
+    }
+  }
   return m
 }
 
@@ -77,6 +93,8 @@ export function absoluta(url: string, origen = typeof location !== 'undefined' ?
 }
 
 export const urlHistoria = (m: Manifiesto, anio: number) => m.historia ? m.historia.url.replace('{anio}', String(anio)) : null
+/** El archivo de un tramo de la historia larga (por el año en que empieza). */
+export const urlTramo = (m: Manifiesto, desde: number) => m.historia_larga ? m.historia_larga.url.replace('{desde}', String(desde)) : null
 
 /** Qué falta del manifiesto, en palabras (para el aviso de «llegando…»). */
 export function faltantes(m: Manifiesto | null): string[] {
@@ -91,16 +109,24 @@ export function faltantes(m: Manifiesto | null): string[] {
   return f
 }
 
-/** Las atribuciones visibles, sin repetir, en el orden: la foto (piel satélite), relieve, mapa de hoy, historia. */
-export function atribuciones(m: Manifiesto | null, conHistoria: boolean, piel: 'noche' | 'satelite' | 'papel' = 'noche'): { id: string; texto: string; corto: string; url: string; licencia: string }[] {
+/**
+ * Las atribuciones visibles, sin repetir, en el orden: la foto (piel satélite), relieve, mapa de hoy, historia. `historia`:
+ * true o 'corta' = CShapes; 'larga' = Cliopatria, Wikidata y (si el tramo la trae) la capa reconstruida.
+ */
+export function atribuciones(m: Manifiesto | null, historia: boolean | 'corta' | 'larga', piel: 'noche' | 'satelite' | 'papel' = 'noche', conReconstruida = false): { id: string; texto: string; corto: string; url: string; licencia: string }[] {
   if (!m) return []
-  const ids = [piel === 'satelite' ? m.satelite?.fuente : undefined, m.relieve?.fuente, m.vectores?.paises?.fuente, m.vectores?.costas?.fuente, m.vectores?.rios?.fuente, m.vectores?.ciudades?.fuente, conHistoria ? m.historia?.fuente : undefined]
+  const larga = historia === 'larga' && m.historia_larga
+    ? [m.historia_larga.fuente, ...m.historia_larga.fuentes_extra.filter(f => f !== 'arbrain-reconstruccion' || conReconstruida)]
+    : []
+  const corta = historia === true || historia === 'corta' ? [m.historia?.fuente] : []
+  const ids = [piel === 'satelite' ? m.satelite?.fuente : undefined, m.relieve?.fuente, m.vectores?.paises?.fuente, m.vectores?.costas?.fuente, m.vectores?.rios?.fuente, m.vectores?.ciudades?.fuente, ...corta, ...larga]
   const vistos = new Set<string>(), out: { id: string; texto: string; corto: string; url: string; licencia: string }[] = []
   for (const id of ids) {
     if (!id || vistos.has(id) || !m.fuentes[id]) continue
     vistos.add(id); const f = m.fuentes[id]
     // `corto`: el nombre sin su paréntesis («Natural Earth 1:10m», «CShapes 2.0»), para la línea siempre visible.
-    out.push({ id, texto: f.atribucion || f.nombre, corto: (f.nombre || f.atribucion).split(' (')[0].split(',')[0].trim(), url: f.url, licencia: f.licencia })
+    // La capa reconstruida se nombra corto («Arbrain»): en el panel de 520 px la línea de fuentes cabe en un renglón.
+    out.push({ id, texto: f.atribucion || f.nombre, corto: id === 'arbrain-reconstruccion' ? 'Arbrain' : (f.nombre || f.atribucion).split(' (')[0].split(',')[0].trim(), url: f.url, licencia: f.licencia })
   }
   return out
 }
@@ -132,8 +158,8 @@ export function leerGeo(url: string): Promise<Geo | null> {
       return j && Array.isArray(j.features) ? j : null
     }).catch(() => { cache.delete(url); return null })
     cache.set(url, p)
-    // Un año pesa ~1 MB: la historia se recorre (y se reproduce) sin que la memoria crezca sin tope.
-    const anios = [...cache.keys()].filter(k => k.includes('/historia/'))
+    // Un año (o un tramo) pesa ~1 MB: la historia se recorre (y se reproduce) sin que la memoria crezca sin tope.
+    const anios = [...cache.keys()].filter(k => k.includes('/historia/') || k.includes('/historia-larga/'))
     if (anios.length > 8) cache.delete(anios[0])
   }
   return p

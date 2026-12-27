@@ -237,7 +237,7 @@ export function VisorWord({ url, archivo, ruta, hash, bytes, grande, descarga }:
   const progreso = useProgreso(caja, estado === 'listo')
   const estiloHighlight = useMemo(() => `::highlight(${nombreH}){background:rgba(255,214,10,.5);color:inherit}::highlight(${nombreH}a){background:rgba(255,145,1,.85);color:#1a1208}`, [nombreH])
 
-  return <div ref={raiz} className={w.word} data-grande={grande || undefined} data-indice={mostrarIndice || undefined} onKeyDown={alTeclado}>
+  return <div ref={raiz} className={w.word} data-grande={grande || undefined} data-visor-lleno={grande || undefined} data-indice={mostrarIndice || undefined} onKeyDown={alTeclado}>
     <style>{estiloHighlight}</style>
     <div className={w.barra} role="toolbar" aria-label={tr('Controles del documento')}>
       <button type="button" className={v.icono} aria-pressed={mostrarIndice} disabled={titulos.length < 2} aria-label={tr('Índice')} title={titulos.length < 2 ? tr('Este documento no trae títulos') : tr('Índice')} onClick={() => setIndice(!mostrarIndice)}><ListTree size={15} aria-hidden /></button>

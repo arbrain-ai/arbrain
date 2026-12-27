@@ -58,6 +58,22 @@ describe('persisted chat envelope execution', () => {
     await executeChatJob(t.journal, t.record, () => {}, new AbortController().signal)
     expect(f.codex.mock.calls[0][9]).toEqual(codexSelection)
   })
+  it('Codex en la edición del alumno: la conversación viaja para la decisión tardía, y nada de delegar ni del relevo del dueño', async () => {
+    const codexSelection = { model: 'gpt-6-astra', effort: 'high', serviceTier: 'default' }
+    const turnoDe = async (edicion: string) => {
+      vi.stubEnv('ARBRAIN_EDICION', edicion); f.codex.mockClear()
+      db.close(); db = new Database(':memory:')
+      const t = turn('codex', { codexSelection })
+      await executeChatJob(t.journal, t.record, () => {}, new AbortController().signal)
+      return f.codex.mock.calls[0][12]
+    }
+    try {
+      expect(await turnoDe('cliente')).toEqual({ conversacion: { owner: 'owner', account: 'codex', conversationId: 'chat' } })
+      const original = await turnoDe('original')
+      expect(original).toMatchObject({ origen: { owner: 'owner', account: 'codex', conversationId: 'chat', turnoOrigen: 'turn' } })
+      expect(original).not.toHaveProperty('conversacion')
+    } finally { vi.unstubAllEnvs() }
+  })
   it('starts a fresh Claude process for first-message edits and journals late observations', async () => {
     f.getSession.mockReturnValue('old-claude-thread')
     f.rewind.mockResolvedValueOnce({ found: true, checkpointUuid: undefined })
@@ -219,5 +235,33 @@ describe('slash commands llegan al CLI empezando con «/» (19 oct 2026, «/comp
     expect(esSlashCommand('hola /compact')).toBe(false)
     expect(esSlashCommand('/compact')).toBe(true)
     expect(esSlashCommand('/plugin:skill a b')).toBe(true)
+  })
+})
+
+describe('turno estilo T3 (15 dic 2026): cada bloque de texto es su paso y su párrafo', () => {
+  it('el snapshot guarda los textos intermedios en orden y el texto vivo no pega dos bloques', async () => {
+    const t = turn('default')
+    let vivo: { text: string } | undefined
+    f.events = [
+      { type: 'init', sessionId: 's' },
+      { type: 'text_delta', text: 'Ahora lo ' }, { type: 'text_delta', text: 'configuro.' },
+      { type: 'tool_start', toolName: 'Bash', toolId: 't1' }, { type: 'tool_done', toolId: 't1' },
+      { type: 'text_delta', text: 'Lo configuro: listo.' },
+      { type: 'tool_start', toolName: 'Read', toolId: 't2' },
+      { type: 'text_delta', text: 'Quedó.' },
+      // Una pregunta fuerza la copia del snapshot vivo: así se ve el texto acumulado antes del resultado.
+      { type: 'ask_user_question', requestId: 'q', questions: [] }, { type: 'question_resolved', requestId: 'q', outcome: 'answered' },
+      { type: 'result', text: 'Quedó.', terminalReason: 'completed' },
+    ]
+    const result = await executeChatJob(t.journal, t.record, (e, snap) => { if ((e as { type: string }).type === 'ask_user_question') vivo = snap as { text: string } }, new AbortController().signal)
+    // «Ahora lo configuro.Lo configuro: …» (bug del 15 dic): cada bloque nuevo abre párrafo.
+    expect(vivo?.text).toBe('Ahora lo configuro.\n\nLo configuro: listo.\n\nQuedó.')
+    const snap = result.snapshot as { text: string; cronologia: unknown[] }
+    expect(snap.text).toBe('Quedó.')
+    expect(snap.cronologia).toEqual([
+      { tipo: 'texto', texto: 'Ahora lo configuro.' }, { tipo: 'herramienta', toolId: 't1' },
+      { tipo: 'texto', texto: 'Lo configuro: listo.' }, { tipo: 'herramienta', toolId: 't2' },
+      { tipo: 'texto', texto: 'Quedó.' },
+    ])
   })
 })

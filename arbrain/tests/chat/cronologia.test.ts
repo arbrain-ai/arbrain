@@ -4,7 +4,7 @@ import { anotarHerramienta, anotarPensamiento, lineaDeTiempo, type PasoCronologi
 import { snapshotMessage } from '../../src/features/chat/lib/durable-recovery'
 import type { ToolCall } from '../../src/features/chat/hooks/useChat'
 
-const resumen = (tramos: Tramo[]) => tramos.map(t => t.tipo === 'pensamiento' ? `P:${t.texto}` : `H:${t.grupos.map(g => g.etiqueta + (g.cuenta ? ` · ${g.cuenta}` : '')).join(' | ')}`)
+const resumen = (tramos: Tramo[]) => tramos.map(t => t.tipo === 'pensamiento' ? `P:${t.texto}` : t.tipo === 'texto' ? `T:${t.texto}` : `H:${t.grupos.map(g => g.etiqueta + (g.cuenta ? ` · ${g.cuenta}` : '')).join(' | ')}`)
 const bash = (toolId: string, command: string): [ToolCall, string] => [{ toolId, toolName: 'Bash', status: 'done' }, JSON.stringify({ command })]
 
 /** Lo que hacen useChat y el servidor al llegar los eventos, en orden. */

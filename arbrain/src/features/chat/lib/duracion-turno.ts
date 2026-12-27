@@ -52,3 +52,15 @@ export function etiquetaTrabajo(msg: MensajeConTiempo): string | null {
   if (!valido(ms) || ms < UMBRAL_MS) return null
   return tr('Trabajó {duracion}', { duracion: duracionLegible(ms) })
 }
+
+/**
+ * El renglón que pliega el trabajo del turno terminado (15 dic 2026, estilo T3): «Trabajó 3 min 12 s ›»; sin duración
+ * del motor, «Trabajó ›». Detenido a mano: «Se detuvo tras 40 s ›». Aquí no hay umbral: el renglón siempre dice algo.
+ */
+export function etiquetaPliegue(msg: MensajeConTiempo & { terminalStatus?: string }): string {
+  const ms = msg.usage?.durationMs
+  const detenido = msg.terminalStatus === 'interrupted'
+  if (!valido(ms)) return detenido ? tr('Se detuvo') : tr('Trabajó')
+  const duracion = duracionLegible(ms)
+  return detenido ? tr('Se detuvo tras {duracion}', { duracion }) : tr('Trabajó {duracion}', { duracion })
+}

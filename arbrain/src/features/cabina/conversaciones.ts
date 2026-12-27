@@ -12,9 +12,9 @@ import { useFuente } from './datos'
 import { sinTitulo, tituloDe, tituloLimpio } from './internas-por-conversacion'
 
 /** La conversación abierta en el chat. Fuera de /chat no hay «esta conversación». */
-export function useConversacionActiva(): string | null {
+export function useConversacionActiva(sinSeleccion: string | null = null): string | null {
   const activaId = useRecientesStore(s => s.activaId)
-  return usePathname() === '/chat' ? activaId : null
+  return usePathname() === '/chat' ? activaId ?? sinSeleccion : null
 }
 
 /**

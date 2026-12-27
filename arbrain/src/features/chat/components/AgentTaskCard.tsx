@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, GitBranch, SquareTerminal, Workflow, CircleDot, X, Square } from 'lucide-react'
 import type { AgentTask } from '../hooks/useChat'
 import { useFuente } from '@/features/cabina/datos'
-import { urlPanel } from '@/features/cabina/panel/datos'
+import { urlPanelLigero } from '@/features/cabina/panel/datos'
 import type { Trabajos } from '@/features/cabina/trabajos-modelo'
 import { abrirTallerDelPanel } from '../lib/abrir-taller'
 import {
@@ -85,9 +85,9 @@ export function AgentTaskCards({ tasks, soloVivas = false }: { tasks: AgentTask[
   const ahora = Date.now()
   for (const t of tasks) if (!vistas.current.has(t.taskId)) vistas.current.set(t.taskId, ahora)
 
-  // Solo se lee el panel mientras el chat cree que algo corre: es la MISMA lectura que usa el
-  // panel (una sola petición compartida), y confirma o desmiente el «trabajando» del hilo.
-  const lectura = useFuente<Trabajos>(tasks.some(esViva) ? urlPanel(false) : null, 4000)
+  // Solo se lee mientras el chat cree que algo corre: la lectura ligera que comparten el punto y la píldora del chat
+  // (14 dic 2026, datos del iPhone); trae estado y nota de cada interna, lo único que confirma o desmiente el «trabajando».
+  const lectura = useFuente<Trabajos>(tasks.some(esViva) ? urlPanelLigero : null, 4000)
   if (!tasks.length) return null
   const todas = reconciliarConPanel(tasks, lectura.data?.internas, lectura.leidoEn, (id) => vistas.current.get(id) ?? ahora)
 
@@ -99,13 +99,12 @@ export function AgentTaskCards({ tasks, soloVivas = false }: { tasks: AgentTask[
   const lista = abierto ? [...hechas.filter((t) => faseDeTarea(t) === 'fallo'), ...hechas.filter((t) => faseDeTarea(t) !== 'fallo')] : []
 
   return (
-    // aria-hidden: chrome del turno — iOS Speak Screen solo debe leer la respuesta
-    <div aria-hidden className="flex flex-wrap items-center gap-x-1.5 my-1.5 max-md:my-0" data-tts-exclude>
+    // El lector de voz usa data-tts-exclude. VoiceOver sí necesita estos botones.
+    <div className="flex flex-wrap items-center gap-x-1.5 my-1.5 max-md:my-0" data-tts-exclude>
       {vivas.length > 0 && (
         <button type="button" onClick={abrirTallerDelPanel} title={tr('Verlos en el Taller')} className={BOTON}>
-          {/* 28 oct 2026: la pastilla morada de antes, con punto quieto en vez del giro. */}
           <span className={`${PASTILLA} bg-brand/10 border-brand/25 text-brand-ink group-hover:border-brand/45`}>
-            <span className="size-1.5 rounded-full bg-brand shrink-0" aria-hidden />
+            <span className={`size-1.5 rounded-full shrink-0 ${vivas.some(t => claseDeTarea(t) === 'subagente') ? 'bg-[var(--actividad-agente)]' : 'bg-brand'}`} aria-hidden />
             {tr(textoVivas(vivas))}
             <ChevronRight size={10} className="shrink-0" />
           </span>

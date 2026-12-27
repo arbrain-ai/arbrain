@@ -47,7 +47,7 @@ export function PanelSinFiltro() {
     <div className="space-y-4">
       <section className={`rounded-2xl border p-4 ${guardada ? 'border-border-subtle bg-surface/70' : 'border-error/35 bg-error/[0.05]'}`} aria-label={tr('Sin filtro, llave de abliteration.ai')}>
         <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-          <KeyRound className="size-4 text-error" aria-hidden /> DeepSeek V4.1 Flash · abliterated
+          <KeyRound className="size-4 text-error" aria-hidden /> DeepSeek V4.1 Flash 1214 Uncensored
           <span className="rounded-full bg-error/12 px-2 py-0.5 text-[11px] font-medium text-error">{tr('sin filtro · no es Claude')}</span>
         </h3>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
@@ -79,7 +79,7 @@ export function PanelSinFiltro() {
               <li className="flex gap-2"><Paso n={2} /><span>{tr('Si tu cuenta no tiene saldo, carga crédito en su sección de facturación. Se cobra por uso; no hay mensualidad.')}</span></li>
               <li className="flex gap-2"><Paso n={3} /><span>{tr('Entra a «API keys», crea una llave nueva y ponle de nombre «Arbrain».')}</span></li>
               <li className="flex gap-2"><Paso n={4} /><span>{tr('Cópiala completa y pégala aquí abajo. Empieza con «ak_». Pégala solo aquí: nunca en el chat.')}</span></li>
-              <li className="flex gap-2"><Paso n={5} /><span>{tr('Al guardarla, tu Arbrain se reinicia unos segundos. Luego, en el chat, abre el selector de modelo y elige «DeepSeek V4.1 Flash · abliterated».')}</span></li>
+              <li className="flex gap-2"><Paso n={5} /><span>{tr('Al guardarla, tu Arbrain se reinicia unos segundos. Luego, en el chat, abre el selector de modelo y elige «DeepSeek V4.1 Flash 1214 Uncensored».')}</span></li>
             </ol>
             <CampoLlave onError={setError} onGuardada={(e) => void alGuardar(e)} />
           </>
@@ -109,7 +109,7 @@ function ComoUsarlo() {
       <p className="flex items-center gap-2 font-medium text-foreground/90"><MessageSquare className="size-3.5" aria-hidden /> {tr('Cómo usarlo')}</p>
       <ol className="mt-1.5 list-decimal space-y-1 pl-5">
         <li>{tr('En el chat, toca el selector de modelo (abajo, junto al «+»).')}</li>
-        <li>{tr('Elige «DeepSeek V4.1 Flash · abliterated»: se abre una conversación nueva.')}</li>
+        <li>{tr('Elige «DeepSeek V4.1 Flash 1214 Uncensored»: se abre una conversación nueva.')}</li>
         <li>{tr('Mientras estés en él, el selector se ve como una píldora roja. Para volver a Claude, elige otro modelo.')}</li>
       </ol>
     </div>

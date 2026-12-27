@@ -6,20 +6,27 @@
  * presionada la levanta: soltarla quieta ofrece «Cerrar», arrastrarla a los lados la acomoda; la que se ve lleva una × sutil.
  * 10 oct 2026 (Daniel: «una sola lógica en todo el teléfono»): se ve SIEMPRE fuera del chat, en cualquier pestaña o sección,
  * con todas las pestañas abiertas, el Taller incluido. En el chat no (corrección de la misma noche).
+ * 20 dic 2026 (Daniel: «una sola línea de navegación en vez de repetir título y pestaña»): es la ÚNICA línea fuera del
+ * chat. La cabecera de arriba, que repetía el nombre de la pestaña, se fue; su cajón (izquierda) y su regreso a Levy
+ * (derecha) viven aquí, en los mismos extremos. La pestaña elegida ya dice dónde estás.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePathname } from 'next/navigation'
-import { Bookmark, BookmarkCheck, Hammer, X } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { Bookmark, BookmarkCheck, Bot, FolderTree, Hammer, X } from 'lucide-react'
+import { useLayoutStore } from '@/shared/stores/layout-store'
+import { BotonBarraLateral } from '@/shared/components/BotonBarraLateral'
+import { useAvisosSinLeer } from '@/shared/components/Header'
 import { aFijo, zoomUI } from '@/shared/lib/zoom-ui'
 import { clavesDe, guardable, usePanelFijadas, type Fijada } from './fijadas'
 import { desplazamientos } from './arrastre-geom'
 import { destinoEnFila, indiceParaReordenar, velocidadAutoScroll } from './fila-arrastre'
 import { useGuardado } from './archivero'
-import { IconoVista, MenuSecciones } from './Secciones'
+import { IconoPestana, MenuSecciones } from './Secciones'
 import { nombrePestana } from './nombre-pestana'
+import { pedirSegmentoTaller } from './taller-segmento'
 import { TALLER } from './pestanas-fuera'
-import { LARGA_MOVIMIENTO, LARGA_MS, useVistaTelefono, verPestanaEnTelefono, volverALevy } from './telefono-pestanas'
+import { LARGA_MOVIMIENTO, LARGA_MS, tocarAgente, useVistaTelefono, verPestanaEnTelefono, volverALevy } from './telefono-pestanas'
 import s from './panel.module.css'
 import f from './fila-pestanas.module.css'
 import { tr } from '@/shared/i18n'
@@ -32,6 +39,9 @@ export function cerrarPestanaEnTelefono(clave: string, estabaViendola: boolean) 
 
 export function FilaPestanas() {
   const pathname = usePathname()
+  const router = useRouter()
+  const { conversationsDrawerOpen, toggleDrawSidebar } = useLayoutStore()
+  const sinLeer = useAvisosSinLeer()
   const { vista, claves, fijadas } = useVistaTelefono()
   const ancladas = usePanelFijadas(st => st.ancladas)
   const tiraRef = useRef<HTMLElement>(null)
@@ -128,10 +138,13 @@ export function FilaPestanas() {
   const alTocar = (clave: string) => (e: React.MouseEvent) => {
     // El toque que cierra una pulsación larga (menú o arrastre) no abre la pestaña.
     if (largo.current?.disparado) { largo.current = null; e.preventDefault(); return }
+    if (clave === TALLER) pedirSegmentoTaller('terminales')
     verPestanaEnTelefono(clave)
   }
 
-  return <div className="relative z-10 flex h-10 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface pl-2.5 pr-2" data-fila-pestanas>
+  return <div className="relative z-10 flex h-11 shrink-0 items-center gap-0.5 border-b border-border-subtle bg-surface px-1" data-fila-pestanas>
+    <BotonBarraLateral abierta={conversationsDrawerOpen} tactil avisos={sinLeer} className={f.extremo} />
+    {pathname.startsWith('/draw3') && <button onClick={toggleDrawSidebar} className={`icon-btn ${f.extremo}`} title={tr('Páginas y carpetas')} aria-label={tr('Páginas y carpetas')}><FolderTree size={18} aria-hidden /></button>}
     <nav ref={tiraRef} className={f.tira} role="tablist" aria-label={tr('Pestañas abiertas')}>
       {claves.map(clave => {
         const fijada = fijadas.find(x => x.id === clave)
@@ -145,7 +158,7 @@ export function FilaPestanas() {
           aria-selected={activa === clave} aria-label={anclada ? tr('{nombre} (fijada)', { nombre }) : undefined}
           onPointerDown={alBajar(clave)} onPointerMove={alMover} onPointerUp={alSoltar(clave)} onPointerCancel={alAnular} onPointerLeave={alSalir}
           onClick={alTocar(clave)} onContextMenu={e => e.preventDefault()}>
-          {clave === TALLER ? <Hammer size={13} aria-hidden /> : <IconoVista vista={fijada!.input.vista} size={13} />}
+          {clave === TALLER ? <Hammer size={13} aria-hidden /> : <IconoPestana input={fijada!.input} size={13} />}
           <span>{nombre}</span>
         </button>
         {conX && <button className={f.cerrar} aria-label={tr('Cerrar {nombre}', { nombre })} title={tr('Cerrar')}
@@ -154,6 +167,9 @@ export function FilaPestanas() {
       })}
     </nav>
     <div className={f.mas}><MenuSecciones /></div>
+    <button onClick={() => tocarAgente(pathname, url => router.push(url))} title={tr('Volver a Levy')} aria-label={tr('Volver a Levy')} className={`icon-btn ${f.extremo}`} data-boton-agente>
+      <Bot size={18} aria-hidden />
+    </button>
     {menu && <MenuMantener {...menu} fijada={fijadas.find(x => x.id === menu.clave)} onCerrar={() => { cerrarPestanaEnTelefono(menu.clave, activa === menu.clave); setMenu(null) }} onListo={() => setMenu(null)} />}
   </div>
 }

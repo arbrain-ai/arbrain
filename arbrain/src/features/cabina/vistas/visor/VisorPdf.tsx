@@ -15,6 +15,8 @@
  * Motor: pdf.js (worker aparte). Fuentes estándar y mapas de caracteres vienen de /pdfjs/ (public), no de un CDN.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { conectarPinzaPdf } from './pinza-pdf'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { ChevronDown, ChevronUp, Minus, MoveHorizontal, PanelLeft, Plus, Search, Send, X } from 'lucide-react'
 import { BotonAbrirEnApp } from './BotonAbrirEnApp'
@@ -63,7 +65,7 @@ async function leerIndice(doc: PDFDocumentProxy): Promise<Capitulo[]> {
   return indiceUtil(out, doc.numPages) ? out : []
 }
 
-const MIN = 0.25, MAX = 5, MARGEN = 14, ESPACIO = 10, ANCHO_LECTURA = 920
+const MIN = 0.25, MAX = 5, MARGEN = 14, ANCHO_LECTURA = 920
 const LLAVE = (ruta: string) => `arbrain-pdf:${ruta}`
 const acotar = (x: number) => Math.min(MAX, Math.max(MIN, x))
 
@@ -95,6 +97,7 @@ export function VisorPdf({ url, archivo, ruta, grande, descarga }: { url: string
   const [ancho, setAncho] = useState(0)
   const raiz = useRef<HTMLDivElement>(null)
   const caja = useRef<HTMLDivElement>(null)
+  const hojas = useRef<HTMLDivElement>(null)
   const paginas = useRef(new Map<number, HTMLElement>())
   const irA = useRef<number | null>(guardado?.pagina && guardado.pagina > 1 ? guardado.pagina : null)
   const registrar = useCallback((n: number, el: HTMLElement | null) => { if (el) paginas.current.set(n, el); else paginas.current.delete(n) }, [])
@@ -171,6 +174,7 @@ export function VisorPdf({ url, archivo, ruta, grande, descarga }: { url: string
     hilo.current = requestAnimationFrame(() => {
       hilo.current = 0
       const c = caja.current; if (!c) return
+      if (antes.current && c.scrollHeight) antes.current.fraccion = c.scrollTop / c.scrollHeight
       const linea = c.scrollTop + c.clientHeight / 3
       let actual = 1
       for (const [n, el] of paginas.current) if (el.offsetTop <= linea) actual = Math.max(actual, n)
@@ -290,7 +294,15 @@ export function VisorPdf({ url, archivo, ruta, grande, descarga }: { url: string
   }
 
   // ── Zoom y teclado ──
-  const zoom = (f: number) => setModo(escala * f)
+  useLayoutEffect(() => {
+    if (!doc || !caja.current || !hojas.current) return
+    return conectarPinzaPdf(caja.current, hojas.current, escala, acotar, valor => {
+      // Leer las medidas nuevas antes del próximo cuadro, sin saltar al principio.
+      antes.current = null
+      flushSync(() => { setSel(null); setModo(valor) })
+    })
+  }, [doc, escala])
+  const zoom = (f: number) => setModo(acotar(escala * f))
   useEffect(() => { // React registra `wheel` como pasivo: para poder frenar el zoom del navegador se escucha a mano.
     const el = caja.current; if (!el) return
     const al = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setModo(m => acotar((m === 'ancho' ? ajuste : m) * Math.exp(-e.deltaY * 0.01))) } }
@@ -318,7 +330,7 @@ export function VisorPdf({ url, archivo, ruta, grande, descarga }: { url: string
   // Si no se puede pintar, al menos se puede bajar (12 nov 2026): el original abre en la app de PDF del equipo.
   if (error) return <p className={v.aviso} role="alert">{error}<BotonDescargar url={descarga} nombre={archivo} className={v.icono} /></p>
 
-  return <div ref={raiz} className={v.pdf} data-grande={grande || undefined} data-miniaturas={mostrarMiniaturas || undefined}>
+  return <div ref={raiz} className={v.pdf} data-grande={grande || undefined} data-visor-lleno={grande || undefined} data-miniaturas={mostrarMiniaturas || undefined}>
     <div className={v.barraPdf} role="toolbar" aria-label={tr('Controles del PDF')}>
       <button type="button" className={v.icono} aria-pressed={mostrarMiniaturas} aria-label={tr('Miniaturas')} title={tr('Miniaturas')} onClick={() => setMiniaturas(!mostrarMiniaturas)}><PanelLeft size={15} aria-hidden /></button>
       <div className={v.paginaCampo} title={tr('Página')} data-capitulo={capituloPrincipal ? '' : undefined}>
@@ -366,7 +378,9 @@ export function VisorPdf({ url, archivo, ruta, grande, descarga }: { url: string
       <div ref={caja} className={v.paginas} data-papel={papel} tabIndex={0} role="document" aria-label={`PDF ${archivo}`} onScroll={alDesplazar} onKeyDown={alTeclado}
         onMouseUp={leerSeleccion} onKeyUp={e => { if (e.shiftKey) leerSeleccion() }}>
         {!doc && <div className={v.cargandoPdf} aria-busy="true"><span>{tr('Abriendo {archivo}…', { archivo })}</span>{progreso > 0 && progreso < 1 && <i style={{ ['--p' as string]: `${Math.round(progreso * 100)}%` }} />}</div>}
-        {doc && tams.map((t, i) => <PaginaPdf key={i} doc={doc} n={i + 1} tam={t} escala={escala} caja={caja} resaltes={resaltesPor.get(i + 1)} registrar={registrar} />)}
+        {doc && <div ref={hojas} className={v.hojasPdf}>
+          {tams.map((t, i) => <PaginaPdf key={i} doc={doc} n={i + 1} tam={t} escala={escala} caja={caja} resaltes={resaltesPor.get(i + 1)} registrar={registrar} />)}
+        </div>}
       </div>
     </div>
     {sel && <div className={v.seleccion} style={{ left: sel.x, top: sel.y }} onMouseDown={e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault() }}>

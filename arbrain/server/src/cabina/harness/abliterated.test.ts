@@ -33,8 +33,8 @@ describe('abliterated: registro y argv', () => {
     expect(argv.join(' ')).toContain('PreToolUse')
     expect(abliterated.guardia).toBe(true)
   })
-  it('modelo: abliterated-model-large-flash salvo CABINA_MODELO_ABLITERATED (nuestro pod)', () => {
-    expect(abliterated.modeloDefault(() => undefined)).toBe('abliterated-model-large-flash')
+  it('modelo: abliterated-model-large-flash-v2 salvo CABINA_MODELO_ABLITERATED (nuestro pod)', () => {
+    expect(abliterated.modeloDefault(() => undefined)).toBe('abliterated-model-large-flash-v2')
     expect(abliterated.modeloDefault(k => k === 'CABINA_MODELO_ABLITERATED' ? 'DeepSeek-V4.1-Flash-1017-abliterated' : undefined)).toBe('DeepSeek-V4.1-Flash-1017-abliterated')
     expect(abliterated.modeloOk('DeepSeek-V4.1-Flash-1017-abliterated')).toBe(true)
   })
@@ -82,10 +82,23 @@ describe('abliterated: entorno (dos destinos, el login de Anthropic nunca viaja)
     expect(entornoFaltante(claude, {}, {})).toEqual([])
   })
   it('la terminal interactiva no escribe el secreto en el comando', () => {
-    const cmd = comandoInteractivo(abliterated, '/opt/homebrew/bin/claude', 'u-1', 'abliterated-model-large-flash', { ABLITERATION_AI_API_KEY: 'ak_secreto' }, { rutaEnv: '/r/.env', script: '/s/con-entorno.sh' })
+    const cmd = comandoInteractivo(abliterated, '/opt/homebrew/bin/claude', 'u-1', 'abliterated-model-large-flash-v2', { ABLITERATION_AI_API_KEY: 'ak_secreto' }, { rutaEnv: '/r/.env', script: '/s/con-entorno.sh' })
     expect(cmd).not.toContain('ak_secreto')
     expect(cmd).toContain('ANTHROPIC_AUTH_TOKEN=ABLITERATION_AI_API_KEY')
     expect(cmd).toContain(`ANTHROPIC_BASE_URL=${ABLITERATION_AI}`)
     expect(cmd).not.toContain('--effort')
+  })
+})
+
+describe('ventana real del modelo (15 dic 2026: el medidor decía 200K)', () => {
+  it('declara 1M al CLI, que no reconoce el modelo, y deja que el .env lo ajuste', () => {
+    const env = CONFIG_ABLITERATED && abliterated.entorno!
+    const resuelto = (k: string, fuente: (n: string) => string | undefined) => {
+      const d = (env as Record<string, { fuentes?: string[]; valor?: string }>)[k]
+      for (const f of d.fuentes ?? []) { const v = fuente(f); if (v) return v }
+      return d.valor
+    }
+    expect(resuelto('CLAUDE_CODE_MAX_CONTEXT_TOKENS', () => undefined)).toBe('1000000')
+    expect(resuelto('CLAUDE_CODE_MAX_CONTEXT_TOKENS', k => k === 'ABLITERATED_CONTEXT_TOKENS' ? '262144' : undefined)).toBe('262144')
   })
 })

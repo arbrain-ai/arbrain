@@ -37,8 +37,8 @@ Commands:
 
 Examples:
   npx tsx src/schedule-cli.ts list
-  npx tsx src/schedule-cli.ts create "Di hola" "* * * * *" 8172633951
-  npx tsx src/schedule-cli.ts create "Reporte" "0 9 * * *" -1003884558347 3
+  npx tsx src/schedule-cli.ts create "Di hola" "* * * * *" 123456789
+  npx tsx src/schedule-cli.ts create "Reporte" "0 9 * * *" -1001234567890 3
   npx tsx src/schedule-cli.ts delete my-task-id
   npx tsx src/schedule-cli.ts pause my-task-id
   npx tsx src/schedule-cli.ts resume my-task-id

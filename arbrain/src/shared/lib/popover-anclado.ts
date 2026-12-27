@@ -7,6 +7,8 @@
 // `max-height`, `width` y hasta `vh` del popover se multiplican por el zoom. Mezclar las dos escalas fue el corte del
 // 1 nov (docs/builds/popovers-composer-2026-11-01/REPORTE.md): quien llama divide entre el zoom antes de entrar aquí.
 
+import { aFijo } from './zoom-ui'
+
 export const MARGEN = 8
 export const SEPARACION = 6
 /** Debajo de este ancho visible (px CSS) el popover es hoja inferior (teléfono). */
@@ -29,8 +31,8 @@ export interface OpcionesColocar {
   altoMax?: number
   /** En teléfono, hoja inferior con velo. Los comandos no: se escriben con la hoja abierta. */
   hojaEnMovil?: boolean
-  /** Borde del ancla con el que se alinea: 'inicio' (izquierdo) o 'fin' (derecho). */
-  alinear?: 'inicio' | 'fin'
+  /** Alinear con el inicio, el final o el centro del ancla, hasta el margen visible. */
+  alinear?: 'inicio' | 'fin' | 'centro'
 }
 
 export type Colocacion =
@@ -60,8 +62,11 @@ export function colocarPopover(ancla: Caja | null, vista: Vista, op: OpcionesCol
   const a = ancla ?? { top: v.bottom - 16, bottom: v.bottom - 16, left: v.left + 16, right: v.left + 16 }
   const deseado = op.ancho === 'ancla' ? a.right - a.left : op.ancho
   const width = Math.max(0, Math.floor(Math.min(deseado, anchoVisible - 2 * MARGEN)))
-  const desde = op.alinear === 'fin' ? a.right - width : a.left
-  const left = limitar(Math.round(desde), Math.ceil(v.left + MARGEN), Math.floor(v.right - MARGEN - width))
+  // El lector apunta al centro incluso con zoom fraccional. Redondear aquí
+  // movería la punta hasta casi un píxel en pantalla.
+  const desde = op.alinear === 'centro' ? (a.left + a.right - width) / 2
+    : Math.round(op.alinear === 'fin' ? a.right - width : a.left)
+  const left = limitar(desde, Math.ceil(v.left + MARGEN), Math.floor(v.right - MARGEN - width))
 
   // Un ancla a medio salir de la vista cuenta como si estuviera en su borde (con el margen respetado).
   const arribaDe = limitar(a.top, v.top + MARGEN + SEPARACION, v.bottom - MARGEN + SEPARACION)
@@ -90,5 +95,5 @@ export function colocarPopover(ancla: Caja | null, vista: Vista, op: OpcionesCol
 /** Píxeles de pantalla → píxeles CSS del popover (entre el zoom efectivo). */
 export function aCss(caja: Caja, zoom: number): Caja {
   const z = zoom > 0 && Number.isFinite(zoom) ? zoom : 1
-  return { top: caja.top / z, bottom: caja.bottom / z, left: caja.left / z, right: caja.right / z }
+  return { top: aFijo(caja.top, z), bottom: aFijo(caja.bottom, z), left: aFijo(caja.left, z), right: aFijo(caja.right, z) }
 }

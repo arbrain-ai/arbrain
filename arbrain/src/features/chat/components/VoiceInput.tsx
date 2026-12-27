@@ -1,6 +1,7 @@
 'use client'
 import { tr } from '@/shared/i18n'
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { PopoverAnclado } from '@/shared/components/PopoverAnclado'
 import { Mic, Square, Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { asegurarPermiso } from '@/features/permisos/lib/permisos'
@@ -39,6 +40,7 @@ export function VoiceInput({ onVoiceNote, disabled, soloTexto, etiqueta, onEstad
   const medidaRef = useRef<{ inicio: number; bpsPedido: number | null }>({ inicio: 0, bpsPedido: null })
   // Qué falló, en una línea con el camino de SU sistema (29 oct 2026, un fundador en Windows: el botón se ponía rojo dos
   // segundos y volvía sin decir nada). Se queda hasta el siguiente intento o 9 s.
+  const boton = useRef<HTMLButtonElement>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const avisoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fallar = useCallback((mensaje: string) => {
@@ -178,17 +180,17 @@ export function VoiceInput({ onVoiceNote, disabled, soloTexto, etiqueta, onEstad
 
   if (state === 'recording') {
     return (
-      <div className="flex items-center gap-1.5">
+      <div data-grabando className="flex items-center gap-1.5">
         {/* Duration */}
-        <span className="text-[10px] font-mono text-red-400/80 tabular-nums min-w-[28px]">
+        <span className="text-xs font-medium text-error tabular-nums min-w-[28px]">
           {formatTime(seconds)}
         </span>
         {/* Waveform pulses */}
-        <div className="flex items-end gap-px h-4">
+        <div aria-hidden className="flex items-end gap-px h-4">
           {[3, 5, 7, 4, 6].map((h, i) => (
             <span
               key={i}
-              className="w-0.5 bg-red-400/70 rounded-full animate-pulse"
+              className="w-0.5 bg-error rounded-full motion-safe:animate-pulse"
               style={{ height: `${h}px`, animationDelay: `${i * 80}ms`, animationDuration: '700ms' }}
             />
           ))}
@@ -198,7 +200,7 @@ export function VoiceInput({ onVoiceNote, disabled, soloTexto, etiqueta, onEstad
           onClick={handleClick}
           title={!enviaAlDetener ? tr('Detener: queda en tu mensaje para enviarlo cuando quieras') : soloTexto ? tr('Parar y transcribir') : tr('Enviar nota de voz')}
           aria-label={!enviaAlDetener ? tr('Detener la grabación y dejarla en el mensaje') : undefined}
-          className="shrink-0 w-11 h-11 md:w-[var(--tam-control)] md:h-[var(--tam-control)] rounded-xl flex items-center justify-center bg-red-500/20 text-red-400 ring-1 ring-red-500/40 hover:bg-red-500/30 transition-all"
+          className="shrink-0 w-11 h-11 md:w-[var(--tam-control)] md:h-[var(--tam-control)] rounded-xl flex items-center justify-center bg-red-500/20 text-error ring-1 ring-red-500/40 hover:bg-red-500/30 transition-all"
         >
           <Square size={11} className="fill-current" />
         </button>
@@ -207,13 +209,15 @@ export function VoiceInput({ onVoiceNote, disabled, soloTexto, etiqueta, onEstad
   }
 
   return (
-    <span className="relative inline-flex shrink-0">
+    <span data-dictado={state} className="relative inline-flex shrink-0">
     {aviso && (
-      <span role="alert" className="absolute bottom-full right-0 z-30 mb-2 w-72 max-w-[80vw] rounded-xl border border-border-subtle bg-card px-3 py-2 text-left text-[12px] leading-snug text-foreground/85 shadow-lg">
+      <PopoverAnclado ancla={boton} ancho={288} alinear="fin" hojaEnMovil={false} role="alert"
+        className="pointer-events-none overflow-y-auto rounded-xl border border-border bg-card px-3 py-2 text-left text-[13px] leading-snug text-foreground shadow-lg">
         {tr(aviso)}
-      </span>
+      </PopoverAnclado>
     )}
     <button
+      ref={boton}
       onClick={handleClick}
       disabled={disabled || state === 'processing'}
       aria-label={aviso ? tr(aviso) : undefined}
@@ -224,7 +228,7 @@ export function VoiceInput({ onVoiceNote, disabled, soloTexto, etiqueta, onEstad
         ${state === 'processing'
           ? 'bg-violet-500/20 text-violet-400'
           : state === 'error'
-            ? 'text-red-400/60'
+            ? 'text-error'
             : 'text-muted/80 hover:text-foreground/70 hover:bg-card-hover'
         }
       `}

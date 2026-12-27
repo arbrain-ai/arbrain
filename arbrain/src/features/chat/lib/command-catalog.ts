@@ -16,6 +16,18 @@ export interface ComandoCatalogo {
   section: SeccionComando
   kind: TipoComando
   origin?: string
+  /** Comando conceptual (F4, 15 dic 2026): cómo lo hace el motor de esta conversación, según la matriz detectada. */
+  disponibilidad?: Disponibilidad
+}
+
+export type SoporteComando = 'nativo' | 'parcial' | 'no-soportado' | 'desconocido'
+export interface Disponibilidad { soporte: SoporteComando; conectado: boolean; nota: string }
+const SOPORTES = new Set<string>(['nativo', 'parcial', 'no-soportado', 'desconocido'])
+
+/** Etiqueta corta para la paleta; null cuando es nativo (no hace falta decir nada). */
+export function etiquetaDisponibilidad(d: Disponibilidad | undefined): string | null {
+  if (!d || d.soporte === 'nativo') return null
+  return d.soporte === 'parcial' ? tr('parcial') : d.soporte === 'no-soportado' ? tr('no aplica') : tr('sin medir')
 }
 
 export const SECCIONES: SeccionComando[] = ['modos', 'arbrain', 'nativos', 'skills', 'agentes']
@@ -39,6 +51,11 @@ export const CATALOGO_BASE: ComandoCatalogo[] = [
   modo('/compact', trMarca('Comprime el contexto (reduce tokens usados)')),
   modo('/context', trMarca('Cuánto contexto se está usando (tokens)')),
   modo('/loop', trMarca('Repite un prompt en un intervalo'), trMarca('[intervalo] [prompt]')),
+  // Comandos conceptuales (F4): los mismos en todos los motores; el daemon dice si aplican y cómo.
+  modo('/stop', trMarca('Detener el turno en curso')),
+  modo('/fork', trMarca('Bifurcar la conversación en una rama nueva')),
+  modo('/review', trMarca('Revisar los cambios de código')),
+  modo('/rewind', trMarca('Volver a un punto anterior de la conversación')),
   local('/clear', trMarca('Nueva conversación — borra el historial')),
   local('/status', trMarca('Estado de Levy: modelo, tareas activas, sesión')),
   local('/skills', trMarca('Skills disponibles (.claude/skills/)')),
@@ -83,10 +100,14 @@ export function normalizarRemoto(raw: unknown): ComandoCatalogo[] {
     if (esComandoOculto(name)) continue
     const hint = typeof o.argumentHint === 'string' ? o.argumentHint.trim() : ''
     const aliases = Array.isArray(o.aliases) ? o.aliases.filter((a): a is string => typeof a === 'string' && !!a) : []
+    const d = o.disponibilidad && typeof o.disponibilidad === 'object' ? o.disponibilidad as Record<string, unknown> : null
+    const disponibilidad: Disponibilidad | null = d && typeof d.soporte === 'string' && SOPORTES.has(d.soporte)
+      ? { soporte: d.soporte as SoporteComando, conectado: d.conectado === true, nota: typeof d.nota === 'string' ? d.nota : '' } : null
     out.push({
       name,
       description: typeof o.description === 'string' ? o.description : '',
       section, kind,
+      ...(disponibilidad && { disponibilidad }),
       ...(hint && { argumentHint: hint }),
       ...(aliases.length && { aliases }),
       ...(typeof o.origin === 'string' && o.origin && { origin: o.origin }),
@@ -101,18 +122,28 @@ const NOMBRE_ORDEN = (a: ComandoCatalogo, b: ComandoCatalogo) =>
 /** Fusiona base local + catálogo del daemon + nombres del init. Gana siempre lo local (dedup por nombre, sin
  * distinguir mayúsculas); modos y Arbrain conservan su orden fijo, el resto va alfabético. */
 export function fusionarCatalogo(
-  { base = CATALOGO_BASE, remoto = [], initNames = [] }: { base?: ComandoCatalogo[]; remoto?: ComandoCatalogo[]; initNames?: string[] },
+  { base = CATALOGO_BASE, remoto = [], initNames = [], remotoFresco = true }:
+    { base?: ComandoCatalogo[]; remoto?: ComandoCatalogo[]; initNames?: string[]; remotoFresco?: boolean },
 ): ComandoCatalogo[] {
   const vistos = new Set<string>()
   const lista: ComandoCatalogo[] = []
   const agregar = (c: ComandoCatalogo) => {
     const k = c.name.toLowerCase()
-    if (vistos.has(k)) return
+    if (vistos.has(k)) {
+      // Gana lo local, pero la disponibilidad solo la sabe el daemon: se le pega a la entrada local.
+      const i = c.disponibilidad ? lista.findIndex((x) => x.name.toLowerCase() === k) : -1
+      if (i >= 0 && !lista[i].disponibilidad) lista[i] = { ...lista[i], disponibilidad: c.disponibilidad }
+      return
+    }
     vistos.add(k)
     lista.push(c)
   }
-  // Con catálogo del daemon, los modos que él no lista no aplican a esa cuenta (p. ej. /compact o /loop en Codex).
-  const modosRemotos = new Set(remoto.filter((c) => c.section === 'modos').map((c) => c.name.toLowerCase()))
+  // Con catálogo FRESCO del daemon, los modos que él no lista no aplican a esa cuenta (p. ej. /loop en Codex).
+  // Con el de la caché no se poda (15 dic 2026): una caché vieja escondía `/compact` en Codex incluso después de
+  // activarlo en el daemon, y como la caché se reescribe sola, el comando no volvía nunca.
+  const modosRemotos = remotoFresco
+    ? new Set(remoto.filter((c) => c.section === 'modos').map((c) => c.name.toLowerCase()))
+    : new Set<string>()
   base.forEach((c) => {
     if (c.section === 'modos' && modosRemotos.size && !modosRemotos.has(c.name.toLowerCase())) return
     agregar(c)
@@ -145,8 +176,8 @@ function plano(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
-/** Búsqueda por subcadena (sin acentos ni mayúsculas) en nombre, alias y descripción. Ranking dentro de cada
- * sección: prefijo de nombre > subcadena en nombre > alias > descripción. Con «@» solo agentes. Query vacía:
+/** Búsqueda por subcadena (sin acentos ni mayúsculas) en nombre, alias y descripción. Al buscar con dos letras o más, entre secciones
+ * también manda la relevancia: prefijo de nombre > subcadena en nombre > alias > descripción. Con «@» solo agentes. Query vacía:
  * todo, en orden de sección. La usan la paleta y el teclado: así el índice seleccionado coincide. */
 export function filtrarComandos(items: ComandoCatalogo[], query: string): ComandoCatalogo[] {
   const arroba = query.startsWith('@')
@@ -166,7 +197,8 @@ export function filtrarComandos(items: ComandoCatalogo[], query: string): Comand
   })
   return puntuados
     .sort((a, b) => {
-      // La coincidencia exacta de nombre gana a cualquier sección; luego manda la sección.
+      if (q.length >= 2 && a.score !== b.score) return a.score - b.score
+      // Con una sola letra se sigue explorando por sección.
       if ((a.score === -1) !== (b.score === -1)) return a.score === -1 ? -1 : 1
       const d = SECCIONES.indexOf(a.c.section) - SECCIONES.indexOf(b.c.section)
       return d || a.score - b.score || a.i - b.i

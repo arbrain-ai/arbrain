@@ -111,6 +111,10 @@
 .tiempoEtiqueta { font-size: 12px; font-weight: 650; color: rgba(var(--m-marfil), 0.85); }
 .tiempoNota { font-size: 11.5px; color: rgba(var(--m-marfil), 0.5); }
 .tiempoPista { position: relative; height: 22px; }
+/* El dedo arrastra la pista entera (17 dic 2026): sin gestos del navegador encima y con área de toque generosa. */
+.tiempoPista { touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.tiempoPista:active { cursor: grabbing; }
+.tiempoPista::after { content: ''; position: absolute; inset: -14px -10px -16px; }
 .tiempoPista:focus-within .tiempoPunto::before { box-shadow: 0 0 0 4px rgba(255, 145, 1, 0.25), 0 0 16px rgba(255, 145, 1, 0.8); }
 .tiempoRiel { position: absolute; left: 0; right: 0; top: 10px; height: 2px; border-radius: 1px; background: rgba(var(--m-marfil), 0.14); }
 .tiempoLleno { position: absolute; left: 0; top: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgba(140, 39, 241, 0.25), rgba(140, 39, 241, 0.7) 55%, var(--m-oro)); transition: width 160ms; }
@@ -123,14 +127,77 @@
   box-shadow: 0 0 14px rgba(255, 145, 1, 0.75); }
 .tiempoPunto b { position: absolute; bottom: 12px; left: 0; transform: translateX(-50%); font-family: 'Cormorant Garamond', ui-serif, 'New York', Georgia, serif; font-size: 17px; font-weight: 600;
   font-style: italic; color: var(--m-oro-claro); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 0 14px rgba(255, 145, 1, 0.45); }
-.tiempoEntrada { position: absolute; inset: -6px -8px; width: calc(100% + 16px); height: calc(100% + 12px); margin: 0; opacity: 0; cursor: grab; }
+.tiempoEntrada { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .tiempoEntrada:active { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) { .tiempoLleno, .tiempoPunto, .modoLuz { transition: none; } }
+
+/* ── El tiempo largo (17 dic 2026): de 1000 a. C. a hoy, por tramos, con eras, Westfalia y la costura de 1886 ── */
+.tiempo[data-largo]:not([data-vacio]) { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 26px; padding-top: 12px; }
+.mundo[data-donde='panel'] .tiempo[data-largo]:not([data-vacio]) { row-gap: 24px; padding-top: 9px; }
+.tiempoEras { grid-column: 1 / -1; display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
+.tiempoEras button { padding: 3px 10px 3px; border-radius: 999px; border: 1px solid rgba(var(--m-marfil), 0.1); background: rgba(var(--m-marfil), 0.03); color: rgba(var(--m-marfil), 0.58);
+  font: inherit; font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: color 160ms, background 160ms, border-color 160ms; }
+.mundo[data-donde='panel'] .tiempoEras button { padding: 2px 8px; font-size: 10px; }
+.tiempoEras button:hover { color: rgba(var(--m-marfil), 0.9); border-color: rgba(var(--m-marfil), 0.22); }
+.tiempoEras button[aria-pressed='true'] { color: var(--m-oro-claro); border-color: rgba(255, 145, 1, 0.42); background: rgba(255, 145, 1, 0.1); }
+.tiempoEras button:focus-visible { outline: 2px solid var(--m-oro-claro); outline-offset: 1px; }
+/* Antes de Westfalia la pista misma se difumina: las fronteras eran zonas. */
+.tiempoDifuso { position: absolute; top: -3px; height: 8px; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--m-marfil), 0.02), rgba(var(--m-marfil), 0.07) 70%, rgba(var(--m-marfil), 0)); filter: blur(2px); }
+.tiempoMarca[data-tipo='westfalia'] { height: 8px; top: 5px; background: rgba(var(--m-marfil), 0.35); }
+.tiempoMarca[data-tipo='westfalia'] small { color: rgba(var(--m-marfil), 0.55); }
+/* La costura: aquí cambia la fuente (Cliopatria → CShapes). Una costura de hilo en violeta, más alta que las marcas. */
+.tiempoMarca[data-tipo='costura'] { top: -4px; height: 16px; width: 2px; margin-left: -0.5px; background: repeating-linear-gradient(180deg, rgba(180, 140, 255, 0.9) 0 2px, transparent 2px 4px); }
+.tiempoMarca[data-tipo='costura'] small { top: 19px; color: rgba(190, 160, 255, 0.85); font-weight: 650; }
+
+/* ── Cómo leer la historia larga ── */
+.leyendaLarga { margin: 2px 0 0; display: flex; gap: 4px 14px; flex-wrap: wrap; max-width: 52ch; font-size: 11px; line-height: 1.4; color: rgba(var(--m-marfil), 0.7); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }
+.mundo[data-donde='panel'] .leyendaLarga { font-size: 10px; gap: 3px 10px; max-width: 100%; }
+.leyendaLarga span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.leyendaLarga i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; border: 1px solid rgba(var(--m-marfil), 0.2); }
+.leyendaLarga i[data-muestra='sin-estado'] { background-color: rgba(60, 52, 62, 0.9); background-image: radial-gradient(circle, rgba(243, 230, 211, 0.6) 0.9px, transparent 1.2px); background-size: 4px 4px; }
+.leyendaLarga i[data-muestra='reclamo'] { background: repeating-linear-gradient(135deg, rgba(243, 230, 211, 0.55) 0 1px, transparent 1px 4px), rgba(60, 52, 62, 0.9); border-style: dashed; }
+.leyendaLarga i[data-muestra='reconstruida'] { background: rgba(180, 156, 255, 0.3); border-color: #b49cff; }
+.leyendaLarga i[data-muestra='union'] { background: transparent; border: 1.5px dashed rgba(243, 230, 211, 0.6); }
+.tiempoMarca[data-borde] small { transform: translateX(-12%); }
+.mundo[data-piel='papel'] .leyendaLarga { color: rgba(47, 36, 24, 0.85); text-shadow: 0 1px 0 rgba(255, 252, 244, 0.7); }
+.mundo[data-piel='papel'] .leyendaLarga i[data-muestra='sin-estado'] { background-color: #f4ebd6; background-image: radial-gradient(circle, rgba(64, 44, 26, 0.7) 0.9px, transparent 1.2px); }
+.mundo[data-piel='papel'] .leyendaLarga i[data-muestra='reclamo'] { background: repeating-linear-gradient(135deg, rgba(64, 44, 26, 0.6) 0 1px, transparent 1px 4px), #f4ebd6; }
+.mundo[data-piel='papel'] .leyendaLarga i[data-muestra='reconstruida'] { background: rgba(106, 58, 168, 0.25); border-color: #5b2a9a; }
+.vigencia b { font-weight: 650; color: rgba(var(--m-marfil), 0.78); }
+.ceja [data-tramo] { letter-spacing: 0.06em; color: rgba(var(--m-marfil), 0.6); }
+
+/* ── La ficha de una entidad (historia larga): nombre, tramo, confianza y fuentes con enlace ── */
+.ficha { position: absolute; z-index: 8; right: 18px; top: 76px; width: 300px; max-height: calc(100% - 240px); overflow: auto; padding: 14px 16px 12px; border-radius: 14px;
+  background: rgba(13, 9, 22, 0.78); border: 1px solid var(--m-borde); border-top-color: var(--m-borde-luz); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9); user-select: text; -webkit-user-select: text; }
+.ficha[data-compacto] { left: 10px; right: 10px; top: auto; bottom: 178px; width: auto; max-height: 46%; }
+.ficha[data-reconstruida] { border-color: rgba(180, 156, 255, 0.32); }
+.fichaCerrar { position: absolute; top: 8px; right: 8px; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 12px; border: 0; background: transparent;
+  color: rgba(var(--m-marfil), 0.6); cursor: pointer; }
+.fichaCerrar:hover { color: rgb(var(--m-marfil)); background: rgba(var(--m-marfil), 0.08); }
+.fichaCeja { margin: 0 0 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(var(--m-marfil), 0.5); }
+.ficha[data-reconstruida] .fichaCeja { color: #c4b2ff; }
+.fichaNombre { margin: 0; padding-right: 22px; font-family: 'Cormorant Garamond', ui-serif, 'New York', Georgia, serif; font-size: 22px; font-weight: 600; line-height: 1.1; color: rgba(var(--m-marfil), 0.95); }
+.fichaOriginal { margin: 2px 0 0; font-size: 12px; font-style: italic; color: rgba(var(--m-marfil), 0.55); }
+.fichaDatos { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: rgba(var(--m-marfil), 0.78); }
+.fichaDatos span + span::before { content: '·'; margin-right: 10px; color: rgba(var(--m-marfil), 0.3); }
+.fichaDatos [data-confianza='firme'] { color: #c9b8ff; } .fichaDatos [data-confianza='especulativa'] { color: rgba(201, 184, 255, 0.7); font-style: italic; }
+.fichaNotas { margin: 8px 0 0; font-size: 11.5px; line-height: 1.45; color: rgba(var(--m-marfil), 0.7); }
+.fichaFuentes { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid rgba(var(--m-marfil), 0.08); display: flex; flex-direction: column; gap: 5px; font-size: 11px; line-height: 1.35; }
+.fichaFuentes a { color: rgba(255, 196, 120, 0.9); text-decoration: none; }
+.fichaFuentes a:hover { text-decoration: underline; }
+.mundo[data-piel='papel'] .ficha { background: rgba(250, 245, 233, 0.94); color: #2f2418; border-color: rgba(47, 36, 24, 0.2); box-shadow: 0 10px 26px -16px rgba(70, 48, 20, 0.55); }
+.mundo[data-piel='papel'] :is(.fichaNombre, .fichaOriginal, .fichaDatos, .fichaNotas, .fichaCeja, .fichaCerrar) { color: rgba(47, 36, 24, 0.86); }
+.mundo[data-piel='papel'] .fichaFuentes a { color: #8a4200; }
+.mundo[data-piel='papel'] .tiempoEras button { color: rgba(47, 36, 24, 0.6); border-color: rgba(47, 36, 24, 0.18); background: transparent; }
+.mundo[data-piel='papel'] .tiempoEras button[aria-pressed='true'] { color: #8a4200; border-color: rgba(154, 77, 0, 0.5); background: rgba(179, 92, 0, 0.08); }
 
 /* ── Fuente visible ── */
 .fuentes { position: absolute; z-index: 4; left: 22px; right: 22px; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 0; font-size: 10.5px; line-height: 1.3;
   color: rgba(var(--m-marfil), 0.46); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); pointer-events: none; }
-.mundo[data-donde='panel'] .fuentes { left: 10px; right: 10px; bottom: 7px; font-size: 9.5px; }
+.mundo[data-donde='panel'] .fuentes { left: 10px; right: 10px; bottom: 7px; font-size: 9.5px; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.mundo[data-donde='panel'] .fuentesBoton { flex-wrap: nowrap; }
 .fuentes span { display: inline-flex; align-items: baseline; }
 .fuentes i { padding: 0 6px; font-style: normal; color: rgba(var(--m-marfil), 0.28); }
 .fuentesBoton { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 0; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: inherit;

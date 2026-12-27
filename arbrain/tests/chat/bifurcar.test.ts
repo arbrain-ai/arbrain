@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { mensajeParaCopia, metadataParaCopia, patronTitulosParecidos, tituloBase, tituloBifurcada, trozos } from '../../src/features/chat/lib/conversacion-bifurcada'
+import { mensajeParaCopia, metadataParaCopia, patronTitulosParecidos, tituloBase, tituloBifurcada, trozos, puntoParaMotor, motorRecuerda, planDeCopia } from '../../src/features/chat/lib/conversacion-bifurcada'
 
 test('el título de la copia es «<título> (bifurcada)»', () => {
   assert.equal(tituloBifurcada('Plan de la masterclass', []), 'Plan de la masterclass (bifurcada)')
@@ -58,4 +58,16 @@ test('trozos parte la lista sin perder ni repetir elementos', () => {
   assert.deepEqual(partes, [[0, 1, 2], [3, 4, 5], [6]])
   assert.deepEqual(partes.flat(), lista)
   assert.deepEqual(trozos([], 3), [])
+})
+
+test('Antigravity recibe siempre lo visible, sin versiones sustituidas; los demás motores solo con un punto', () => {
+  let n = 0
+  const par = (turnId: string, editTurnId?: string) => (['user', 'assistant'] as const).map(role => ({ id: `${role}-${turnId}`, role, content: `${role} ${turnId}`, created_at: new Date(1e12 + ++n * 1000).toISOString(), metadata: { turnId, ...(role === 'user' && editTurnId ? { editTurnId } : {}) } }))
+  const pedir = (filas: ReturnType<typeof par>, hasta: string | null, cuenta: string) => { const p = planDeCopia(filas, hasta); assert.ok(p.ok); return puntoParaMotor(p, cuenta) }
+  const simple = [...par('G'), ...par('H')]
+  assert.deepEqual(pedir(simple, null, 'default'), {})
+  assert.deepEqual(pedir(simple, null, 'antigravity').mensajes?.map(m => m.content), ['user G', 'assistant G', 'user H', 'assistant H'])
+  assert.deepEqual(pedir(simple, 'G', 'antigravity').mensajes?.map(m => m.content), ['user G', 'assistant G'])
+  assert.deepEqual(pedir([...simple, ...par('H2', 'H')], null, 'antigravity').mensajes?.map(m => m.content), ['user G', 'assistant G', 'user H2', 'assistant H2'])
+  assert.deepEqual([{ engine: 'antigravity', contexto: 'semilla' }, { engine: 'antigravity' }, { engine: 'none' }, { engine: 'codex' }].map(motorRecuerda), [true, false, false, true])
 })

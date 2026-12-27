@@ -2,7 +2,7 @@
 //! espacio vacío horizontal debajo y encima de las pestañas»; eligió que las pestañas suban a la franja de los botones de
 //! la ventana, como Chrome o Safari.
 //!
-//! Solo en la pantalla completa del panel: la web lo pide al entrar (`barra_fundida(true, centro, x)`) y lo suelta al
+//! La web lo pide al montar una cabecera compatible (conversaciones, chat, panel o ventana propia) y lo suelta al
 //! salir. Fundida, la barra nativa se vuelve transparente (Overlay: la web dibuja hasta arriba), el título se oculta y
 //! los tres botones bajan al centro de la tira de pestañas. Suelta, la ventana vuelve exactamente a como estaba
 //! (Visible, título visible y los botones y su contenedor en sus marcos originales, guardados al fundir).

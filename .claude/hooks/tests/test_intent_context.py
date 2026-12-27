@@ -51,6 +51,13 @@ class IntentContextTests(unittest.TestCase):
             ('dibuja esto en el lienzo', 'Diagramas y lienzo'),
             ('arregla el árbol de archivos de mi cerebro artificial', 'Operación del sistema'),
             ('qué hablamos en la conversación pasada', 'Búsqueda histórica'),
+            ('abre el manual del cerebro', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('¿cómo funcionas?', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('analiza cómo funciona mi cerebro artificial', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('Levy, analiza mi cerebro artificial y dime qué debería aprender', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('enséñame cómo funciona mi cerebro', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('explícame la ingeniería del contexto', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
+            ('analyze how my artificial brain works', 'Cómo funciona su cerebro (manual interactivo y tutor)'),
             ('hazme una imagen para el post', 'Imágenes'),
             ('dame ideas de video para esta semana', 'Mi canal de YouTube'),
             ('escríbeme el guion de mi video de ventas', 'Mi canal de YouTube'),
@@ -69,6 +76,13 @@ class IntentContextTests(unittest.TestCase):
                 self.assertIn(name, [h['name'] for h in hits])
                 self.assertLessEqual(len(hits), 2)
                 self.assertFalse(any(h['missing'] for h in hits))
+
+    def test_aprender_va_antes_que_diagnosticar(self):
+        # Pedir que le enseñes su cerebro abre el manual primero; una falla sigue en la skill del sistema.
+        for prompt in ['analiza cómo funciona mi cerebro artificial', '¿cómo funciona mi arbrain?']:
+            self.assertEqual(M.resolve(prompt)[0]['paths'], ['arbrain/cerebro/manuales/anatomia.md'])
+        for prompt in ['no responde Levy', 'arregla el árbol de archivos de mi cerebro artificial']:
+            self.assertEqual(M.resolve(prompt)[0]['name'], 'Operación del sistema')
 
     def test_no_noise_and_word_boundaries(self):
         for prompt in ['hola hermano', 'buenas tardes', 'conversiones inventadas', 'mi agendaextra']:

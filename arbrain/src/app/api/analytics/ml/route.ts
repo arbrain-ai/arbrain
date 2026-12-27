@@ -1,3 +1,7 @@
+import { cortePolar } from '@/features/negocio/altas-video'
+import { raizCerebro } from '@/lib/raiz-cerebro'
+import { modoPrivado } from '@/features/negocio/privado-servidor'
+import { historialVideos } from '@/features/negocio/videos-historicos'
 import { NextResponse } from 'next/server'
 import { planningOwner, planningError } from '@/lib/planning/server'
 import { createSFClient } from '@/lib/supabase/sf-client'
@@ -156,136 +160,6 @@ function asStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
-function eventTime(value: unknown): number {
-  const date = typeof value === 'string' ? new Date(value) : null
-  return date && !Number.isNaN(date.getTime()) ? date.getTime() : 0
-}
-
-function eventPriceCents(row: Row): number {
-  const properties = asRecord(row.properties)
-  return toNumber(properties.price_cents)
-}
-
-async function postgrestVideoAttributionMetrics(
-  sf: SFClient,
-  startDate?: Date
-): Promise<Map<string, { total_visits: number; total_payments: number; total_revenue_cents: number }>> {
-  const inferenceWindowDays = 30
-  const linkedEventsStart = startDate
-    ? new Date(startDate.getTime() - inferenceWindowDays * 86_400_000)
-    : undefined
-
-  const [linkedEvents, paymentEvents] = await Promise.all([
-    fetchAll(
-      sf,
-      'funnel_events',
-      'id,event_name,created_at,user_id,session_id,ip_hash,link_slug',
-      query => {
-        let next = query
-          .not('link_slug', 'is', null)
-          .in('event_name', ['about_page_view', 'about_cta_click', 'checkout_page_view', 'plan_selected'])
-        if (linkedEventsStart) next = next.gte('created_at', linkedEventsStart.toISOString())
-        return next
-      },
-      1000,
-      50000
-    ),
-    fetchAll(
-      sf,
-      'funnel_events',
-      'id,event_name,created_at,user_id,link_slug,properties',
-      query => {
-        let next = query.eq('event_name', 'payment_verified')
-        if (startDate) next = next.gte('created_at', startDate.toISOString())
-        return next
-      },
-      1000,
-      20000
-    ),
-  ])
-
-  const metricsBySlug = new Map<string, { total_visits: number; total_payments: number; total_revenue_cents: number }>()
-  const linkedEventsByUser = new Map<string, { createdAtMs: number; linkSlug: string }[]>()
-  const visitKeysBySlug = new Map<string, Set<string>>()
-
-  for (const event of linkedEvents) {
-    const linkSlug = String(event.link_slug ?? '')
-    if (!linkSlug) continue
-
-    const createdAtMs = eventTime(event.created_at)
-    const userId = String(event.user_id ?? '')
-    if (userId && createdAtMs > 0) {
-      const rows = linkedEventsByUser.get(userId) ?? []
-      rows.push({ createdAtMs, linkSlug })
-      linkedEventsByUser.set(userId, rows)
-    }
-
-    if (event.event_name !== 'about_page_view') continue
-    const visitKey = String(event.session_id ?? event.ip_hash ?? event.user_id ?? event.id ?? '')
-    if (!visitKey) continue
-
-    const visits = visitKeysBySlug.get(linkSlug) ?? new Set<string>()
-    visits.add(visitKey)
-    visitKeysBySlug.set(linkSlug, visits)
-  }
-
-  for (const rows of linkedEventsByUser.values()) {
-    rows.sort((a, b) => a.createdAtMs - b.createdAtMs)
-  }
-
-  for (const [linkSlug, visits] of visitKeysBySlug.entries()) {
-    const current = metricsBySlug.get(linkSlug) ?? { total_visits: 0, total_payments: 0, total_revenue_cents: 0 }
-    current.total_visits = visits.size
-    metricsBySlug.set(linkSlug, current)
-  }
-
-  const paymentGroups = new Map<string, { createdAtMs: number; userId: string; priceCents: number; directSlug: string | null }>()
-  for (const event of paymentEvents) {
-    const userId = String(event.user_id ?? '')
-    const createdAtMs = eventTime(event.created_at)
-    const priceCents = eventPriceCents(event)
-    if (!userId || createdAtMs <= 0 || priceCents <= 0) continue
-
-    // Polar webhooks currently emit the same purchase several times within seconds.
-    // Bucket by user + price + 10m window so one real checkout counts once.
-    const bucket = Math.floor(createdAtMs / 600_000)
-    const key = `${userId}|${priceCents}|${bucket}`
-    const directSlug = String(event.link_slug ?? '') || null
-    const current = paymentGroups.get(key)
-    if (!current) {
-      paymentGroups.set(key, { createdAtMs, userId, priceCents, directSlug })
-      continue
-    }
-
-    if (!current.directSlug && directSlug) current.directSlug = directSlug
-    if (createdAtMs < current.createdAtMs) current.createdAtMs = createdAtMs
-  }
-
-  for (const payment of paymentGroups.values()) {
-    let linkSlug = payment.directSlug
-
-    if (!linkSlug) {
-      const userEvents = linkedEventsByUser.get(payment.userId) ?? []
-      const minAttributionMs = payment.createdAtMs - inferenceWindowDays * 86_400_000
-      for (let i = userEvents.length - 1; i >= 0; i -= 1) {
-        const event = userEvents[i]
-        if (event.createdAtMs > payment.createdAtMs) continue
-        if (event.createdAtMs < minAttributionMs) break
-        linkSlug = event.linkSlug
-        break
-      }
-    }
-
-    if (!linkSlug) continue
-    const current = metricsBySlug.get(linkSlug) ?? { total_visits: 0, total_payments: 0, total_revenue_cents: 0 }
-    current.total_payments += 1
-    current.total_revenue_cents += payment.priceCents
-    metricsBySlug.set(linkSlug, current)
-  }
-
-  return metricsBySlug
-}
-
 async function postgrestTopTopics(sf: SFClient): Promise<Row[]> {
   const sessions = await fetchAll(
     sf,
@@ -374,47 +248,6 @@ async function postgrestChurnRisk(sf: SFClient): Promise<Row[]> {
     .slice(0, 10)
 
   return riskRows as Row[]
-}
-
-async function postgrestVideoConversion(sf: SFClient): Promise<Row[]> {
-  const [attributionBySlug, videoRows] = await Promise.all([
-    postgrestVideoAttributionMetrics(sf),
-    fetchAll(
-      sf,
-      'youtube_videos',
-      'video_id,title,link_slug,views,avg_view_percentage,subscribers_gained,ml_features',
-      query => query.not('ml_features', 'is', null),
-      1000,
-      1000
-    ),
-  ])
-
-  return videoRows
-    .map(video => {
-      const attr = attributionBySlug.get(String(video.link_slug ?? '')) ?? { total_visits: 0, total_payments: 0, total_revenue_cents: 0 }
-      const features = asRecord(video.ml_features)
-      return {
-        video_id: video.video_id,
-        title: video.title,
-        views: toNumber(video.views),
-        avg_view_percentage: toNumber(video.avg_view_percentage),
-        subscribers_gained: toNumber(video.subscribers_gained),
-        category: features.category,
-        cta_strength: toNumber(features.cta_strength),
-        avatar_alignment: toNumber(features.avatar_alignment),
-        hook_quality: toNumber(features.hook_quality),
-        value_density: toNumber(features.value_density),
-        emotional_arc: features.emotional_arc,
-        tools_demonstrated: features.tools_demonstrated,
-        transformation_promise: features.transformation_promise,
-        ...attr,
-        conversion_rate: attr.total_visits >= 5
-          ? Math.round((attr.total_payments / attr.total_visits) * 10_000) / 100
-          : null,
-      }
-    })
-    .sort((a, b) => b.total_revenue_cents - a.total_revenue_cents)
-    .slice(0, 20)
 }
 
 async function postgrestCohortRetention(sf: SFClient): Promise<Row[]> {
@@ -554,39 +387,6 @@ async function postgrestFunnelData(sf: SFClient, windowStart: Date): Promise<Row
     ...eventNames.map((eventName, index) => ({ event_name: eventName, cnt: eventCounts[index] })),
     { event_name: 'payment_verified', cnt: paymentCount },
   ]
-}
-
-async function postgrestAttributionData(sf: SFClient, windowStart: Date): Promise<Row[]> {
-  const [attributionBySlug, videoRows] = await Promise.all([
-    postgrestVideoAttributionMetrics(sf, windowStart),
-    fetchAll(
-      sf,
-      'youtube_videos',
-      'video_id,title,link_slug',
-      query => query.not('link_slug', 'is', null),
-      1000,
-      1000
-    ),
-  ])
-
-  const videoBySlug = new Map(videoRows.map(video => [String(video.link_slug ?? ''), video]))
-
-  const rows: Row[] = []
-  for (const [linkSlug, attr] of attributionBySlug.entries()) {
-    const video = videoBySlug.get(linkSlug)
-    if (!video || attr.total_payments <= 0) continue
-    rows.push({
-      source: String(video.video_id ?? linkSlug),
-      source_label: String(video.title ?? linkSlug),
-      conversions: attr.total_payments,
-      revenue_cents: attr.total_revenue_cents,
-      clicks: attr.total_visits,
-    })
-  }
-
-  return rows
-    .sort((a, b) => toNumber(b.revenue_cents) - toNumber(a.revenue_cents))
-    .slice(0, 15)
 }
 
 async function postgrestRevenueHistory(sf: SFClient, sixMonthsAgo: Date): Promise<Row[]> {
@@ -768,13 +568,11 @@ export async function GET(request: Request) {
       topTopicsData,
       mrrRes,
       churnRiskData,
-      videoConversionData,
       cohortRetentionData,
       memberGrowthData,
       activeMembersData,
       interventionQueueData,
       funnelData,
-      attributionData,
       revenueHistory,
       subscriptionMix,
       engagement30d,
@@ -833,35 +631,6 @@ export async function GET(request: Request) {
                 AND p.has_community_access = true
               ORDER BY p.total_points ASC, p.current_level ASC
               LIMIT 10`),
-
-      // Video conversion: top videos by attribution + ml_features
-      rawSQL(`SELECT
-                yv.video_id, yv.title, yv.views,
-                yv.avg_view_percentage, yv.subscribers_gained,
-                yv.ml_features->>'category' as category,
-                (yv.ml_features->>'cta_strength')::int as cta_strength,
-                (yv.ml_features->>'avatar_alignment')::int as avatar_alignment,
-                (yv.ml_features->>'hook_quality')::int as hook_quality,
-                (yv.ml_features->>'value_density')::int as value_density,
-                yv.ml_features->>'emotional_arc' as emotional_arc,
-                yv.ml_features->'tools_demonstrated' as tools_demonstrated,
-                yv.ml_features->>'transformation_promise' as transformation_promise,
-                COALESCE(attr.total_visits, 0) as total_visits,
-                COALESCE(attr.total_payments, 0) as total_payments,
-                COALESCE(attr.total_revenue_cents, 0) as total_revenue_cents,
-                CASE WHEN COALESCE(attr.total_visits, 0) >= 5
-                     THEN ROUND(COALESCE(attr.total_payments, 0)::numeric / attr.total_visits * 100, 2)
-                     ELSE NULL END as conversion_rate
-              FROM youtube_videos yv
-              LEFT JOIN LATERAL (
-                SELECT SUM(funnel_visits) as total_visits,
-                       SUM(funnel_payments) as total_payments,
-                       SUM(funnel_revenue_cents) as total_revenue_cents
-                FROM daily_video_attribution dva WHERE dva.video_id = yv.video_id
-              ) attr ON true
-              WHERE yv.ml_features IS NOT NULL
-              ORDER BY COALESCE(attr.total_revenue_cents, 0) DESC
-              LIMIT 20`),
 
       // Cohort retention (last 6 months)
       rawSQL(`WITH cohorts AS (
@@ -953,21 +722,6 @@ export async function GET(request: Request) {
                   AND status IN ('completed','cancelled')
               ) t ORDER BY ord`),
 
-      // Attribution data (ventana seleccionada) — from daily_video_attribution which has real revenue
-      rawSQL(`SELECT
-                dva.video_id as source,
-                yv.title as source_label,
-                SUM(dva.funnel_payments) as conversions,
-                SUM(dva.funnel_revenue_cents) as revenue_cents,
-                SUM(dva.link_clicks) as clicks
-              FROM daily_video_attribution dva
-              JOIN youtube_videos yv ON yv.video_id = dva.video_id
-              WHERE dva.date >= (NOW() - interval '${windowDays} days')::date
-                AND dva.funnel_payments > 0
-              GROUP BY dva.video_id, yv.title
-              ORDER BY revenue_cents DESC
-              LIMIT 15`),
-
       // Revenue history (6 months, monthly breakdown)
       rawSQL(`SELECT
                 TO_CHAR(purchased_at, 'YYYY-MM') as month,
@@ -1056,12 +810,10 @@ export async function GET(request: Request) {
     const [
       finalTopTopicsData,
       finalChurnRiskData,
-      finalVideoConversionData,
       finalCohortRetentionData,
       finalMemberGrowthData,
       finalInterventionQueueData,
       finalFunnelData,
-      finalAttributionData,
       finalRevenueHistory,
       finalSubscriptionMix,
       finalEngagement30d,
@@ -1074,12 +826,10 @@ export async function GET(request: Request) {
     ] = await Promise.all([
       topTopicsData.length > 0 ? Promise.resolve(topTopicsData) : postgrestTopTopics(sf),
       churnRiskData.length > 0 ? Promise.resolve(churnRiskData) : postgrestChurnRisk(sf),
-      postgrestVideoConversion(sf),
       cohortRetentionData.length > 0 ? Promise.resolve(cohortRetentionData) : postgrestCohortRetention(sf),
       memberGrowthData.length > 0 ? Promise.resolve(memberGrowthData) : postgrestMemberGrowth(sf, sixMonthsAgo),
       interventionQueueData.length > 0 ? Promise.resolve(interventionQueueData) : postgrestInterventionQueue(sf, fortyEightHoursAgo),
       funnelData.length > 0 ? Promise.resolve(funnelData) : postgrestFunnelData(sf, windowStart),
-      postgrestAttributionData(sf, windowStart),
       revenueHistory.length > 0 ? Promise.resolve(revenueHistory) : postgrestRevenueHistory(sf, sixMonthsAgo),
       subscriptionMix.length > 0 ? Promise.resolve(subscriptionMix) : postgrestSubscriptionMix(sf),
       engagement30d.length > 0 ? Promise.resolve(engagement30d) : postgrestEngagement30d(sf, windowStart).then(row => [row]),
@@ -1180,7 +930,8 @@ export async function GET(request: Request) {
     })
 
     const latestMetric = mrrRes.data?.[0] ?? null
-    const topAttribution = pickFirst(finalAttributionData)
+    const videos = await modoPrivado() ? await historialVideos(sf, await cortePolar(raizCerebro()), windowDays) : null
+    const topAttribution = videos?.attributionData?.[0]
     const funnelVisitsWindow = getFunnelCount('about_page_view')
     const ownerSnapshot = {
       metric_date: toStringOrNull(latestMetric?.date),
@@ -1206,8 +957,8 @@ export async function GET(request: Request) {
       flagged_interventions_48h: finalInterventionQueueData.length,
       ...salesLeadStats,
       top_video_title_window: toStringOrNull(topAttribution?.source_label),
-      top_video_payments_window: toNumber(topAttribution?.conversions),
-      top_video_revenue_cents_window: toNumber(topAttribution?.revenue_cents),
+      top_video_payments_window: topAttribution?.conversions ?? null,
+      top_video_revenue_cents_window: topAttribution?.revenue_cents ?? null,
     }
 
     return NextResponse.json({
@@ -1216,13 +967,17 @@ export async function GET(request: Request) {
       topTopics: finalTopTopicsData,
       mrr: mrrRes.data,
       churnRisk: finalChurnRiskData,
-      videoConversion: finalVideoConversionData,
+      videoConversion: videos?.videoConversion ?? null,
+      videoWindow: videos?.videoWindow ?? null,
+      videoUnassigned: videos?.videoUnassigned ?? null,
+      videoCutoff: videos?.videoCutoff ?? null,
+      videoLegacyStatus: videos?.videoLegacyStatus ?? null,
       cohortRetention: finalCohortRetentionData,
       memberGrowth: finalMemberGrowthData,
       activeMembers: finalActiveMembers || { active_30d: 0, active_7d: 0, active_1d: 0, total: 0 },
       interventionQueue: finalInterventionQueueData,
       funnelData: finalFunnelData,
-      attributionData: finalAttributionData,
+      attributionData: videos?.attributionData ?? null,
       revenueHistory: finalRevenueHistory,
       subscriptionMix: finalSubscriptionMix,
       engagement30d: finalEngagement30d?.[0] || { posts_30d: 0, comments_30d: 0, lessons_30d: 0 },
@@ -1232,7 +987,7 @@ export async function GET(request: Request) {
       ownerSnapshot,
       windowDays,
       timestamp: new Date().toISOString(),
-    })
+    }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     console.error('ML Analytics error:', err)
     return NextResponse.json({ error: 'Server error' }, { status: 500 })

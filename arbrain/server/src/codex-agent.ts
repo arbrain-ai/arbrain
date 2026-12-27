@@ -1,5 +1,6 @@
 import type { LiveToolbox, LiveInput } from './live/tools.js'
 import { ejecutarCabina, cabinaDynamicTools } from './cabina/tools.js'
+import { PREFIJO_GOOGLE_CODEX, ejecutarGoogleCodex, googleDynamicTools } from './cliente/google/codex.js'
 // Persistent App Server transport, isolated by subscription account.
 // Existing SSE consumers receive a compatibility projection plus native ordered items.
 import { randomUUID } from 'node:crypto'
@@ -7,8 +8,14 @@ import { RpcConnectionError } from './chat-runtime/codex-rpc.js'
 import { CodexRuntimePool, type CodexSelection } from './chat-runtime/codex-pool.js'
 import { codexContextConfig } from './chat-runtime/codex-context.js'
 import { executeCodexTurn } from './chat-runtime/codex-turn.js'
+import { abrirCanal } from './chat-runtime/codex-indicaciones.js'
 import { CodexSseProjection } from './chat-runtime/codex-sse.js'
 import { forkNativeEdit, forkNativeThread, type NativeEdit } from './chat-runtime/codex-fork.js'
+import { compactarCodex, sseCompactacion, type MedicionContexto } from './chat-runtime/codex-compact.js'
+import { SIN_HERRAMIENTAS } from './chat-runtime/codex-sin-herramientas.js'
+import { conclusion } from './chat-runtime/entrega-privada.js'
+import { ACCION, herramientaRelevo } from './chat-runtime/relevo-codex.js'
+import type { ContextoAdicional } from './chat-runtime/compactacion-hibrida.js'
 import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -23,6 +30,7 @@ import { tr, trMarca } from './i18n/tr.js'
 import { APROBACION_CODEX_CLIENTE, configCodexCliente, GuardiaCodex, METODOS_APROBACION } from './cliente/guardia-codex.js'
 import { contextoGuardia } from './guardia-agentes.js'
 import { MENSAJE_PAUSA, pausado, registrarEnCurso } from './cliente/pausa.js'
+import type { ConversacionConfirmacion } from './cliente/confirmaciones.js'
 
 /**
  * Política de ejecución del hilo. Instalación de Daniel: acceso total y sin preguntar, como siempre. Edición cliente
@@ -238,6 +246,26 @@ export async function* runCodexStream(
   edit?: NativeEdit,
   selection?: CodexSelection,
   live?: LiveToolbox,
+  /** `/compact` nativo (F4, 15 dic 2026): mismo candado, mismo resume y misma política que un turno; en vez de
+   *  `turn/start` corre `thread/compact/start` y su ciclo (chat-runtime/codex-compact.ts). Nunca crea un hilo. */
+  operacion?: { tipo: 'compactar'; antes: MedicionContexto | null; nota?: string },
+  /** Contexto del turno fuera del mensaje del usuario (R-F4): la parte externa de la semilla híbrida, o `{}` para
+   *  limpiarla en el turno siguiente. Solo va en `turn/start`. */
+  turno?: {
+    contextoAdicional?: ContextoAdicional
+    /** De qué conversación y turno sale lo que se delegue aquí: a ella vuelve su resultado. Va en todo turno del chat, no
+     *  solo en el que puede pedir el relevo. */
+    origen?: { turnoOrigen?: string; owner: string; account: string; conversationId: string }
+    /** El espacio admite compactar y retomar. El hilo nace con la herramienta aunque su primer turno no pueda usarla:
+     *  `thread/resume` no acepta herramientas nuevas y se quedaría sin ella toda su vida. */
+    relevo?: boolean
+    /** Este turno sí puede pedirlo. */
+    cabina?: { pedir: (raw: unknown) => Promise<string>; ayuda: () => string }
+    leerRelevo?: () => string | null
+    /** Edición cliente: la conversación de la app, para que lo que la persona decida tarde vuelva a ella. */
+    conversacion?: ConversacionConfirmacion
+    vigente?: () => boolean
+  },
 ): AsyncGenerator<SSEEvent> {
   // Edición cliente (14 dic 2026): Codex corre bajo la guardia de Arbrain (`cliente/guardia-codex.ts`). «Pausar todo» lo frena.
   const cliente = esEdicionCliente()
@@ -264,16 +292,32 @@ export async function* runCodexStream(
   const hiloOriginal = threadId
   if (local) { if (externa?.aborted) local.abort(); else externa?.addEventListener('abort', alAbortar, { once: true }); signal = local.signal }
   let offGuardia: (() => void) | undefined
+  // Soltar el hilo al terminar (15 dic 2026): sin `thread/unsubscribe`, el app-server que lo abrió se queda como su
+  // «writer» y otro proceso (el corredor nuevo tras un deploy) choca con «thread … already has an active writer».
+  let conexion: Awaited<ReturnType<typeof pool.connection>> | undefined
+  let quizaSigueCorriendo = false
+  let indicaciones: ReturnType<typeof abrirCanal> | undefined
   try {
     if (signal?.aborted) throw new Error('Interrumpido antes de enviar.')
+    if (operacion && !threadId) {
+      const texto = 'Todavía no hay conversación de Codex que compactar: no se creó ningún hilo.'
+      yield { type: 'text_delta', text: texto }; yield { type: 'result', text: texto, terminalReason: 'completed' }
+      return
+    }
     const runtimeModel = await pool.validateSelection(account, { model, effort: effortLevel, ...(selection ? { serviceTier: selection.serviceTier } : {}) })
     const client = await pool.connection(account)
+    conexion = client
     if (signal?.aborted) throw new Error('Interrumpido antes de enviar.')
     // Preserve the existing daemon's explicit execution policy. Permissions UI is
     // a separate contract; no hidden approval or account fallback is introduced here.
     const config = codexContextConfig(runtimeModel)
-    const params = { ...(!threadId ? { dynamicTools: [...cabinaDynamicTools(), ...(live ? live.dynamicTools() : [])] } : {}), cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), ...conEjecucion(account, config) }
-    let session: { thread: { id: string; status?: { type: string } }; model: string }
+    // Google desde el chat (18 dic 2026): solo edición cliente; en hilos nuevos (las herramientas se fijan al crear el hilo).
+    const lectura = turno?.vigente && !operacion
+    const params = { ...(!threadId ? { dynamicTools: [...cabinaDynamicTools(!!turno?.origen && !cliente), ...(turno?.relevo && !cliente ? [herramientaRelevo] : []), ...(cliente ? googleDynamicTools() : []), ...(live ? live.dynamicTools() : [])] } : {}), cwd: PROJECT_ROOT, model, modelProvider: codexModelProvider(account), ...conEjecucion(account, config),
+      ...(lectura ? { sandbox: 'read-only', approvalPolicy: 'never', config: {
+        ...config, ...SIN_HERRAMIENTAS,
+      } } : {}) }
+    let session: { sandbox?: {type:string; networkAccess?:boolean}; approvalPolicy?: string; thread: { id: string; status?: { type: string } }; model: string }
     if (edit) {
       if (!threadId) throw new Error('No existe una conversación nativa para esta edición.')
       const fork = await forkNativeEdit(client, threadId, edit, params, signal, () => { mutationPending = true })
@@ -295,12 +339,36 @@ export async function* runCodexStream(
     if (!lock) { lock = `${account}:${threadId}`; activeNativeThreads.add(lock) }
     yield { type: 'init', sessionId: threadId }
     yield { type: 'model_changed', model: session.model, resolved: session.model }
+    if (turno?.vigente && (!turno.vigente() || session.model !== model)) throw new Error('Relevo cancelado o modelo distinto.')
+    if (operacion?.tipo === 'compactar') {
+      const inicio = Date.now()
+      mutationPending = true
+      const ciclo = compactarCodex(client, { threadId, antes: operacion.antes, signal, vigente: turno?.vigente })
+      let paso = await ciclo.next()
+      let contextoEmitido = false
+      for (; !paso.done; paso = await ciclo.next()) {
+        for (const e of sseCompactacion(paso.value, session.model, inicio)) {
+          if (e.type === 'compact') contextoEmitido = true
+          yield e
+        }
+      }
+      mutationPending = false
+      const resultado = paso.value
+      yield { type: 'native_update', update: { type: 'compaction', resultado } }
+      opsLogger.log('session_compact', source, { engine: 'codex-app-server', veredicto: resultado.veredicto, tokensBefore: resultado.antes?.usados ?? null, estimacionMotor: resultado.despues?.usados ?? null, duracionMs: resultado.duracionMs }, threadId)
+      for (const e of sseCompactacion({ tipo: 'resultado', resultado }, session.model, inicio)) {
+        // Algunos motores entregan el ítem únicamente en el cierre.
+        if (e.type === 'compact' && contextoEmitido) continue
+        yield e.type === 'result' && operacion.nota ? { ...e, text: `${e.text} ${operacion.nota}` } : e
+      }
+      return
+    }
     yield { type: 'status', status: 'requesting' }
     if (signal?.aborted) throw new Error('Interrumpido antes de enviar.')
     opsLogger.log('session_start', source, { model: session.model, engine: 'codex-app-server' }, threadId)
     const projection = new CodexSseProjection(session.model, startedAt, effortLevel ?? null)
     // Guardia del cliente: ve las notificaciones del hilo antes que sus peticiones (los fileChange de `item/started`).
-    const guardia = cliente ? new GuardiaCodex(threadId, PROJECT_ROOT, undefined, edit && hiloOriginal ? { heredaDe: hiloOriginal } : {}) : undefined
+    const guardia = cliente ? new GuardiaCodex(threadId, PROJECT_ROOT, undefined, { ...(edit && hiloOriginal ? { heredaDe: hiloOriginal } : {}), ...(turno?.conversacion ? { conversacion: turno.conversacion } : {}) }) : undefined
     if (guardia) {
       const hilo = threadId
       offGuardia = client.onNotification(n => { if (n.params.threadId === hilo) guardia.observar(n) })
@@ -312,13 +380,50 @@ export async function* runCodexStream(
       input.push({ type: 'localImage', path: imagePath })
     }
     mutationPending = true
-    for await (const event of executeCodexTurn(client, { threadId, input, model, effort: effortLevel ?? undefined, ...(selection ? { serviceTier: selection.serviceTier } : {}), signal })) {
+    if (turno?.vigente && !turno.vigente()) throw new Error('Relevo cancelado.')
+    let privado = ''
+    if (lectura) {
+      if (session.sandbox?.type !== 'readOnly' || session.sandbox.networkAccess !== false || session.approvalPolicy !== 'never')
+        throw Error('El motor no confirmó solo lectura.')
+      privado = turno?.leerRelevo?.() ?? ''
+      if (!privado || !turno?.contextoAdicional) throw Error('Entrega no disponible.')
+      turno.contextoAdicional.arbrain_relevo = { kind: 'untrusted', name: 'arbrain_relevo', value: privado }
+    }
+    const privadas = new Set<string>()
+    for await (const event of executeCodexTurn(client, { threadId, input, model, soloLectura: !!lectura, effort: effortLevel ?? undefined, ...(selection ? { serviceTier: selection.serviceTier } : {}), ...(turno?.contextoAdicional ? { additionalContext: turno.contextoAdicional } : {}), signal })) {
       if (event.type === 'started') {
+        // Indicaciones a mitad de turno: el supervisor encuentra este canal por el id nativo que guarda `native_turn`.
+        if (!lectura) indicaciones = abrirCanal(account, { client, threadId: event.threadId, turnId: event.turnId, signal, ...(guardia ? { antes: texto => guardia.alEnviar(texto) } : {}) })
         yield { type: 'native_turn', threadId: event.threadId, turnId: event.turnId, account }
       } else if (event.type === 'update') {
-        for (const projected of projection.apply(event.update)) yield projected
+        // El relevo privado no viaja en el replay, el snapshot, la semilla ni el callback.
+        const u = event.update
+        indicaciones?.canal.observar(u)
+        if (u.type === 'item') {
+          if (u.item.kind === 'dynamicToolCall' && (u.item.data.tool === ACCION ||
+              (u.item.data.tool === 'cabina_ayuda' && (u.item.data.arguments as {tema?:string})?.tema === ACCION))) privadas.add(u.item.id)
+          if (u.item.kind === 'commandExecution' && String(u.item.data.command).includes('arbrain-live-') && turno?.cabina) privadas.add(u.item.id)
+          if (privadas.has(u.item.id)) continue
+        }
+        if ('itemId' in u && privadas.has(u.itemId)) continue
+        if (lectura) {
+          // Mantener solo uso y la respuesta final completa. Ningún ítem, delta,
+          // diagnóstico, argumento o resultado de herramienta entra al journal.
+          if (u.type === 'item' && (u.item.kind !== 'agentMessage' || u.item.status !== 'completed' || u.item.phase === 'commentary')) continue
+          if (u.type !== 'item' && u.type !== 'usage' && u.type !== 'terminal') continue
+          for (const e of projection.apply(u)) {
+            if (e.type === 'usage' || e.type === 'interrupt') yield e
+            if (e.type === 'result' && e.terminalReason === 'completed' && turno?.vigente?.())
+              yield { ...e, text: conclusion(e.text,privado) }
+            if (e.type === 'error') yield { type:'error', message:'Falló la continuación.' }
+          }
+        } else for (const projected of projection.apply(u)) yield projected
       } else {
         const request = event.request
+        if (lectura) {
+          client.reject(request.id, 'Continuación de solo lectura. No se admiten acciones ni peticiones de permisos.')
+          continue
+        }
         if (guardia && METODOS_APROBACION.has(request.method)) {
           const r = await guardia.aprobar(request, signal)
           client.respond(request.id, r.respuesta)
@@ -331,8 +436,28 @@ export async function* runCodexStream(
           }
         } else if (request.method === 'item/tool/call' && typeof request.params.tool === 'string' && request.params.tool.startsWith('cabina_')) {
           const accion = request.params.tool.slice('cabina_'.length)
+          if (request.params.tool === ACCION) {
+            let text = 'Acción no disponible en este turno.', success = false
+            if (turno?.cabina && !cliente && !signal?.aborted && request.params.turnId) {
+              try { text = await turno.cabina.pedir(request.params.arguments); success = true }
+              catch { text = 'Relevo rechazado. Verifica la nota, el origen, el estado y que no haya otra solicitud.' }
+            }
+            client.respond(request.id, { contentItems: [{ type: 'inputText', text }], success })
+            continue
+          }
+          // Los hilos nacidos antes de actualizar conservan sus dynamicTools originales.
+          // Consultar ayuda solo da acceso al puente efímero, no solicita ningún trabajo.
+          if (accion === 'ayuda' && (request.params.arguments as {tema?:string})?.tema === ACCION &&
+              turno?.cabina && !cliente && request.params.turnId && !signal?.aborted) {
+            client.respond(request.id, { contentItems: [{ type: 'inputText', text: turno.cabina.ayuda() }], success: true })
+            continue
+          }
           const v = guardia ? await guardia.herramienta(accion, request.params.arguments, signal) : { ok: true as const }
-          const result = v.ok ? await ejecutarCabina(accion, request.params.arguments) : { text: v.razon, error: true }
+          const result = v.ok ? await ejecutarCabina(accion, request.params.arguments,
+            turno?.origen && !cliente ? { ...turno.origen, hiloCodex: threadId } : undefined) : { text: v.razon, error: true }
+          if (!signal?.aborted) client.respond(request.id, { contentItems: [{ type: 'inputText', text: result.text }], success: !result.error })
+        } else if (request.method === 'item/tool/call' && cliente && typeof request.params.tool === 'string' && request.params.tool.startsWith(PREFIJO_GOOGLE_CODEX)) {
+          const result = await ejecutarGoogleCodex(request.params.tool, request.params.arguments, guardia, undefined, signal)
           if (!signal?.aborted) client.respond(request.id, { contentItems: [{ type: 'inputText', text: result.text }], success: !result.error })
         } else if (request.method === 'item/tool/call' && request.params.tool === 'live_workspace' && live) {
           const result = await live.call(request.params.arguments as LiveInput)
@@ -363,12 +488,28 @@ export async function* runCodexStream(
       }
     }
   } catch (error) {
-    yield { type: 'error', ...(error instanceof RpcConnectionError && mutationPending ? { uncertain: true } : {}), message: error instanceof Error ? error.message : 'Se perdió la conexión con el motor. El trabajo puede seguir activo; no se reenvió.' }
+    quizaSigueCorriendo = error instanceof RpcConnectionError && mutationPending
+    yield { type: 'error', ...(quizaSigueCorriendo ? { uncertain: true } : {}), message: turno?.leerRelevo ? 'No se confirmó la continuación.' : mensajeErrorCodex(error) }
   } finally {
+    // Antes de soltar el hilo: una indicación recién escrita debe saber si la rechazaron o quedó incierta.
+    await indicaciones?.cerrar()
     if (lock) activeNativeThreads.delete(lock)
+    if (conexion && threadId && !quizaSigueCorriendo) soltarHilo(conexion, threadId)
     for (const cancel of unanswered.values()) cancel()
     offGuardia?.()
     quitarDeEnCurso?.()
     externa?.removeEventListener('abort', alAbortar)
   }
+}
+
+/** Pide al app-server que suelte el hilo; best-effort (una conexión caída ya lo soltó). */
+export function soltarHilo(client: { request: (method: string, params: unknown) => Promise<unknown> }, threadId: string): void {
+  void client.request('thread/unsubscribe', { threadId }).catch(() => { /* conexión cerrada o versión sin el método */ })
+}
+
+/** El error del motor, en español cuando lo conocemos. */
+export function mensajeErrorCodex(error: unknown): string {
+  if (!(error instanceof Error)) return 'Se perdió la conexión con el motor. El trabajo puede seguir activo; no se reenvió.'
+  if (/already has an active writer/i.test(error.message)) return 'Otro proceso del motor todavía tiene abierta esta conversación (pasa justo después de una actualización). Reintenta en unos segundos.'
+  return error.message
 }

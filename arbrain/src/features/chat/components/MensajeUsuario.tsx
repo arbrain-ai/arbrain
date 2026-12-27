@@ -32,8 +32,8 @@ export function CopyBtn({ text }: { text: string }) {
 }
 
 /** Burbuja morada a la derecha (identidad Titaniumorphism): la única forma del texto del dueño en el hilo. */
-export function BurbujaUsuario({ children }: { children: ReactNode }) {
-  return <div data-burbuja-usuario className="max-w-[85%] md:max-w-[75%] min-w-0 overflow-hidden px-4 py-2.5 text-[length:var(--tam-prosa-sans)] leading-relaxed msg-bubble-own rounded-br-md">{children}</div>
+export function BurbujaUsuario({ children, ancha }: { children: ReactNode; /** Corrigiendo: el editor usa todo el ancho de la burbuja. */ ancha?: boolean }) {
+  return <div data-burbuja-usuario className={`${ancha ? 'w-full max-w-full' : 'max-w-[85%]'} md:max-w-[75%] min-w-0 overflow-hidden px-4 py-2.5 text-[length:var(--tam-prosa-sans)] leading-relaxed msg-bubble-own rounded-br-md`}>{children}</div>
 }
 
 /** Pie bajo la burbuja, alto fijo: `estado` siempre a la vista (enviando, entrando…) y las acciones al pasar el ratón en
@@ -43,7 +43,7 @@ export function PieUsuario({ estado, children }: { estado?: ReactNode; children:
   return (
     <div className="flex items-center justify-end mt-1 gap-1.5 pr-1 min-h-6">
       {estado}
-      <div className="flex items-center gap-1.5 md:opacity-0 md:group-hover/usuario:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200">
+      <div data-acciones-turno className="flex items-center gap-1.5 md:opacity-0 md:group-hover/usuario:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200">
         {children}
       </div>
     </div>

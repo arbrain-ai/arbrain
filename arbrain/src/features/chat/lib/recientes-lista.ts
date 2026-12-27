@@ -1,4 +1,5 @@
 import type { ChatSession } from '../hooks/useChatHistory'
+import type { SenalConversacion } from '../components/IndicadorConversacion'
 import { esProtegida } from './atajos-conversacion'
 import { esHiloRutina } from '@/shared/constants/rutinas-hilos'
 import { hayNoVisto, type SessionDotState } from './session-status'
@@ -48,30 +49,29 @@ export function separarFijadas(lista: ChatSession[]): { fijadas: ChatSession[]; 
   return { fijadas: lista.filter((s) => s.is_favorite), resto: lista.filter((s) => !s.is_favorite) }
 }
 
-// ─── «Te necesita» (24 nov 2026) ───────────────────────────────────────────────
-// Referente: T3 Code sube arriba lo que pide tu respuesta. Aquí los días arrancan plegados, así que una pregunta
-// de anteayer quedaba como un punto junto al conteo. Este grupo va arriba de Fijadas, sin plegar.
+// ─── Señales de un día plegado ─────────────────────────────────────────────────
+// 22 dic 2026 (Daniel: «no me gusta que se suba hasta arriba tipo te necesita… eso ya me lo avisa el sensor morado»):
+// el grupo «Te necesita» (24 nov) se fue. Cada conversación queda en su día, y el día plegado enseña sus puntos.
 
-/** Los estados que te esperan a ti: Levy te preguntó algo (azul) o terminó y no lo has visto (morado). */
-export const ESTADOS_TE_NECESITA: readonly SessionDotState[] = ['needs_reply', 'unread']
+/** De izquierda a derecha: lo que corre, lo que te preguntan, lo que no has visto. */
+const ORDEN_SENALES: readonly SessionDotState[] = ['working', 'needs_reply', 'unread']
+/** El reloj de un turno que espera su momento: lo menos urgente, sale solo si no hay ningún punto. */
+const ORDEN_ESPERA: readonly SessionDotState[] = ['esperando_tareas', 'en_fila_turno']
 
 /**
- * Saca de las conversaciones sin fijar las que te esperan, de cualquier día y lo más reciente primero; el resto
- * sigue a los días sin ellas (una conversación no sale dos veces). Las fijadas no entran: ya están a la vista.
- * Al dejar de esperar (la contestas o la ves) vuelve sola a su día en la siguiente pintada.
+ * Los puntos junto al conteo de un día plegado, uno por color. Antes salía solo el más urgente: con algo trabajando, el
+ * amarillo tapaba al morado, que ahora es el único aviso. Los agentes de fondo ocupan el lugar del amarillo.
  */
-export function separarTeNecesita(
+export function senalesDelDia(
   sesiones: ChatSession[],
   estadoDe: (s: ChatSession) => SessionDotState,
-): { teNecesita: ChatSession[]; resto: ChatSession[] } {
-  const teNecesita: ChatSession[] = []
-  const resto: ChatSession[] = []
-  for (const s of sesiones) {
-    if (!s.is_favorite && ESTADOS_TE_NECESITA.includes(estadoDe(s))) teNecesita.push(s)
-    else resto.push(s)
-  }
-  teNecesita.sort((a, b) => momento(b) - momento(a))
-  return { teNecesita, resto }
+  conAgentes: (s: ChatSession) => boolean,
+): SenalConversacion[] {
+  const estados = new Set(sesiones.map(estadoDe))
+  const senales: SenalConversacion[] = ORDEN_SENALES.filter((e) => estados.has(e))
+  if (sesiones.some(conAgentes)) return ['agentes', ...senales.filter((e) => e !== 'working')]
+  if (senales.length) return senales
+  return ORDEN_ESPERA.filter((e) => estados.has(e)).slice(0, 1)
 }
 
 // ─── Agrupar por día ──────────────────────────────────────────────────────────

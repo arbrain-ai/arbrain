@@ -114,13 +114,16 @@ export function SelectorModelos(props: Props) {
   const enfocarBuscador = () => buscadorRef.current?.focus({ preventScroll: true })
   const enfocarRiel = () => rielRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus() ?? rielRef.current?.querySelector<HTMLElement>('button')?.focus()
 
-  // Foco al abrir: la búsqueda (en táctil, nada, para no subir el teclado), o los niveles si se pidió esfuerzo.
+  // Foco al abrir o cambiar entre los dos botones de la barra: la búsqueda (en táctil, nada, para no subir el teclado), o los niveles si se pidió esfuerzo.
   useLayoutEffect(() => {
-    if (props.enfocar === 'esfuerzo') { requestAnimationFrame(() => { if (!enfocarEsfuerzo()) enfocarBuscador() }); return }
+    if (props.enfocar === 'esfuerzo') {
+      const frame = requestAnimationFrame(() => { if (!enfocarEsfuerzo()) enfocarBuscador() })
+      return () => cancelAnimationFrame(frame)
+    }
     if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) return
     enfocarBuscador()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [props.enfocar])
 
   // Clic fuera cierra (el chip que lo abre alterna por su cuenta).
   useEffect(() => {

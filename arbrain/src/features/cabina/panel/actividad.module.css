@@ -25,7 +25,8 @@
 .punto { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--l-gris-9, #52525b); }
 .her[data-estado='ok'] .punto { background: var(--l-verde-3, #4ade80); }
 .her[data-estado='falla'] .punto { background: var(--l-rojo-3, #f87171); }
-.her[data-estado='corriendo'] .punto { background: var(--l-ambar-2, #fbbf24); animation: late 1.1s ease-in-out infinite; }
+.her[data-estado='corriendo'] .punto { background: var(--l-ambar-2, #fbbf24); }
+.her[data-estado='corriendo'] .punto:not([data-agente]) { animation: late 1.1s ease-in-out infinite; }
 .herCuerpo { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .herCab { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .herCab b { font-weight: 600; color: var(--l-gris-13, #e4e4e7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

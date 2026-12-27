@@ -7,9 +7,10 @@ import { hayStreamLocal } from '@/lib/actividad-viva'
 import { hijosVivos } from '@/features/chat/lib/turnos-activos'
 import { composerDrafts } from '@/features/chat/lib/composer-drafts'
 import { fijarScroll } from '@/features/chat/lib/desplazar'
+import { alFinalDelHilo, puntoDeLectura, volverAlPunto } from '@/features/chat/lib/punto-lectura'
 import {
   CLAVE_ESTADO, esRutaDeVentana, evaluarDespliegue, hayQueAplicar, leerEstado, momentoSeguro, rutaPorRestaurar, scrollTopRestaurado,
-  serializarEstado, textoDespliegue, textoFinDespliegue, type EstadoUI,
+  serializarEstado, textoDespliegue, textoFinDespliegue, videoReciente, type EstadoUI,
 } from '@/lib/actualizacion'
 import { tr } from '@/shared/i18n'
 
@@ -79,34 +80,51 @@ function capturarEstado(): EstadoUI {
   return {
     ruta: window.location.pathname + window.location.search + window.location.hash,
     ts: Date.now(),
-    ...(hilo ? { chat: { alFinal: desdeAbajo < 48, desdeAbajo } } : {}),
+    ...(hilo ? { chat: { alFinal: alFinalDelHilo(hilo), desdeAbajo, punto: puntoDeLectura(hilo) } } : {}),
   }
 }
 
 /** Reproduce el scroll del hilo cuando sus mensajes terminan de cargar; se rinde si Daniel lo mueve. */
 function restaurarScroll(chat: NonNullable<EstadoUI['chat']>) {
-  let movido = false
-  const alMover = () => { movido = true }
-  window.addEventListener('wheel', alMover, { once: true, passive: true })
-  window.addEventListener('touchstart', alMover, { once: true, passive: true })
-  window.addEventListener('keydown', alMover, { once: true })
+  const control = new AbortController()
+  const alMover = () => control.abort()
+  for (const evento of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    window.addEventListener(evento, alMover, { passive: true, signal: control.signal })
+  }
   const inicio = Date.now()
+  let altoAnterior = 0
   let estableDesde = 0
   const paso = () => {
-    if (movido || Date.now() - inicio > 10_000) return
+    if (control.signal.aborted || Date.now() - inicio > 10_000) return alMover()
     const hilo = document.querySelector<HTMLElement>('[data-arbrain-scroll="chat"]')
     if (hilo && hilo.scrollHeight > hilo.clientHeight) {
       // 12 oct 2026: por fijarScroll, nunca `scrollTop =`. Con el zoom de la app (1.7 en la Mac de Daniel) un scroll
       // instantáneo por código deja el compositor de WKWebView en otra posición y el hilo se ve vacío hasta mover la
       // rueda (causa raíz en lib/desplazar.ts). Este era el último camino del hilo sin migrar, y corre justo después de
       // cada despliegue: la app recarga y restaura la conversación (Daniel 12 oct ~20:00: «ya no me apareció el chat»).
-      fijarScroll(hilo, scrollTopRestaurado(chat, hilo.scrollHeight, hilo.clientHeight))
-      estableDesde ||= Date.now()
-      if (Date.now() - estableDesde > 1_500) return // ya cargó y se mantuvo: listo
+      if (chat.punto && hilo.dataset.chatSession && chat.punto.sesion !== hilo.dataset.chatSession) return alMover()
+      if (!chat.punto || !volverAlPunto(hilo, chat.punto)) {
+        fijarScroll(hilo, scrollTopRestaurado(chat, hilo.scrollHeight, hilo.clientHeight))
+      }
+      if (altoAnterior !== hilo.scrollHeight) {
+        altoAnterior = hilo.scrollHeight
+        estableDesde = Date.now()
+      }
+      if (Date.now() - estableDesde > 1_500) return alMover()
     }
     setTimeout(paso, 150)
   }
   paso()
+}
+
+// Un relanzamiento desde otra ventana también cerraría la película. Solo se comparte la hora,
+// nunca el archivo. Si falla el almacenamiento queda la comprobación de los reproductores locales.
+const CLAVE_VIDEO = 'arbrain:ultimo-video'
+function viendoVideo() {
+  for (const v of document.querySelectorAll<HTMLVideoElement>('[data-visor-video] video')) {
+    if (!v.paused && !v.ended) return true
+  }
+  try { return videoReciente(Number(localStorage.getItem(CLAVE_VIDEO)), Date.now()) } catch { return false }
 }
 
 const idVentana = Math.random().toString(36).slice(2)
@@ -177,6 +195,7 @@ export function ActualizacionDesktop() {
           streamLocal: hayStreamLocal(),
           turnosServidor: await turnosEnServidor(),
           hijosVivos: hijosLocales(),
+          video: viendoVideo(),
           ocioMs: Date.now() - ultimoToque.current,
         })
         if (textoAjeno || !veredicto.seguro) return
@@ -198,7 +217,7 @@ export function ActualizacionDesktop() {
         await new Promise((r) => setTimeout(r, 800))
       }
       // Las demás ventanas (lienzo sacado del panel) recargan con su propia ruta; si se relanza la app se cierran todas.
-      if (!relanza) canal.current?.postMessage({ tipo: 'aplicar', build: process.env.NEXT_PUBLIC_ARBRAIN_BUILD ?? null, origen: idVentana })
+      if (!relanza) canal.current?.postMessage({ tipo: 'aplicar', manual, build: process.env.NEXT_PUBLIC_ARBRAIN_BUILD ?? null, origen: idVentana })
       if (relanza) {
         try {
           const { invoke } = await import('@tauri-apps/api/core')
@@ -226,7 +245,7 @@ export function ActualizacionDesktop() {
     // Solo se obedece un build que el servidor sirve hoy y que no es el mío (sin ping-pong ante un rollback).
     const bc = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('arbrain:actualizacion')
     canal.current = bc
-    const recargarPorAviso = async (m: { tipo?: string; build?: string | null; origen?: string }) => {
+    const recargarPorAviso = async (m: { tipo?: string; build?: string | null; origen?: string; manual?: boolean }) => {
       if (m.tipo === 'guardar-estado') {
         if (m.origen === idVentana || esRutaDeVentana(window.location.pathname)) return
         await composerDrafts.idleAll()
@@ -237,6 +256,7 @@ export function ActualizacionDesktop() {
       const servido = await buildServidor()
       if (!servido || servido === mio) { if (servido === mio) { web.current = false; if (vivo) setLista(false) } return }
       if (m.tipo === 'version' && m.build !== servido) return
+      if (!(m.tipo === 'aplicar' && m.manual) && viendoVideo()) { web.current = true; return }
       ocupado.current = true
       await composerDrafts.idleAll()
       try { sessionStorage.setItem(CLAVE_ESTADO, serializarEstado(capturarEstado())) } catch { /* se pierde solo el scroll */ }
@@ -265,6 +285,18 @@ export function ActualizacionDesktop() {
       if (vivo) setLista(q.alguna)
     }
     const toque = () => { ultimoToque.current = Date.now() }
+    let ultimaMarca = 0
+    const viendo = (e: Event) => {
+      const v = e.target
+      if (!(v instanceof HTMLVideoElement) || !v.closest('[data-visor-video]') || v.paused || v.ended) return
+      const ahora = Date.now()
+      if (ahora - ultimaMarca < 15_000) return
+      ultimaMarca = ahora
+      toque()
+      try { localStorage.setItem(CLAVE_VIDEO, String(ahora)) } catch { /* sigue protegido aquí */ }
+    }
+    document.addEventListener('playing', viendo, true)
+    document.addEventListener('timeupdate', viendo, true)
     const alVolver = () => { if (document.visibilityState === 'visible') void consultar() }
     const evento = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
     evento.forEach((e) => window.addEventListener(e, toque, { capture: true, passive: true }))
@@ -280,6 +312,8 @@ export function ActualizacionDesktop() {
       bc?.close(); canal.current = null
       clearInterval(sondeo); clearInterval(decision)
       evento.forEach((e) => window.removeEventListener(e, toque, { capture: true }))
+      document.removeEventListener('playing', viendo, true)
+      document.removeEventListener('timeupdate', viendo, true)
       window.removeEventListener('focus', alVolver)
       document.removeEventListener('visibilitychange', alVolver)
     }

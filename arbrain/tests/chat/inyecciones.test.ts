@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { aLaFilaAlDetener, filasInyectadas, leerDesenlace, notaDelHost, plegarInyectadas, puedeInyectar, trasTerminar, ubicarNotas, unirNotas, type NotaInyectada } from '../../src/features/chat/lib/inyecciones'
+import { aLaFilaAlDetener, cuentaInyectable, etiquetaVisible, partirEnNotas, filasInyectadas, leerDesenlace, notaDelHost, plegarInyectadas, puedeInyectar, trasTerminar, ubicarNotas, unirNotas, type NotaInyectada } from '../../src/features/chat/lib/inyecciones'
 import type { ChatMessage } from '../../src/features/chat/hooks/useChat'
 
 // Inyección a mitad de turno (7 oct 2026): Daniel escribe con Levy trabajando y el mensaje entra al turno
@@ -32,12 +32,17 @@ test('leerDesenlace: inyectado, aceptado como turno normal o rechazado (fallback
   assert.equal(leerDesenlace(503, null).tipo, 'rechazado')
 })
 
-test('puedeInyectar: solo Claude, en línea, texto, sin editar, con turno vivo y conversación', () => {
+test('puedeInyectar: motor que recibe indicaciones, en línea, texto, sin editar, con turno vivo y conversación', () => {
   const ok = { enLinea: true, motorCodex: false, conAdjuntos: false, esComando: false, editando: false, turnoVivo: true, conversacion: 'c' }
   assert.equal(puedeInyectar(ok), true)
   for (const cambio of [{ enLinea: false }, { motorCodex: true }, { conAdjuntos: true }, { esComando: true }, { editando: true }, { turnoVivo: false }, { conversacion: null }]) {
     assert.equal(puedeInyectar({ ...ok, ...cambio }), false, JSON.stringify(cambio))
   }
+})
+
+test('cuentaInyectable: Claude y los espacios del App Server de Codex; Antigravity y el sin filtro esperan en la fila', () => {
+  for (const c of [null, undefined, 'default', 'bro', 'codex', 'yt', 'deepseek', 'kimi']) assert.equal(cuentaInyectable(c), true, String(c))
+  for (const c of ['antigravity', 'abliterated', 'otra']) assert.equal(cuentaInyectable(c), false, c)
 })
 
 test('trasTerminar: lo leído se queda en el turno; lo que no entró se va a su propio turno', () => {
@@ -97,4 +102,28 @@ test('filasInyectadas: una fila de Daniel por inyección leída, con su turnId, 
   // Hora inverosímil: se ignora y manda el created_at de la base.
   assert.equal('created_at' in filas[1], false)
   assert.deepEqual(filasInyectadas(null, 's', 'T'), [])
+})
+
+test('entrega dudosa al reabrir: el texto está, dice que no se confirmó la lectura y va al final; la leída sigue como siempre', () => {
+  const ahora = Date.now()
+  const filas = filasInyectadas([{ turnId: 'L', message: 'leída', sentAt: ahora - 9_000, trasTexto: 5, ancla: 'antes' }, { turnId: 'D', textoSinConfirmar: 'dudosa', sentAt: ahora - 5_000 }], 's', 'T', ahora)
+  assert.deepEqual(filas.map(f => [f.content, f.metadata.turnId, f.metadata.lectura]), [['leída', 'L', undefined], ['dudosa', 'D', 'sin_confirmar']])
+  const hilo = [...filas.map(f => ({ id: String(f.metadata.turnId), role: 'user', content: f.content, timestamp: new Date(f.created_at!), metadata: f.metadata })),
+    { id: 'a', role: 'assistant', content: 'antes\n\ndespués', timestamp: new Date(ahora), metadata: { turnId: 'T' } }] as unknown as ChatMessage[]
+  const [respuesta, ...resto] = plegarInyectadas(hilo)
+  assert.equal(resto.length, 0)
+  assert.deepEqual(respuesta.inyectados?.map(n => [n.id, n.estado]), [['L', 'leido'], ['D', 'sin_confirmar']])
+  assert.equal(etiquetaVisible('leido'), null)
+  assert.match(etiquetaVisible('sin_confirmar') ?? '', /no se confirmó/)
+  const { arriba, tramos } = partirEnNotas(respuesta.content, respuesta.inyectados, false)
+  assert.deepEqual(arriba, [])
+  assert.deepEqual(tramos.map(x => [x.texto, x.notas.map(n => n.id)]), [['antes', ['L']], ['después', ['D']]])
+  // Ni al cerrar otro turno ni al detenerlo vuelve a la fila ni pide reenganche.
+  const t = trasTerminar(respuesta.inyectados)
+  assert.equal(t.aSuTurno.length, 0)
+  assert.deepEqual(aLaFilaAlDetener(t.aSuTurno).aLaFila, [])
+})
+
+test('filasInyectadas: una dudosa vacía o una entrada nula no crean filas', () => {
+  assert.deepEqual(filasInyectadas([{ turnId: 'D', textoSinConfirmar: '  ' }, null], 's', 'T'), [])
 })

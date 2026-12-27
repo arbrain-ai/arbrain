@@ -92,21 +92,59 @@ function invocador(): Invocar | null {
   return typeof i === 'function' ? i : null
 }
 
-/**
- * Barra fundida mientras dura la pantalla completa (13 dic 2026; el porqué en `pantalla-completa.ts`). Escritorio macOS: el
- * shell vuelve transparente la barra de título y centra sus botones en la tira; la cabecera solo les abre hueco
- * (`data-barra-fundida`) cuando el shell confirma, así un shell anterior sin el comando deja todo como estaba. Si el zoom o
- * la ventana cambian el alto de la tira, se vuelve a pedir con el centro nuevo. Al salir se suelta.
- */
-function useBarraFundida() {
-  useEffect(() => {
+/** Una sola dueña por ventana. Al cambiar de fila se mueven los botones sin soltar
+ * Overlay un cuadro (eso cambiaría el alto del chat). El shell anterior que
+ * rechaza el comando conserva su barra y no se reserva espacio en la web. */
+export function useBarraFundida(fila: 'columna' | 'chat' | 'panel' | null) {
+  const activa = fila !== null
+  useLayoutEffect(() => {
     const invoke = invocador()
-    if (!invoke || !esMac()) return
+    if (!activa || !invoke || !esMac()) return
+    const raiz = document.documentElement
+    return () => {
+      delete raiz.dataset.barraFundida
+      raiz.style.removeProperty('--hueco-semaforos')
+      useLayoutStore.getState().setBarraFundida(false)
+      void invoke('barra_fundida', { fundida: false }).catch(() => {})
+    }
+  }, [activa])
+
+  useLayoutEffect(() => {
+    const invoke = invocador()
+    if (!fila || !invoke || !esMac()) return
     const raiz = document.documentElement
     let vivo = true, pedido: number | null = null
-    const panel = document.querySelector<HTMLElement>('[data-panel-derecho]')
-    const pedir = () => {
-      const centro = centroSemaforos(panel?.querySelector('header')?.getBoundingClientRect())
+    let observada: Element | null = null, lateral: Element | null = null
+    let espera: MutationObserver | null = null
+    const medir = () => {
+      if (!vivo) return
+      const boton = fila === 'panel' ? null
+        : document.querySelector('[data-oculta-enfoque] [data-boton-barra]:not(.icon-btn)')
+      // Al explorar una pieza el lateral se oculta. Observar también el botón
+      // oculto permite volver a la fila original en cuanto reaparezca.
+      const cabecera = fila === 'panel'
+        ? document.querySelector('[data-panel-derecho] [data-barra-panel]')
+        : boton?.getBoundingClientRect().height ? boton : document.querySelector('[data-cabecera-chat]')
+      if (observada !== cabecera || lateral !== boton) {
+        ro?.disconnect()
+        observada = cabecera
+        lateral = boton
+        if (cabecera) ro?.observe(cabecera)
+        if (boton && boton !== cabecera) ro?.observe(boton)
+      }
+      if (!cabecera) {
+        // Una tira suspendida puede montarse después del shell. Solo observar
+        // inserciones mientras falte la fila, nunca durante el stream normal.
+        if (!espera) {
+          espera = new MutationObserver(medir)
+          espera.observe(document.querySelector('[data-columnas-app], [data-panel-derecho]') ?? document.body,
+            { childList: true, subtree: true })
+        }
+        return
+      }
+      espera?.disconnect()
+      espera = null
+      const centro = centroSemaforos(cabecera.getBoundingClientRect())
       if (centro == null || centro === pedido) return
       pedido = centro
       invoke('barra_fundida', { fundida: true, centro, x: SEMAFOROS_X }).then(ok => {
@@ -116,23 +154,29 @@ function useBarraFundida() {
         useLayoutStore.getState().setBarraFundida(true)
       }).catch(() => { pedido = null })
     }
-    pedir()
-    // El panel no cambia de caja con el zoom en pantalla, pero sí en px de la app: el observador ve ⌘+/− y el redimensionar.
-    const ro = typeof ResizeObserver === 'undefined' || !panel ? null : new ResizeObserver(pedir)
-    if (panel) ro?.observe(panel)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(medir)
+    medir()
+    // Las columnas se pueden desplazar juntas al ampliar. La esquina de
+    // AppKit permanece fija, incluso cuando pasa un control por debajo.
+    const columnas = fila === 'panel' ? null : document.querySelector('[data-columnas-app]')
+    const esquina = () => columnas?.toggleAttribute('data-columnas-desplazadas', columnas.scrollLeft > 0)
+    esquina()
+    columnas?.addEventListener('scroll', esquina, { passive: true })
+    window.addEventListener('arbrain:ui-zoom', medir)
     return () => {
-      vivo = false; ro?.disconnect()
-      delete raiz.dataset.barraFundida; raiz.style.removeProperty('--hueco-semaforos')
-      useLayoutStore.getState().setBarraFundida(false)
-      void invoke('barra_fundida', { fundida: false }).catch(() => {})
+      vivo = false
+      espera?.disconnect()
+      ro?.disconnect()
+      columnas?.removeEventListener('scroll', esquina)
+      columnas?.removeAttribute('data-columnas-desplazadas')
+      window.removeEventListener('arbrain:ui-zoom', medir)
     }
-  }, [])
+  }, [fila])
 }
 
 /** Lo que vive mientras hay pantalla completa: marcas del documento, teclas, scroll del chat, Levy flotante y su ruta. */
 export function PantallaCompleta() {
   const levy = useLayoutStore(st => st.levyFlotante)
-  useBarraFundida()
   const mac = useEsMac()
   const router = useRouter(), pathname = usePathname()
   const [main, setMain] = useState<HTMLElement | null>(null)

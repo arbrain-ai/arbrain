@@ -31,7 +31,8 @@
  * En la edición del alumno, sin su investigación, dice «Conecta tu investigación» y no pinta nada más.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, ChevronDown, Compass, EyeOff, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChessKnight, EyeOff, X } from 'lucide-react'
+import { useDirecto, useModoDirecto } from '@/shared/stores/modo-directo-store'
 import { useFuente } from '@/features/cabina/datos'
 import { Competidores } from './SeccionCompetidores'
 import { listaDe } from './competidores'
@@ -40,7 +41,7 @@ import { escucharPedido, tomarPedido } from '@/shared/navigation/ir-a'
 import { localeIntl, tr, trMarca, trn } from '@/shared/i18n'
 import { trNodos } from '@/shared/i18n'
 import {
-  alcanceDe, audiencia, directos, dominio, esVista, EVENTO_VISTA_ESTRATEGIA, fechaHumana, fraseRumbo, iniciales, leerPedidoEstrategia, lineaDe, LLAVE_VISTA_ESTRATEGIA, marcaDe,
+  ocultarEnDirecto, alcanceDe, audiencia, directos, dominio, esVista, EVENTO_VISTA_ESTRATEGIA, fechaHumana, fraseRumbo, iniciales, leerPedidoEstrategia, lineaDe, LLAVE_VISTA_ESTRATEGIA, marcaDe,
   nombreCorto, ofertasDePago, pie, sinFirmar, titularDe, tramos, URL_ESTRATEGIA,
   type Borrador, type Competidor, type ContraQuien, type Escalon as EscalonT, type Evidencia, type HaciaDonde, type Imagen, type Linea, type LoQueDecides, type Mercado,
   type Peldano, type QuienCompra, type Referente, type RespuestaEstrategia, type Rumbo, type Segmento, type Vista,
@@ -77,7 +78,15 @@ export function Estrategia({ grande }: { grande?: boolean }) {
     return escucharPedido(EVENTO_VISTA_ESTRATEGIA, y => { if (esVista(y)) pedir(y) })
   }, [])
 
-  const on = data?.activo ? data : null
+  const directo = useDirecto()
+  const privado = useModoDirecto(s => s.confirmado && !s.error && !s.prendido)
+  // La caché compartida puede conservar la respuesta privada anterior al directo.
+  const on = useMemo(() => {
+    if (!data?.activo) return null
+    if (data.cliente || (privado && !directo)) return data
+    const velado = data.datos && ocultarEnDirecto(data.datos)
+    return { ...data, directo: true, datos: velado?.mercado ?? null, oculto: velado?.oculto ?? [], errores: [] }
+  }, [data, privado, directo])
   const cliente = on ? on.cliente : esEdicionCliente()
   const datos = on?.datos ?? null
   let estado: 'leyendo' | 'apagado' | 'vacia' | 'error' | 'lista'
@@ -171,7 +180,7 @@ function RumboFirmado({ r, ref_ }: { r: Rumbo; ref_: string | null }) {
 
 function Vacia() {
   return <section className={x.vacia} aria-label={tr('Conecta tu investigación')}>
-    <span className={x.vaciaIcono} aria-hidden><Compass size={22} strokeWidth={2} /></span>
+    <span className={x.vaciaIcono} aria-hidden><ChessKnight size={22} strokeWidth={2} /></span>
     <h3>{tr('Conecta tu investigación')}</h3>
     <p>{trNodos('Pídele a Levy que investigue tu mercado: quién te compra de verdad, contra quién te comparan, a qué precio y hacia dónde va. Aparece aquí en cuanto exista {archivo} en tu cerebro.', { archivo: <code>mercado.json</code> })}</p>
     <p className={l.fuente}>{tr('Nada se inventa mientras tanto.')}</p>

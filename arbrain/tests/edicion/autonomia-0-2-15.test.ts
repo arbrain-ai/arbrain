@@ -5,7 +5,7 @@
 // rechazar. La licencia dice Apache-2.0 y los textos legales cambian de versión.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { apiPermitidaEnCliente } from '../../src/lib/edicion'
 import { ETIQUETA, PASOS, pasosVisibles } from '../../src/features/primer-arranque/lib/pasos'
 import { LICENCIA, TERMINOS, VERSION_TEXTOS } from '../../src/features/primer-arranque/textos/legales'
@@ -15,6 +15,7 @@ import { listoParaAceptar, CASILLAS_VACIAS } from '../../src/features/seguridad/
 import { explicacionComputerUse } from '../../src/features/permisos/lib/disponibilidad'
 import { avisarSiTapada } from '../../src/features/permisos/lib/pendientes'
 
+const copia = existsSync(new URL('../../EDICION', import.meta.url))
 const fuente = (r: string) => readFileSync(new URL(`../../${r}`, import.meta.url), 'utf8')
 const TEXTO: TextoAutonomia = { version: 'autonomia-v1-2026-10-31', sha256: 'a'.repeat(64), titulo: 'Qué significa el modo autónomo', cuerpo: 'x', casillas: ['uno', 'dos'], aviso: 'Versión del 31 de octubre de 2026.' }
 
@@ -134,7 +135,7 @@ test('textos: la licencia es Apache-2.0 (no «no es una venta del código»), lo
   assert.match(TERMINOS.cuerpo, /«Preguntar siempre» o «Automático en mi carpeta» \(.*\)/)
   assert.match(TERMINOS.cuerpo, /bajo tu riesgo/)
   // El LICENSE.txt que viaja al alumno es la Apache-2.0.
-  assert.match(fuente('empaquetado/generador/plantillas/LICENSE.txt'), /Apache License/)
+  assert.match(fuente(copia ? '../LICENSE' : 'empaquetado/generador/plantillas/LICENSE.txt'), /Apache License/)
 })
 
 test('la bienvenida de Levy y computer use dicen el nivel elegido', () => {
@@ -148,7 +149,7 @@ test('la bienvenida de Levy y computer use dicen el nivel elegido', () => {
 })
 
 test('CHANGELOG: la 0.2.15 sigue (bajo las versiones nuevas), con el texto legal como borrador y Windows por probar, y la 0.2.14 sigue', () => {
-  const c = fuente('empaquetado/distribucion/CHANGELOG.md')
+  const c = fuente(copia ? '../CHANGELOG.md' : 'empaquetado/distribucion/CHANGELOG.md')
   const v15 = c.slice(c.indexOf('## v0.2.15'), c.indexOf('## v0.2.14'))
   assert.ok(c.indexOf('## v0.2.15') < c.indexOf('## v0.2.14'))
   assert.match(v15, /Modo Autónomo/)

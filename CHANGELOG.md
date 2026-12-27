@@ -4,6 +4,103 @@ Cada versión dice qué trae y qué tienes que hacer tú. Para actualizar, abre 
 «jala los últimos cambios». Las versiones siguen `MAYOR.MENOR.PARCHE`: un cambio en MENOR trae funciones
 nuevas; uno en PARCHE, arreglos.
 
+## v0.2.36 · 24 dic 2026 · Lo que contestas en la lección se queda ahí
+
+**Qué trae**
+
+- **Corregimos algo que te dijimos mal.** En la 0.2.35 escribimos que tus respuestas de la lección no entran a tu memoria sin tu
+  sí. Con «Tu memoria de la noche» encendida no era cierto: esa rutina las leía y podía guardarlas. Ya no las lee; su reporte
+  solo dice cuántos mensajes dejó fuera.
+- **Ves el texto antes de que se guarde.** En la app, si Levy va a anotar algo de una lección en tu memoria, tu diario o tu plan,
+  te sale una tarjeta con lo que va a escribir. Si dices que no, no se escribe. Vale en todos los modos, también en Autónomo.
+- **La novedad del manual ya lo abre también en el navegador.** Si usas Arbrain en Chrome u otro navegador, Levy te decía que
+  acababa de abrir el manual y tu panel seguía en el Calendario. En la app de escritorio sí se abría.
+- **El chat respeta los ganchos apagados.** Los ganchos son lo que Arbrain corre solo en cada mensaje. Si alguien los cambia,
+  Arbrain trabaja sin ellos. De noche ya lo cumplía; en el chat no. Ahora sí, y te lo dice en Ajustes › Permisos y seguridad. Si
+  los cambiaste tú, vas a notar que Levy deja de recordar solo. Los tuyos van en `.claude/settings.local.json`: los corre
+  Claude Code, no el chat.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Si ya tomaste la lección con la 0.2.35, pregúntale después «¿qué
+guardó mi memoria de la noche desde el 23 de diciembre?». Lo que no quieras que se quede, pídele que lo borre.
+
+## v0.2.35 · 23 dic 2026 · Levy te enseña cómo funciona tu cerebro
+
+**Qué trae**
+
+- **El manual interactivo de tu cerebro.** «Anatomía de un Cerebro Artificial» te deja tocar lo que pasa entre tu mensaje y
+  la respuesta de Levy: qué recuerda, de dónde saca tu agenda y hasta dónde llega su permiso. Trae el capítulo de
+  ingeniería del contexto, con cuatro modelos (persona, sistema, realidad y filosofía) y diez principios para practicar.
+  Funciona sin internet y no lee nada tuyo.
+- **Levy es tu tutor.** Dile «analiza cómo funciona mi cerebro artificial» o «¿cómo funcionas?». Abre el manual, revisa qué
+  sabe hoy de ti y qué le falta, y te enseña con una decisión real tuya, una pregunta a la vez. Puedes decir «salta» cuando
+  quieras. Tus respuestas no cambian tus permisos. (Aquí decía que tampoco entraban a tu memoria sin tu sí: se cumple desde la
+  0.2.36.)
+- **Dónde está.** En el libro junto a tu nombre, al pie de la barra izquierda, y en Ajustes › Ayuda. La primera vez, Levy te
+  lo ofrece en el chat como novedad.
+- **Una pieza de seguridad para Windows.** Arbrain incluye `cross-spawn`, una pieza que abre programas. Su autor corrigió
+  tres avisos de seguridad que solo afectan a Windows, uno de ellos crítico. Esta versión trae la pieza corregida.
+
+**Qué tienes que hacer:** dile a Levy «jala los últimos cambios». Al terminar, abre una conversación nueva y dile «analiza
+cómo funciona mi cerebro artificial».
+
+## v0.2.34 · 23 dic 2026 · Más espacio para tu conversación y ChatGPT que sí responde
+
+**Qué trae**
+
+- **Elegir ChatGPT ahora sí te lleva a ChatGPT.** Desde la 0.2.32 aparecía en el selector, pero al elegirlo se abría otra
+  conversación con Claude sin avisarte. Fue un error nuestro. Ya conserva tu elección, la recuerda para la siguiente
+  conversación y sale en Uso con lo que llevas de tu plan.
+- **Antigravity, el motor de Google, en Mac.** Si tienes su programa y tu cuenta de Google, eliges Gemini en el mismo
+  selector. Corre con los mismos permisos que Claude y el sistema le cierra tus llaves y archivos privados. En Windows y
+  Linux no hay cómo cerrárselos, así que ahí no aparece. Pídele a Levy «¿con qué modelos puedo pensar?».
+- **El selector muestra los modelos que tu cuenta tiene hoy,** Opus 5.6 incluido si tu plan lo trae.
+- **Corriges un mensaje en su propia burbuja.** Guardas y Levy sigue desde ahí. Las versiones quedan con ‹ 2/2 › y no se
+  borra nada. También puedes crear una conversación nueva desde cualquier mensaje.
+- **Con ChatGPT le das una indicación mientras trabaja** y la conversación te dice cuándo la leyó.
+- El panel tiene un ícono por cada lienzo y documento, la × solo al pasar por la pestaña y sus acciones en el clic
+  derecho. Los PDF, Word, tablas e imágenes que fijas llenan el panel de borde a borde.
+- La barra del Calendario cabe en un renglón, con un mes propio al tocar la fecha.
+- Puedes leer fórmulas, ampliar una gráfica y volver al hilo con tu borrador.
+  El Taller se abre desde el indicador de actividad. En escritorio, el botón del panel derecho
+  se queda en la misma esquina al abrirlo y cerrarlo.
+- En tema claro y oscuro, el lector te deja cambiar entre diez velocidades, de 0.75× a 3×.
+  El menú sigue al botón cuando amplías la interfaz. Puedes pausar y retomar en el mismo punto.
+  El lector flota sobre la conversación: lo mueves por su asa con el ratón o el teclado, deja
+  libres la palabra que lees y tu borrador, y recuerda dónde lo dejaste. En el teléfono es una barra
+  fija bajo los controles, que nunca queda detrás de la cámara.
+- En un PDF amplías con dos dedos sobre el punto que lees, sin perder los márgenes.
+- En Ajustes › Mejoras eliges si los pasos que abriste se cierran solos al terminar. Tus otros ajustes se conservan.
+- Con Codex, `/compact` muestra la estimación del contexto tras resumir y la corrige al llegar
+  la siguiente medición. Si cambias de conversación después de enviar, el envío continúa.
+- En Ajustes › Google eliges los permisos para Calendar, Drive y Gmail. Si te falta una aplicación
+  de Google, verás cómo configurar la tuya. Cada servicio necesita tu consentimiento y una prueba
+  de conexión. Cuando aparezca «Pruébalo en el chat», podrás pedirle a Claude o a un hilo nuevo
+  de Codex que lea lo autorizado. El chat solo consulta. El permiso inicial de Drive se limita
+  a los archivos de la aplicación.
+- En Mac, el programa de modo servidor incluye ArbrainManos. Si activas el control de la
+  computadora, macOS puede volver a pedirte Accesibilidad y Grabación de pantalla.
+- Mientras Levy responde puedes subir a leer: el párrafo se queda en su sitio aunque llegue texto
+  nuevo, y la conversación vuelve a seguirte cuando regresas al final. Tu lugar también se conserva
+  al cambiar de ventana y al volver del Taller.
+- Cada turno muestra una sola línea de actividad: qué hace Levy ahora, cuántos pasos lleva y el
+  tiempo. La abres para ver los pasos y sus avances, y al terminar queda como «Trabajó 37 s · 9 pasos».
+  Al compactar la conversación, la línea sigue viva hasta que el motor termina.
+- Tocas una imagen del chat y se abre grande. Pasas por las demás del mismo mensaje con las flechas
+  o el teclado, la amplías, la descargas y vuelves a tu borrador.
+- En el teléfono, los botones del chat flotan en las esquinas y se apartan cuando lees o escribes.
+  Con el teclado abierto, la caja usa hasta 60 % del alto libre y los adjuntos van en un carril compacto.
+- El Taller abre con los agentes de la conversación que tienes abierta. Cada uno dice su modelo y
+  cuánto lleva. Al tocarlo ves qué hace ahora, su contexto en tokens, lo último que dijo y a quién lanzó.
+- El botón del modelo muestra solo su nombre. Las marcas de cada proveedor siguen en el selector,
+  en Uso y en el Taller. En Uso, cada límite que reporta tu suscripción tiene su fila.
+- En el Calendario del teléfono, el Día llena el alto de la pantalla y el aviso de última lectura cabe entero.
+- La barra superior queda equilibrada en sus dos extremos y el lateral del panel ocupa menos.
+
+**Al actualizar**
+
+Conserva tu carpeta y tus personalizaciones de `mi-marca/`. El chat usa tu logo si lo tienes.
+Si compilas tu propia versión en Mac, ArbrainManos requiere Swift 6 y macOS 14 o posterior.
+
 ## v0.2.33 · 15 dic 2026 · La v0.2.32 con su programa ya compilado
 
 Es la misma versión que la v0.2.32, ahora con el programa ya compilado para tu sistema y los instaladores. La v0.2.32

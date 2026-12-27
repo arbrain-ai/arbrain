@@ -175,6 +175,24 @@ export async function renombrar(s: ChatSession, titulo: string): Promise<void> {
   if (error) { parche(s.id, { title: s.title }); mostrarAviso(tr('No se pudo cambiar el nombre: {error}', { error }), 'error') }
 }
 
+/**
+ * Nombre automático de la que nació con un comando (22 dic 2026, titulo-comando.ts). Antes de escribir se relee el título
+ * en la base: si alguien la renombró mientras tanto (aquí o en el teléfono), se queda el suyo. Sin aviso si falla: el
+ * siguiente mensaje lo reintenta.
+ */
+export async function titularTrasComando(id: string, anterior: string, nuevo: string): Promise<boolean> {
+  try {
+    const r = await fetch(`/api/chat/sessions/${encodeURIComponent(id)}`, { cache: 'no-store' })
+    if (!r.ok) return false
+    const { session } = await r.json() as { session?: ChatSession }
+    if (!session) return false
+    if (session.title !== anterior) { parche(id, { title: session.title }); return false }
+  } catch { return false }
+  if (await patch(id, { title: nuevo })) return false
+  parche(id, { title: nuevo })
+  return true
+}
+
 /** Archivar o desarchivar. Espera al servidor: si la conversación está abierta, ChatPanel la cierra al quitarla. */
 export async function archivar(s: ChatSession, archivada: boolean): Promise<void> {
   const error = await patch(s.id, { archived: archivada })
@@ -208,21 +226,31 @@ export async function eliminar(s: ChatSession): Promise<void> {
 
 // Una bifurcación a la vez por conversación: el doble clic no debe crear dos copias.
 const bifurcando = new Set<string>()
+// Id de la copia de un intento que no se confirmó: repetirlo con el mismo id no deja dos copias (la respuesta pudo perderse).
+const copiasSinConfirmar = new Map<string, string>()
 
 export interface ResultadoBifurcar { sesion: ChatSession; contextoMotor: boolean }
 
-/** Crea la copia (ver la ruta /fork), la agrega a las listas y la devuelve para abrirla. Null si falló (ya avisó). */
-export async function bifurcar(s: ChatSession): Promise<ResultadoBifurcar | null> {
+/**
+ * Crea la copia (ver la ruta /fork), la agrega a las listas y la devuelve para abrirla. Null si falló (ya avisó).
+ * `hastaTurnId` («Crear conversación desde aquí»): `metadata.turnId` del mensaje, incluida su respuesta; si el mensaje no
+ * tiene turno (copiado de otra conversación), su `id`.
+ */
+export async function bifurcar(s: ChatSession, hastaTurnId?: string): Promise<ResultadoBifurcar | null> {
   if (bifurcando.has(s.id)) return null
   bifurcando.add(s.id)
   mostrarAviso(tr('Bifurcando conversación…'), 'info', 0)
+  const intento = `${s.id}:${hastaTurnId}`
+  const forkId = (hastaTurnId !== undefined ? copiasSinConfirmar.get(intento) : undefined) ?? crypto.randomUUID()
+  if (hastaTurnId !== undefined) copiasSinConfirmar.set(intento, forkId)
   try {
     const r = await fetch(`/api/chat/sessions/${encodeURIComponent(s.id)}/fork`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ forkId: crypto.randomUUID() }),
+      body: JSON.stringify({ forkId, ...(hastaTurnId !== undefined ? { hastaTurnId } : {}) }),
     })
-    const j = await r.json().catch(() => null) as { session?: ChatSession; contextoMotor?: boolean; error?: string } | null
+    const j = await r.json().catch(() => null) as { session?: ChatSession; contextoMotor?: boolean; contexto?: string; error?: string } | null
+    if (r.ok || r.status < 500) copiasSinConfirmar.delete(intento)
     if (!r.ok || !j?.session) {
       mostrarAviso(j?.error ? tr(j.error) : tr('No se pudo bifurcar (el servidor respondió {estado}).', { estado: r.status }), 'error', 7000)
       return null
@@ -230,6 +258,8 @@ export async function bifurcar(s: ChatSession): Promise<ResultadoBifurcar | null
     emitirCambio({ tipo: 'agregada', sesion: j.session })
     if (j.contextoMotor === false) {
       mostrarAviso(tr('Bifurcada. Esta conversación aún no tenía contexto en el motor: Levy verá el historial pero no lo recordará.'), 'info', 8000)
+    } else if (j.contexto === 'semilla') {
+      mostrarAviso(tr('Conversación creada. Levy recuerda los mensajes hasta ese punto, pero no los resultados de herramientas de entonces.'), 'info', 8000)
     } else {
       ocultarAviso()
     }

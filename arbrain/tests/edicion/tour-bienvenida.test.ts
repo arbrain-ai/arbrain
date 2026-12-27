@@ -19,7 +19,7 @@ import { VERSION_TEXTOS } from '../../src/features/primer-arranque/textos/legale
 
 const repo = (r: string) => new URL(`../../${r}`, import.meta.url)
 const fuente = (r: string) => readFileSync(repo(r), 'utf8')
-const PLANTILLA = 'empaquetado/plantillas/skills/tour-bienvenida/guion.md'
+const PLANTILLA = existsSync(repo('EDICION')) ? '../.claude/skills/tour-bienvenida/guion.md' : 'empaquetado/plantillas/skills/tour-bienvenida/guion.md'
 const AHORA = '2026-11-01T12:00:00.000Z'
 
 /** Recorre el tour completo con «siguiente» y devuelve los ids entregados y el estado final. */
@@ -139,7 +139,7 @@ test('lo leído del archivo se normaliza (editado a mano o de otra versión)', (
 })
 
 test('datos vivos: índice de manuales y rutinas reales (precargadas en pausa)', () => {
-  const indice = fuente('empaquetado/plantillas/cerebro/manuales/README.md')
+  const indice = fuente(existsSync(repo('EDICION')) ? 'cerebro/manuales/README.md' : 'empaquetado/plantillas/cerebro/manuales/README.md')
   const m = manualesDelIndice(indice)
   assert.ok(m.some(x => x.archivo === 'rutinas.md' && /Rutinas/.test(x.para)))
   assert.ok(m.some(x => x.archivo === 'google-calendar-gmail.md'))
@@ -150,7 +150,7 @@ test('datos vivos: índice de manuales y rutinas reales (precargadas en pausa)',
   for (const a of ['estratega.md', 'now-sincronizado.md', 'retrato.md', 'memoria.md']) assert.ok(m.some(x => x.archivo === a), `el índice no trae ${a}`)
   const lista = textoManuales(m)
   assert.doesNotMatch(lista, /\.md|`/)
-  assert.match(lista, /^- Google Calendar y Gmail$/m)
+  assert.match(lista, /^- Google Calendar, Drive y Gmail$/m)
   // Un manual nuevo en el índice aparece sin tocar código; un índice viejo (enlace = archivo) usa su primera celda.
   assert.ok(manualesDelIndice('| Mi estratega | [estratega.md](estratega.md) | sí |').some(x => x.archivo === 'estratega.md' && x.para === 'Mi estratega' && x.titulo === 'Mi estratega'))
   assert.equal(manualesDelIndice('- [modo-monje.md](modo-monje.md)')[0].titulo, 'Modo monje')

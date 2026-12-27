@@ -75,6 +75,8 @@ describe('marca de actividad del lector', () => {
 
 describe('audio ligero del lector (31 oct 2026)', () => {
   it('un solo ffmpeg hace atempo y Opus; a 1x en WAV no hace falta ffmpeg y el filtro no aparece', () => {
+    expect(argsFfmpegLector(22050, 0.75, 'wav')).toContain('atempo=0.75')
+    expect(argsFfmpegLector(22050, 3, 'opus')).toContain('atempo=2,atempo=1.5')
     const opus2x = argsFfmpegLector(22050, 2, 'opus')
     expect(opus2x).toEqual(expect.arrayContaining(['atempo=2', 'libopus', '24k', 'ogg', 'pipe:0', 'pipe:1']))
     expect(opus2x.indexOf('atempo=2')).toBeLessThan(opus2x.indexOf('libopus'))

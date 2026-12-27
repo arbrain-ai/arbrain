@@ -26,24 +26,25 @@ export interface LimitesPlan {
 /** Valida lo que llega por red: sin el contrato exacto, la UI no pinta nada inventado. */
 export function limitesDeRespuesta(data: unknown): LimitesPlan {
   const raiz = data as Partial<LimitesPlan> | null
-  if (!raiz || typeof raiz !== 'object' || typeof raiz.available !== 'boolean' || !Array.isArray(raiz.windows)) throw new Error(tr('Respuesta de límites no válida.'))
+  if (!raiz || typeof raiz !== 'object' || typeof raiz.account !== 'string' || !raiz.account ||
+    (raiz.engine !== 'codex' && raiz.engine !== 'claude') || typeof raiz.available !== 'boolean' || !Array.isArray(raiz.windows)) throw new Error(tr('Respuesta de límites no válida.'))
   const windows = raiz.windows.flatMap((raw): VentanaLimite[] => {
     const v = raw as Partial<VentanaLimite> | null
     if (!v || typeof v.id !== 'string' || typeof v.label !== 'string') return []
     return [{
       id: v.id, label: v.label,
-      percent: typeof v.percent === 'number' && Number.isFinite(v.percent) ? Math.max(0, Math.min(100, v.percent)) : null,
+      percent: typeof v.percent === 'number' && Number.isFinite(v.percent) && v.percent >= 0 ? Math.min(100, v.percent) : null,
       resetsAt: typeof v.resetsAt === 'string' && Number.isFinite(Date.parse(v.resetsAt)) ? v.resetsAt : null,
       windowMinutes: typeof v.windowMinutes === 'number' ? v.windowMinutes : null,
     }]
   })
   return {
-    account: String(raiz.account ?? ''), engine: raiz.engine === 'codex' ? 'codex' : 'claude',
+    account: raiz.account, engine: raiz.engine,
     plan: typeof raiz.plan === 'string' ? raiz.plan : null,
     available: raiz.available && windows.length > 0,
     reason: typeof raiz.reason === 'string' ? raiz.reason : null,
     windows, reached: typeof raiz.reached === 'string' ? raiz.reached : null,
-    observedAt: typeof raiz.observedAt === 'string' ? raiz.observedAt : new Date().toISOString(),
+    observedAt: typeof raiz.observedAt === 'string' ? raiz.observedAt : '',
     source: typeof raiz.source === 'string' ? raiz.source : '',
   }
 }
@@ -64,17 +65,11 @@ export function textoReinicio(resetsAt: string | null, ahora: Date = new Date(),
   return tr('Reinicia {hora} · en {falta}', { hora, falta: horas ? `${horas} h${resto ? ` ${resto} min` : ''}` : `${resto} min` })
 }
 
-/** Qué cuentas consulta el panel para una conversación: la de Claude de esa conversación (o la de
- * Daniel) y la de Codex de esa conversación (o la suya). Codex solo se pinta si la cuenta reporta
- * límites, salvo que la conversación corra en Codex: ahí su «sin dato» sí se muestra. */
-export function cuentasDeLimites(account: string): { claude: 'default' | 'bro'; codex: 'codex' | 'yt'; codexEsLaConversacion: boolean } {
-  const codexEsLaConversacion = account === 'codex' || account === 'yt'
-  return { claude: account === 'bro' ? 'bro' : 'default', codex: account === 'yt' ? 'yt' : 'codex', codexEsLaConversacion }
-}
-
 /** Hace cuánto se leyó el dato, para no presentar una lectura vieja como actual. */
 export function textoObservado(observedAt: string, ahora: Date = new Date()): string {
-  const segundos = Math.max(0, Math.round((ahora.getTime() - Date.parse(observedAt)) / 1000))
+  const edad = ahora.getTime() - Date.parse(observedAt)
+  if (!Number.isFinite(edad) || edad < 0) return tr('Sin fecha')
+  const segundos = Math.floor(edad / 1000)
   if (segundos < 90) return tr('Actualizado ahora')
   const minutos = Math.round(segundos / 60)
   return minutos < 60 ? tr('Actualizado hace {n} min', { n: minutos }) : tr('Actualizado hace {n} h', { n: Math.round(minutos / 60) })

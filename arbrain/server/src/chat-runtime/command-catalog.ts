@@ -5,6 +5,8 @@ import { ClaudeInteractiveSession, requireClaudeSubscription } from './claude-se
 import { esCuentaApi } from '../modelos/registro.js'
 import { PROJECT_ROOT, STORE_DIR } from '../config.js'
 import { trMarca } from '../i18n/tr.js'
+import { disponibilidad, proveedorDeCuenta, type Disponibilidad } from './comandos-universales.js'
+import type { Concepto } from '../cabina/harness/capacidades.js'
 
 /**
  * Catálogo de comandos "/" del chat (5 oct 2026). Une lo que expone el SDK de
@@ -24,6 +26,8 @@ export interface CatalogCommand {
   section: CommandSection
   kind: 'local' | 'sdk' | 'agent' | 'mode'
   origin?: string
+  /** Comando conceptual (F4): si este motor lo hace nativo, parcial, no lo tiene o no se pudo medir, y por qué. */
+  disponibilidad?: Disponibilidad
 }
 export interface CommandCatalog { account: string; observedAt: string; source: 'sdk' | 'cache' | 'fallback'; commands: CatalogCommand[] }
 export interface SdkCommandInput { name: string; description?: string; argumentHint?: string; aliases?: string[]; builtin?: boolean }
@@ -32,18 +36,24 @@ export interface SdkSnapshot { observedAt: string; commands: SdkCommandInput[]; 
 /** Mismo criterio que codex-agent.isCodexAccount, sin arrastrar el runtime de Codex. */
 const isCodexAccount = (account: string): boolean => account === 'codex' || account === 'yt' || esCuentaApi(account)
 
-type LocalDef = Omit<CatalogCommand, 'name'> & { name: string; claudeOnly?: boolean }
+type LocalDef = Omit<CatalogCommand, 'name'> & { name: string; claudeOnly?: boolean; universal?: Concepto }
 
-/** Orden fijo. `claudeOnly`: no aplica a Codex/API. /plan no está: ver server.ts (no hay toggle real). */
+/** Orden fijo. `claudeOnly`: no aplica a Codex/API. /plan no está: ver server.ts (no hay toggle real).
+ *  `universal` (F4, 15 dic 2026): comando conceptual que aparece en TODOS los motores con su disponibilidad detectada
+ *  (comandos-universales.ts); si en uno no aplica, el chat lo explica en vez de mandarlo al modelo. */
 const MODES: LocalDef[] = [
-  { name: '/goal', description: trMarca('Objetivo persistente: sigue trabajando hasta cumplir la condición'), argumentHint: trMarca('<condición> | status | pause | resume | clear'), section: 'modos', kind: 'mode' },
-  { name: '/model', description: trMarca('Cambiar el modelo de esta conversación'), argumentHint: trMarca('<modelo>'), section: 'modos', kind: 'local' },
-  { name: '/effort', description: trMarca('Nivel de esfuerzo de razonamiento (low a max)'), argumentHint: '<low|medium|high|xhigh|max|default>', section: 'modos', kind: 'local' },
+  { name: '/goal', description: trMarca('Objetivo persistente: sigue trabajando hasta cumplir la condición'), argumentHint: trMarca('<condición> | status | pause | resume | clear'), section: 'modos', kind: 'mode', universal: 'goal' },
+  { name: '/model', description: trMarca('Cambiar el modelo de esta conversación'), argumentHint: trMarca('<modelo>'), section: 'modos', kind: 'local', universal: 'model' },
+  { name: '/effort', description: trMarca('Nivel de esfuerzo de razonamiento (low a max)'), argumentHint: '<low|medium|high|xhigh|max|default>', section: 'modos', kind: 'local', universal: 'effort' },
   { name: '/fast', description: trMarca('Modo rápido: más velocidad en modelos compatibles (alterna)'), argumentHint: '[on|off]', section: 'modos', kind: 'mode' },
   { name: '/ultracode', description: trMarca('Ultracode: esfuerzo xhigh y flujos multiagente (alterna)'), argumentHint: '[on|off]', section: 'modos', kind: 'mode', claudeOnly: true },
-  { name: '/compact', description: trMarca('Comprime el contexto de la conversación'), argumentHint: trMarca('<instrucciones opcionales de resumen>'), section: 'modos', kind: 'sdk', claudeOnly: true },
-  { name: '/context', description: trMarca('Cuánto contexto se está usando'), section: 'modos', kind: 'sdk', claudeOnly: true },
+  { name: '/compact', description: trMarca('Comprime el contexto de la conversación'), argumentHint: trMarca('<instrucciones opcionales de resumen>'), section: 'modos', kind: 'sdk', universal: 'compact' },
+  { name: '/context', description: trMarca('Cuánto contexto se está usando'), section: 'modos', kind: 'sdk', universal: 'context' },
   { name: '/loop', description: trMarca('Repite un prompt o comando cada cierto intervalo'), argumentHint: trMarca('[intervalo] [prompt]'), section: 'modos', kind: 'sdk', claudeOnly: true },
+  { name: '/stop', description: trMarca('Detener el turno en curso'), aliases: ['detener'], section: 'modos', kind: 'local', universal: 'detener' },
+  { name: '/fork', description: trMarca('Bifurcar la conversación en una rama nueva'), aliases: ['bifurcar'], section: 'modos', kind: 'local', universal: 'bifurcar' },
+  { name: '/review', description: trMarca('Revisar los cambios de código'), aliases: ['revisar'], section: 'modos', kind: 'local', universal: 'revisar' },
+  { name: '/rewind', description: trMarca('Volver a un punto anterior de la conversación'), aliases: ['rebobinar'], section: 'modos', kind: 'local', universal: 'rebobinar' },
 ]
 const LOCALS: LocalDef[] = [
   { name: '/clear', description: trMarca('Nueva conversación, borra el historial'), section: 'arbrain', kind: 'local' },
@@ -116,7 +126,12 @@ const originOf = (name: string): string => name.includes(':') ? 'plugin' : 'proy
 
 export function buildCatalog(account: string, snapshot: SdkSnapshot | null, disk: SdkCommandInput[], source: CommandCatalog['source'], observedAt = snapshot?.observedAt ?? new Date().toISOString()): CommandCatalog {
   const claude = !isCodexAccount(account)
-  const keep = (list: LocalDef[]): CatalogCommand[] => list.filter(c => claude || !c.claudeOnly).map(({ claudeOnly: _omit, ...c }) => c)
+  const proveedor = proveedorDeCuenta(account, isCodexAccount)
+  const conDisponibilidad = (concepto: Concepto | undefined): { disponibilidad?: Disponibilidad } => {
+    if (!concepto) return {}
+    try { return { disponibilidad: disponibilidad(proveedor, concepto) } } catch { return {} }
+  }
+  const keep = (list: LocalDef[]): CatalogCommand[] => list.filter(c => claude || !c.claudeOnly).map(({ claudeOnly: _omit, universal, ...c }) => ({ ...c, ...conDisponibilidad(universal) }))
   const commands: CatalogCommand[] = [...keep(MODES), ...keep(LOCALS)]
   const terminal = new Set(snapshot?.terminal ?? [])
   const taken = new Set(LOCAL_NAMES)
@@ -219,7 +234,8 @@ export class CommandCatalogService {
 
   /** Sirve la caché al instante (stale-while-revalidate); sin caché espera al SDK y, si falla, cae al disco. */
   async get(account: string): Promise<CommandCatalog> {
-    if (isCodexAccount(account)) return buildCatalog(account, null, this.disk(), 'fallback')
+    // Antigravity no es una cuenta de Claude: no se abre una sesión del SDK que de todos modos fallaría.
+    if (isCodexAccount(account) || account === 'antigravity') return buildCatalog(account, null, this.disk(), 'fallback')
     this.loadStore()
     const hit = this.memory.get(account)
     if (hit) {

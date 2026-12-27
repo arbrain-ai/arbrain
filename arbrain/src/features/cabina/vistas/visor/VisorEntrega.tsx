@@ -17,6 +17,7 @@ import { ArrowLeft, AudioLines, Columns2, FileText, Play, Presentation } from 'l
 import { ImagenRapida } from '@/shared/components/ImagenRapida'
 import type { MetaImagen } from '@/lib/imagenes/variantes'
 import { abiertaEnCarpeta, hayQueTraer, ordenarEntrega, pesoLegible, recordarAbiertaEnCarpeta, type ItemEntrega } from '../../documento/medio'
+import { tipoDocumento, type TipoDocumento } from '../../documento/ruta'
 import type { MostrarInput } from '../../model'
 import v from './visor.module.css'
 import { tr, trn } from '@/shared/i18n'
@@ -47,6 +48,9 @@ function traer(el: Element | null, bloque: ScrollLogicalPosition) {
   if (hayQueTraer(el.getBoundingClientRect().top, alto)) el.scrollIntoView({ block: bloque, inline: 'nearest' })
 }
 
+/** Lo que fijado en el panel llega a los bordes (panel.module.css, 22 dic 2026); lo demás es texto y conserva su margen. */
+const LLENAN: readonly TipoDocumento[] = ['pdf', 'docx', 'xlsx', 'csv', 'imagen', 'html', 'video']
+
 export function VisorEntrega({ data, abrir, grande }: { data: Entrega; abrir: (input: MostrarInput) => React.ReactNode; grande?: boolean }) {
   const [abierta, setAbierta] = useState<Abierta | null>(() => abiertaEnCarpeta<Abierta>(data.ruta))
   const raiz = useRef<HTMLDivElement>(null)
@@ -68,7 +72,7 @@ export function VisorEntrega({ data, abrir, grande }: { data: Entrega; abrir: (i
   const abrirItem = (it: ItemCarpeta) => poner({ input: { vista: 'documento', ruta: it.ruta, titulo: it.nombre }, desde: it.ruta })
   const comparar = (grupo: ItemCarpeta[]) => { const vs = videosDe(grupo); if (vs.length >= 2) poner({ input: { vista: 'documento', ruta: vs[0].ruta, titulo: tr('Versiones'), versiones: vs.slice(1, 6).map(x => x.ruta), compararCon: vs[1].ruta }, desde: vs[0].ruta }) }
 
-  if (abierto) return <div ref={raiz} className={v.entregaAbierta}>
+  if (abierto) return <div ref={raiz} className={v.entregaAbierta} data-entrega-abierta={(grande && LLENAN.includes(tipoDocumento(abierto.ruta ?? ''))) || undefined}>
     <button type="button" className={v.volver} data-volver-carpeta onClick={() => poner(null)} aria-label={tr('Volver a la carpeta {titulo}', { titulo })} title={titulo}>
       <ArrowLeft size={14} aria-hidden />{tr('Volver a la carpeta')}<small>{titulo}</small></button>
     {abrir(abierto)}

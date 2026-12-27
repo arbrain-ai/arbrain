@@ -64,7 +64,7 @@ test('el menú del modelo trae Autónomo/Preguntar y «Pausar todo» por las mis
   assert.match(picker, /EDICION_CLIENTE && <PermisosEnModelo onClose=\{onClose\} \/>/)
   assert.match(picker, /closest\('\[data-permisos-modelo\]'\)\) return/)
   const chat = fuente('src/features/chat/components/ChatPanel.tsx')
-  assert.match(chat, /EDICION_CLIENTE && <PuntoAutonomo \/>/)
+  assert.match(chat, /prefijo=\{EDICION_CLIENTE \? <PuntoAutonomo \/> : undefined\}/)
 })
 
 test('los textos dicen dónde está ahora (bienvenida y primer arranque)', () => {

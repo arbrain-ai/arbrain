@@ -7,6 +7,7 @@
  * Agnóstico al proveedor: claude, codex, opencode, qwen o gemini se ven igual.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { esDelegacion } from '../model'
 import { ArrowDown } from 'lucide-react'
 import { aplicar, duracion, enQue, relativa, urlActividad, vacia, type Actividad, type Lectura, type Resultado, type Visible } from './actividad-modelo'
 import a from './actividad.module.css'
@@ -98,7 +99,7 @@ function PasoVista({ p, ultimo, act, cwd, ahora, vistas }: { p: Visible; ultimo:
     case 'entrada': return <div className={a.entrada}><b>{tr('Levy, a mitad del paso')}</b><p>{p.texto}</p></div>
     case 'texto': return <p className={a.texto} data-sub={p.sub || undefined}>{p.texto}</p>
     case 'pensando': return null
-    case 'fin': return <div className={a.fin} data-falla={p.codigo !== 0 && !p.detenido || undefined}><span>{p.detenido ? tr('Levy detuvo el paso') : p.codigo === 0 ? tr('Terminó su turno') : tr('Salió con código {codigo}', { codigo: p.codigo })}</span></div>
+    case 'fin': return <div className={a.fin} data-falla={p.codigo !== 0 && !p.detenido || undefined}><span>{p.detenido ? `${tr('Levy detuvo el paso')} · ${tr('Código de salida {codigo}', { codigo: p.codigo })}` : p.codigo === 0 ? tr('Terminó su turno') : tr('Salió con código {codigo}', { codigo: p.codigo })}</span></div>
     case 'error': return <p className={a.falla}>{p.texto}</p>
     case 'herramienta': return <Herramienta p={p} res={act.resultados[p.id]} seg={act.progreso[p.id]} corriendo={act.corriendo} ultimo={ultimo} cwd={cwd} ahora={ahora} desde={vistas.get(p.id)} />
   }
@@ -114,7 +115,7 @@ function Herramienta({ p, res, seg, corriendo, ultimo, cwd, ahora, desde }: { p:
   const largo = detalle.split('\n').length > 3 || detalle.length > 240
   const tiempo = enCurso ? Math.max(seg ?? 0, desde ? (ahora - desde) / 1000 : 0) : 0
   return <div className={a.her} data-estado={estado} data-sub={p.sub || undefined} data-ultimo={ultimo || undefined}>
-    <span className={a.punto} aria-hidden />
+    <span className={a.punto} data-agente={esDelegacion(p.nombre) || undefined} aria-hidden />
     <div className={a.herCuerpo}>
       <div className={a.herCab}>
         <b>{tr(p.que)}</b>

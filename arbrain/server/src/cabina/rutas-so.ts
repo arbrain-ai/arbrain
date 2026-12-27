@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { buscarBashGit } from '../extensiones/tareas.js'
 
@@ -19,6 +19,9 @@ export function carpetasTemporales(): string[] {
   const t = tmpdir()
   return [...new Set([t, real(t)])]
 }
+
+/** `~/x` (y `~\x` en Windows) a la carpeta personal. */
+export const expandirHome = (ruta: string, home = homedir()) => ruta.replace(/^~(?=[\\/])/, () => home)
 
 /** La carpeta de borrador que se nombra al crear una nueva. */
 export const tmpPrincipal = () => carpetasTemporales()[0]

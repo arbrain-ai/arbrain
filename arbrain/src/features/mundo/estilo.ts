@@ -68,8 +68,12 @@ export const ORDEN = [
   // altura en sepia, el color político de acuarela, el sombreado y el grabado a trazos.
   'papel-ondas-3', 'papel-ondas-3h', 'papel-ondas-2', 'papel-ondas-2h', 'papel-ondas-1', 'papel-tierra', 'papel-altura',
   'papel-tinte-paises', 'papel-tinte-historia', 'papel-sombra', 'papel-hachuras',
-  'tierra-sin-relieve', 'reticula', 'lagos', 'lagos-borde', 'rios', 'costas-halo', 'costas',
+  // Historia larga (17 dic 2026): la tierra sin Estado (punteada), la capa reconstruida y la trama de lo reclamado, bajo el agua
+  // y las costas; sus fronteras (difusas antes de 1648, nítidas después) junto a las de CShapes.
+  'tierra-sin-relieve', 'historia-sin-estado', 'reconstruida-relleno', 'historia-trama',
+  'reticula', 'lagos', 'lagos-borde', 'rios', 'costas-halo', 'costas',
   'paises-velo', 'historia-velo', 'paises-luz', 'historia-luz', 'historia-distinto', 'historia-cambio', 'fronteras', 'fronteras-disputa', 'historia-fronteras',
+  'historia-fronteras-difusa', 'historia-fronteras-larga', 'historia-reclamo-borde', 'reconstruida-borde-firme', 'reconstruida-borde-aproximada', 'reconstruida-borde-especulativa',
   'historia-distinto-borde', 'paises-hover', 'historia-hover', 'paises-luz-borde', 'historia-luz-borde', 'ciudades',
 ] as const
 export type IdCapa = typeof ORDEN[number]
@@ -79,12 +83,26 @@ export const CAPAS_DE: Record<Exclude<CapaMundo, 'etiquetas'>, IdCapa[]> = {
   relieve: ['relieve-color', 'relieve-sombra', 'mar-velo', 'papel-altura', 'papel-sombra', 'papel-hachuras'],
   rios: ['rios'],
   lagos: ['lagos', 'lagos-borde'],
-  fronteras: ['fronteras', 'fronteras-disputa', 'historia-fronteras', 'historia-distinto-borde', 'papel-tinte-paises', 'papel-tinte-historia'],
+  fronteras: ['fronteras', 'fronteras-disputa', 'historia-fronteras', 'historia-fronteras-difusa', 'historia-fronteras-larga', 'historia-reclamo-borde', 'historia-distinto-borde', 'papel-tinte-paises', 'papel-tinte-historia'],
   ciudades: ['ciudades'],
   fisico: ['reticula'],
 }
 
 const CAPITAL = ['==', ['get', 'capital'], 'pais'] as const
+// La fuente `historia` lleva CShapes (sin `clase`) o un tramo de la historia larga (con `clase`): cada capa toma lo suyo.
+const CLASE = ['get', 'clase'] as const
+/** Lo que es una entidad política (se ilumina, se nombra, se vela): CShapes, Cliopatria o la reconstruida. */
+export const FILTRO_ENTIDAD = ['any', ['!', ['has', 'clase']], ['in', CLASE, ['literal', ['entidad', 'reconstruida']]]] as unknown as ExpressionSpecification
+/** Los contornos de CShapes (la historia larga trae sus fronteras como líneas aparte, sin la costa). */
+export const FILTRO_CORTA = ['!', ['has', 'clase']] as unknown as ExpressionSpecification
+const deClase = (c: string, ...mas: unknown[]) => (mas.length ? ['all', ['==', CLASE, c], ...mas] : ['==', CLASE, c]) as unknown as ExpressionSpecification
+/**
+ * La trama de lo reclamado: la entidad sujeta a otra en ese tramo («Joseon, sujeto en lo nominal a la dinastía Ming»), y los
+ * tributarios y zonas de influencia reconstruidos. El soberano no lleva trama: él sí controla lo suyo.
+ */
+export const FILTRO_RECLAMO = ['all', ['in', CLASE, ['literal', ['entidad', 'reconstruida']]], ['==', ['get', 'reclamado'], true]] as unknown as ExpressionSpecification
+/** Los nombres de las imágenes de trama por piel (tramas.ts las dibuja y Globo.tsx las registra). */
+export const TRAMA = { sinEstado: 'trama-sin-estado', reclamo: 'trama-reclamo' } as const
 const MIN_CIUDAD = ['to-number', ['coalesce', ['get', 'min_zoom'], ['*', 1.5, ['to-number', ['coalesce', ['get', 'rango'], 4]]]]] as const
 /** De lejos solo las capitales grandes; cada ciudad aparece desde su zoom (min_zoom de Natural Earth, mosaicos de 256 px). */
 const OPACIDAD_CIUDAD = ['interpolate', ['linear'], ['zoom'],
@@ -141,7 +159,7 @@ export function fuentesDe(m: Manifiesto | null, origen?: string): Record<string,
     const c = v[k]
     if (c) out[k] = { type: 'geojson', data: absoluta(c.url, origen), generateId: true, ...(k === 'paises' ? {} : {}) }
   }
-  if (m.historia) out.historia = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, generateId: true }
+  if (m.historia || m.historia_larga) out.historia = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, generateId: true }
   return out
 }
 
@@ -219,15 +237,60 @@ function capaNoche(id: IdCapa): LayerSpecification {
     // Penumbra: con algo iluminado, lo demás se vela (la luz es relativa a la sombra).
     // La penumbra es violeta (Luminorphism), no negra: lo que no importa ahora se retira a la noche del planeta.
     case 'paises-velo': return { id, type: 'fill', source: 'paises', paint: { 'fill-color': COLOR_PENUMBRA, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
-    case 'historia-velo': return { id, type: 'fill', source: 'historia', paint: { 'fill-color': COLOR_PENUMBRA, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
+    case 'historia-velo': return { id, type: 'fill', source: 'historia', filter: FILTRO_ENTIDAD, paint: { 'fill-color': COLOR_PENUMBRA, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
     case 'paises-luz': return { id, type: 'fill', source: 'paises', paint: { 'fill-color': COLOR.oro, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
-    case 'historia-luz': return { id, type: 'fill', source: 'historia', paint: { 'fill-color': COLOR.oro, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
+    case 'historia-luz': return { id, type: 'fill', source: 'historia', filter: FILTRO_ENTIDAD, paint: { 'fill-color': COLOR.oro, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 700 } } }
     // Lo que no es como hoy: un oro tenue de relleno y su contorno en oro (la luz del año).
-    case 'historia-distinto': return { id, type: 'fill', source: 'historia', paint: { 'fill-color': COLOR.oroClaro, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 600 } } }
+    case 'historia-distinto': return { id, type: 'fill', source: 'historia', filter: FILTRO_ENTIDAD, paint: { 'fill-color': COLOR.oroClaro, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 600 } } }
     // Lo que cambió ESE año, durante el play: se enciende un instante y se apaga (Globo.tsx anima su opacidad).
-    case 'historia-cambio': return { id, type: 'fill', source: 'historia', paint: { 'fill-color': COLOR.oroSuave, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 0 } } }
+    case 'historia-cambio': return { id, type: 'fill', source: 'historia', filter: FILTRO_ENTIDAD, paint: { 'fill-color': COLOR.oroSuave, 'fill-opacity': 0, 'fill-opacity-transition': { duration: 0 } } }
+    // ── Historia larga (17 dic 2026) ──
+    // La tierra sin Estado no es vacío (INVESTIGACION §3): un punteado neutro de marfil que dice «aquí vivía gente sin Estado,
+    // o la fuente no sabe». Sin relleno ni borde propio: la textura basta y deja ver el relieve.
+    case 'historia-sin-estado': return { id, type: 'fill', source: 'historia', filter: deClase('sin_estado'), paint: { 'fill-pattern': TRAMA.sinEstado, 'fill-opacity': 0.9, 'fill-antialias': false } }
+    // Reclamado no es controlado: trama diagonal sobre lo sujeto a otro (Cliopatria) y lo tributario o de influencia (reconstruida).
+    case 'historia-trama': return { id, type: 'fill', source: 'historia', filter: FILTRO_RECLAMO, paint: { 'fill-pattern': TRAMA.reclamo, 'fill-opacity': 0.95, 'fill-antialias': false } }
+    // La capa reconstruida por Arbrain: lavanda (la marca, no el oro), más presente cuanto más firme; una cultura apenas se tiñe.
+    case 'reconstruida-relleno': return {
+      id, type: 'fill', source: 'historia', filter: deClase('reconstruida'),
+      paint: {
+        'fill-color': COLOR.lavanda,
+        'fill-opacity': ['case', ['==', ['get', 'forma'], 'cultura'], 0.05, ['match', ['get', 'confianza'], 'firme', 0.17, 'aproximada', 0.12, 0.07]] as unknown as ExpressionSpecification,
+        'fill-opacity-transition': { duration: 500 },
+      },
+    }
+    // Antes de 1648 la frontera era una zona: un halo ancho y desenfocado bajo una línea suave.
+    case 'historia-fronteras-difusa': return {
+      id, type: 'line', source: 'historia', filter: deClase('frontera', ['==', ['get', 'regimen'], 'difuso']), layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': 'rgba(243,230,211,0.16)', 'line-width': z(1, 3.2, 4, 6.5, 8, 13), 'line-blur': z(1, 2.8, 4, 5.8, 8, 11.5) },
+    }
+    // La línea de la frontera larga: suave y algo desenfocada antes de 1648, nítida después (CShapes, desde 1886, es la firme).
+    case 'historia-fronteras-larga': return {
+      id, type: 'line', source: 'historia', filter: deClase('frontera'), layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': ['match', ['get', 'regimen'], 'difuso', 'rgba(243,230,211,0.36)', 'rgba(243,230,211,0.5)'] as unknown as ExpressionSpecification,
+        'line-width': ['interpolate', ['exponential', 1.4], ['zoom'], 1, ['match', ['get', 'regimen'], 'difuso', 0.6, 0.5], 4, ['match', ['get', 'regimen'], 'difuso', 1.1, 0.95], 8, ['match', ['get', 'regimen'], 'difuso', 1.8, 1.6]] as unknown as ExpressionSpecification,
+        'line-blur': ['match', ['get', 'regimen'], 'difuso', 1.3, 0.25] as unknown as ExpressionSpecification,
+      },
+    }
+    case 'historia-reclamo-borde': return {
+      id, type: 'line', source: 'historia', filter: deClase('relacion_borde'), layout: { 'line-join': 'round' },
+      paint: { 'line-color': 'rgba(243,230,211,0.5)', 'line-width': z(1, 0.55, 4, 0.95, 8, 1.5), 'line-dasharray': [2.2, 1.8] },
+    }
+    case 'reconstruida-borde-firme': return {
+      id, type: 'line', source: 'historia', filter: deClase('reconstruida_borde', ['==', ['get', 'confianza'], 'firme']), layout: { 'line-join': 'round' },
+      paint: { 'line-color': COLOR.lavanda, 'line-opacity': 0.92, 'line-width': z(1, 0.8, 4, 1.35, 8, 2.2) },
+    }
+    case 'reconstruida-borde-aproximada': return {
+      id, type: 'line', source: 'historia', filter: deClase('reconstruida_borde', ['==', ['get', 'confianza'], 'aproximada']), layout: { 'line-join': 'round' },
+      paint: { 'line-color': COLOR.lavanda, 'line-opacity': 0.85, 'line-width': z(1, 0.8, 4, 1.3, 8, 2.1), 'line-dasharray': [3, 1.6] },
+    }
+    case 'reconstruida-borde-especulativa': return {
+      id, type: 'line', source: 'historia', filter: deClase('reconstruida_borde', ['==', ['get', 'confianza'], 'especulativa']), layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': COLOR.lavanda, 'line-opacity': 0.75, 'line-width': z(1, 0.9, 4, 1.4, 8, 2.2), 'line-dasharray': [0.1, 2.2], 'line-blur': 0.6 },
+    }
     case 'historia-distinto-borde': return {
-      id, type: 'line', source: 'historia', layout: { 'line-join': 'round' },
+      id, type: 'line', source: 'historia', filter: FILTRO_ENTIDAD, layout: { 'line-join': 'round' },
       paint: { 'line-color': COLOR.oroSuave, 'line-width': z(1, 0.8, 4, 1.4, 8, 2.2), 'line-opacity': 0, 'line-opacity-transition': { duration: 600 } },
     }
     case 'fronteras': return {
@@ -243,13 +306,13 @@ function capaNoche(id: IdCapa): LayerSpecification {
     }
     // Las fronteras del año en marfil, como las de hoy: el oro es solo de lo que no es como hoy (historia-distinto-borde).
     case 'historia-fronteras': return {
-      id, type: 'line', source: 'historia', layout: { 'line-join': 'round' },
+      id, type: 'line', source: 'historia', filter: FILTRO_CORTA, layout: { 'line-join': 'round' },
       paint: { 'line-color': 'rgba(243,230,211,0.4)', 'line-width': z(1, 0.5, 4, 0.95, 8, 1.6) },
     }
     case 'paises-hover': return { id, type: 'line', source: 'paises', paint: { 'line-color': COLOR.oroSuave, 'line-width': z(1, 0.9, 5, 1.6, 8, 2.2), 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.85, 0] as unknown as ExpressionSpecification } }
-    case 'historia-hover': return { id, type: 'line', source: 'historia', paint: { 'line-color': COLOR.oroSuave, 'line-width': z(1, 0.9, 5, 1.6, 8, 2.2), 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.85, 0] as unknown as ExpressionSpecification } }
+    case 'historia-hover': return { id, type: 'line', source: 'historia', filter: FILTRO_ENTIDAD, paint: { 'line-color': COLOR.oroSuave, 'line-width': z(1, 0.9, 5, 1.6, 8, 2.2), 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.85, 0] as unknown as ExpressionSpecification } }
     case 'paises-luz-borde': return { id, type: 'line', source: 'paises', layout: { 'line-join': 'round' }, paint: { 'line-color': COLOR.oroClaro, 'line-width': z(1, 1.2, 5, 2, 8, 2.8), 'line-blur': 0.4, 'line-opacity': 0, 'line-opacity-transition': { duration: 700 } } }
-    case 'historia-luz-borde': return { id, type: 'line', source: 'historia', layout: { 'line-join': 'round' }, paint: { 'line-color': COLOR.oroClaro, 'line-width': z(1, 1.2, 5, 2, 8, 2.8), 'line-blur': 0.4, 'line-opacity': 0, 'line-opacity-transition': { duration: 700 } } }
+    case 'historia-luz-borde': return { id, type: 'line', source: 'historia', filter: FILTRO_ENTIDAD, layout: { 'line-join': 'round' }, paint: { 'line-color': COLOR.oroClaro, 'line-width': z(1, 1.2, 5, 2, 8, 2.8), 'line-blur': 0.4, 'line-opacity': 0, 'line-opacity-transition': { duration: 700 } } }
     case 'ciudades': return {
       id, type: 'circle', source: 'ciudades',
       paint: {

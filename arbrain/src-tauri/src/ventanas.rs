@@ -241,7 +241,8 @@ pub fn abrir_ventana(
         .title(titulo)
         .min_inner_size(320.0, 360.0)
         .resizable(true)
-        .theme(Some(tauri::Theme::Dark))
+        // El tema vigente, no oscuro fijo: el builder lo aplica a toda la app (NSApp) y abrir una ventana en claro la volteaba.
+        .theme(Some(crate::tema::actual()))
         .focused(con_foco)
         .disable_drag_drop_handler();
     let recordado = leer_lugar(&app, &etiqueta);
@@ -269,6 +270,9 @@ pub fn abrir_ventana(
         }
     }
     let w = b.build().map_err(|e| e.to_string())?;
+    // Nace con la apariencia y el color de barra vigentes (macOS 26+: si no, WebKit pinta la franja con el color de la
+    // página al cargar y ahí se queda; ver tema.rs).
+    crate::tema::heredar(&w);
     // En macOS el builder ubica con la escala y la altura del monitor principal; entre monitores
     // de distinto tamaño eso desplaza la ventana. Ya creada, se reafirma su lugar en lógico.
     if let Some(l) = &lugar {

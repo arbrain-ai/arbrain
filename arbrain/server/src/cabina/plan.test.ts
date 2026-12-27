@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { aprobarPlan, correrPlan, descartarPlan, leerPlan, planEnDisco, planesPendientes, proponerPlan, rutaDePlan, slugPlan, textoAprobado, textoPlan, textoAOrigen, origenATexto } from './plan.js'
+import { aprobarPlan, correrPlan, descartarPlan, leerPlan, planEnDisco, planesPendientes, proponerPlan, rutaDePlan, slugPlan, textoAprobado, textoPlan, textoAOrigen, origenATexto, SIN_AVISO } from './plan.js'
 import { extraerDoD } from './juez.js'
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'Daniel', GIT_AUTHOR_EMAIL: 'd@d', GIT_COMMITTER_NAME: 'Daniel', GIT_COMMITTER_EMAIL: 'd@d' }
@@ -84,6 +84,19 @@ describe('plan versionado', () => {
     const r = await correrPlan(p.ruta, { repo, delegar: delegar as never })
     expect(delegar).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'fichas', harness: 'codex', cwd: repo, perfil: 'lectura', aislamiento: 'carpeta', esfuerzo: 'high', encargo: ENCARGO, avisarA: origen, plan: { ruta: p.ruta, commit: r.plan.commit } }))
     expect(r.sub.id).toBe(900500)
+  })
+  it('el resultado vuelve a quien lo corre; un plan propuesto en silencio corre en silencio', async () => {
+    const proponente = { owner: 'dueno', account: 'default', conversationId: 'c-123' }, codex = { owner: 'dueno', account: 'codex', conversationId: 'c-456', hiloCodex: 'h-1', turnoOrigen: 't-1' }
+    const delegar = vi.fn(async (x: Record<string, unknown>) => ({ id: 900501, ...x }) as never)
+    const correr = async (avisar: string, avisarA?: typeof codex) => {
+      const p = await proponerPlan({ nombre: 'quien', harness: 'codex', cwd: repo, avisar, encargo: ENCARGO }, { repo })
+      await correrPlan(p.ruta, { repo, delegar: delegar as never, ...(avisarA ? { avisarA } : {}) })
+      return delegar.mock.calls.at(-1)![0].avisarA
+    }
+    expect(await correr(origenATexto(proponente), codex)).toEqual(codex)
+    expect(await correr(origenATexto(proponente))).toEqual(proponente)
+    expect(await correr(SIN_AVISO, codex)).toEqual({ ...codex, sinAviso: true })
+    expect(await correr(SIN_AVISO)).toBeUndefined()
   })
   it('sin git posible (no es repo) el plan igual queda escrito y lo dice', async () => {
     const suelto = realpathSync(mkdtempSync(join(tmpdir(), 'plan-suelto-')))

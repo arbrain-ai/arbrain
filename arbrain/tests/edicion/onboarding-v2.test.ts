@@ -3,7 +3,7 @@
 // lenguaje sea de negocio y que contar lo que se puede traer no lea contenido ni cuente las sesiones del propio Arbrain.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { INTERRUPTOR_V2, onboardingV2Encendido } from '../../src/features/primer-arranque/v2/interruptor'
 import { accionDe, alcanzables, DESTINO_V1, ESTADO_V2_VACIO, PASOS_V2, TITULO_V2, type EstadoV2 } from '../../src/features/primer-arranque/v2/pasos'
@@ -13,6 +13,7 @@ import { carpetasRecientes, contarClaude, contarCodex, esConversacionClaude, hal
 import { PASOS } from '../../src/features/primer-arranque/lib/pasos'
 import { apiPermitidaEnCliente, paginaPermitidaEnCliente } from '../../src/lib/edicion'
 
+const copia = existsSync(new URL('../../EDICION', import.meta.url))
 const fuente = (r: string) => readFileSync(new URL(`../../${r}`, import.meta.url), 'utf8')
 const ARCHIVOS_V2 = [
   'src/features/primer-arranque/v2/components/PrimerArranqueV2.tsx', 'src/features/primer-arranque/v2/components/SocioEstratega.tsx',
@@ -29,6 +30,10 @@ test('interruptor: apagado por defecto; solo «1» lo enciende', () => {
 
 test('las rutas de vista previa revisan el interruptor y la edición cliente no las deja pasar', () => {
   for (const r of ['src/app/play-lab/bienvenida-v2/page.tsx', 'src/app/(main)/inicio-v2/page.tsx']) {
+    if (copia && r.includes('/play-lab/')) {
+      assert.ok(!existsSync(new URL(`../../${r}`, import.meta.url)), 'el laboratorio se queda fuera')
+      continue
+    }
     const t = fuente(r)
     assert.match(t, /if \(!onboardingV2Encendido\(\)\) notFound\(\)/, r)
   }

@@ -21,6 +21,8 @@ import { pasoEnHumano } from './tablero.js'
 
 export type EstadoHijo = 'trabajando' | 'terminado' | 'falló' | 'detenido'
 export interface Hijo {
+  /** Solo el modelo confirmado en un mensaje del propio hijo. */
+  modelo?: string
   id: string
   /** El hijo que lo lanzó (nieto del orquestador); null si lo lanzó el orquestador. */
   padre: string | null
@@ -40,7 +42,7 @@ export interface Hijo {
 export type Hijos = Record<string, Hijo>
 
 /** Lo que viaja al Taller: solo con hijos trabajando. */
-export interface HijoVista { id: string; descripcion: string; tipo: string | null; fondo: boolean; actividad: string | null; desde: number; propios: number }
+export interface HijoVista { id: string; modelo?: string; descripcion: string; tipo: string | null; fondo: boolean; actividad: string | null; desde: number; propios: number }
 export interface ResumenHijos { trabajando: number; terminados: number; fallaron: number; lista: HijoVista[] }
 
 const AGENTE = new Set(['Agent', 'Task'])
@@ -64,6 +66,9 @@ function anotarSeg(h: Hijo, seg: number, ahora: number) {
 export function aplicarHijos(hijos: Hijos | undefined, d: Record<string, unknown>, ahora: number): Hijos | undefined {
   const padre = str(d.parent_tool_use_id) || null
   if (d.type === 'assistant') {
+    const emisor = padre ? hijos?.[padre] : undefined
+    const modelo = str(obj(d.message).model)?.trim()
+    if (emisor?.estado === 'trabajando' && modelo && modelo !== '<synthetic>') emisor.modelo = modelo
     const bloques = Array.isArray(obj(d.message).content) ? (obj(d.message).content as unknown[]).map(obj) : []
     for (const b of bloques) {
       if (b.type !== 'tool_use') continue
@@ -136,6 +141,6 @@ export function resumenHijos(hijos: Hijos | undefined, corriendo: boolean): Resu
     trabajando: vivos.length,
     terminados: directos.filter(h => h.estado === 'terminado').length,
     fallaron: directos.filter(h => h.estado === 'falló' || h.estado === 'detenido').length,
-    lista: vivos.slice(0, MAX_LISTA).map(h => ({ id: h.id, descripcion: h.descripcion, tipo: h.tipo, fondo: h.fondo, actividad: h.actividad, desde: h.desde, propios: propios(h.id) })),
+    lista: vivos.slice(0, MAX_LISTA).map(h => ({ id: h.id, ...(h.modelo && { modelo: h.modelo }), descripcion: h.descripcion, tipo: h.tipo, fondo: h.fondo, actividad: h.actividad, desde: h.desde, propios: propios(h.id) })),
   }
 }

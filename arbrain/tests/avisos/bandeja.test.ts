@@ -53,6 +53,19 @@ test('autorresolución: la decisión ya tomada en /decidir cierra su aviso; la p
   assert.equal(bandeja.decidir[0].borrador, 'Bienvenido, Mengano')
 })
 
+test('la pregunta de un subagente es de Levy: su aviso viejo se cierra solo; los permisos y decisiones siguen esperando', () => {
+  // Así la escribía el daemon hasta el 23 dic 2026. Nadie la retiraba: seguía 48 h en «Te toca decidir» ya contestada.
+  const vieja = aviso({ kind: 'agente', source: 'cabina:subagente', clave: 'subagente-901582', url: '/', title: 'Un subagente espera tu decisión · Cabina · avisos de entrega al chat',
+    body: 'Subagente «Cabina · avisos» (agenteId 901582, claude) pregunta: «¿Autorizas que suelte el candado?». No se sabe qué conversación de Levy lo lanzó.' })
+  const permiso = aviso({ kind: 'agente', source: 'guardia:cola', url: '/chat?session=x', title: 'Levy espera tu decisión', body: 'Borrar la carpeta de respaldos. Levy siguió con lo demás.' })
+  const tarjeta = aviso({ kind: 'agente', source: 'bandeja:decisiones', clave: 'decision-cf_0123456789ab', url: '/telefono/decisiones?id=cf_0123456789ab', title: 'Levy espera tu toque: pagar', body: 'Pagar el plan. Levy recomienda que sí.' })
+  const b = armarBandeja([vieja, permiso, tarjeta], sinEstado, AHORA)
+  assert.deepEqual(b.cerrar, [{ id: vieja.id, por: 'de-levy' }])
+  assert.deepEqual(b.decidir.map(x => x.id).sort(), [permiso.id, tarjeta.id].sort())
+  assert.equal(b.pendientes, 2)
+  assert.ok(![...b.saber, ...b.urgente].some(x => x.id === vieja.id))
+})
+
 test('autorresolución: «No encontré la grabación» se cierra cuando esa grupal ya es lección', () => {
   const falta = aviso({ source: 'ht-grupales', created_at: '2026-10-28T21:23:00Z', title: 'No encontré la grabación de la grupal', url: 'https://arbrain.ai/classroom',
     body: '👥 Grupal · Cerebro Artificial (cohorte fundadora) (mié 28 oct): no hay enlace de Fathom compartido ni mp4 en Drive.' })

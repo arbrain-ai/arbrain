@@ -14,6 +14,8 @@ import { tr } from '@/shared/i18n/tr'
 /** Lista: 6 líneas por terminal (la MISMA URL que la vista «trabajos»: una lectura para las dos).
  *  Con una terminal abierta: 30 (el tope del Studio). */
 export const urlPanel = (detalle: boolean) => urlTrabajos(detalle ? 30 : 6)
+/** Para quien solo cuenta (punto, píldora, botón): la lectura ligera, compartida entre ellos (`../trabajos-modelo.ts`). */
+export { URL_TRABAJOS_LIGERO as urlPanelLigero } from '../trabajos-modelo'
 
 /** El nombre que le dio Levy; si no, el título de SFTerm sin el glifo de su spinner (◐ ◑ ✳ …);
  *  si tampoco, qué corre y dónde. Nunca «#11»: el número es del motor, no del dueño. */

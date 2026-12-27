@@ -9,6 +9,7 @@
  */
 
 import { describirPartida, leerIndicePartidas, type EstadoPartida, type IndicePartidas } from './partida'
+import { textoAnio, textoTramo } from './tiempo'
 export type { EstadoPartida } from './partida'
 
 export type CapaMundo = 'relieve' | 'rios' | 'lagos' | 'fronteras' | 'ciudades' | 'fisico' | 'etiquetas'
@@ -45,7 +46,9 @@ export type OrdenMapa =
   | { que: 'leer' }
 
 export interface EstadoMapa {
-  donde: 'seccion' | 'panel'; modo: '2d' | '3d'; anio: number | null /* null = hoy */
+  donde: 'seccion' | 'panel'; modo: '2d' | '3d'; anio: number | null /* null = hoy; astronómico: 0 = 1 a. C. */
+  /** Historia larga: el tramo del dato que contiene el año (el mapa vale igual de desde a hasta) y su fuente. */
+  tramo?: { desde: number; hasta: number; fuente: string } | null
   /** La piel a la vista (sin el campo: un globo anterior a las pieles, siempre de noche). */
   piel?: Piel
   centro: { lon: number; lat: number }; zoom: number; inclinacion: number; rumbo: number
@@ -140,8 +143,8 @@ export function recortarAnio(anio: number, rango: readonly [number, number] | nu
   if (a >= esteAnio) return { anio: null, nota: a > esteAnio ? `${a} todavía no pasa; muestro las fronteras de hoy.` : null }
   if (!rango) return { anio: null, nota: 'Todavía no hay fronteras históricas en este equipo; muestro las de hoy.' }
   const [desde, hasta] = rango
-  if (a > hasta) return { anio: null, nota: `Las fronteras históricas llegan a ${hasta}; para ${a} muestro las de hoy.` }
-  if (a < desde) return { anio: desde, nota: `Las fronteras históricas empiezan en ${desde}; muestro ${desde} en lugar de ${a}.` }
+  if (a > hasta) return { anio: null, nota: `Las fronteras históricas llegan a ${textoAnio(hasta)}; para ${textoAnio(a)} muestro las de hoy.` }
+  if (a < desde) return { anio: desde, nota: `Las fronteras históricas empiezan en ${textoAnio(desde)}; muestro ${textoAnio(desde)} en lugar de ${textoAnio(a)}.` }
   return { anio: a, nota: null }
 }
 
@@ -154,7 +157,7 @@ const lista = (xs: readonly string[], max: number) => xs.length <= max ? xs.join
 export function describirEstado(e: EstadoMapa): string {
   const partes = [
     `${e.modo === '3d' ? 'Globo 3D' : 'Mapa 2D'} en ${e.donde === 'panel' ? 'el panel' : 'la sección Mundo'}${e.piel && e.piel !== 'noche' ? `, piel ${NOMBRE_PIEL[e.piel].toLowerCase()}` : ''}`,
-    e.anio == null ? 'fronteras de hoy' : `fronteras de ${e.anio}`,
+    e.anio == null ? 'fronteras de hoy' : `fronteras de ${textoAnio(e.anio)}${e.tramo && e.tramo.desde !== e.tramo.hasta ? ` (mapa válido ${textoTramo(e.tramo.desde, e.tramo.hasta)}, ${e.tramo.fuente})` : e.tramo ? ` (${e.tramo.fuente})` : ''}`,
     `centro ${grados(e.centro.lat, 'N', 'S')}, ${grados(e.centro.lon, 'E', 'O')}, zoom ${e.zoom.toFixed(1)}${e.inclinacion >= 5 ? `, inclinado ${Math.round(e.inclinacion)}°` : ''}`,
   ]
   if (e.iluminados.length) partes.push(`iluminados: ${lista(e.iluminados, 6)}`)
@@ -171,7 +174,10 @@ export function describirEstado(e: EstadoMapa): string {
 /** Lo que un globo montado sabe hacer. Lo implementa Globo.tsx; las pruebas, un mapa simulado. Cada acción espera a que termine. */
 export interface MapaMontado {
   donde: 'seccion' | 'panel'
-  /** historia.rango del manifiesto, o null si aún no hay fronteras históricas. */
+  /**
+   * El rango de años con fronteras históricas: de la historia larga (1000 a. C.) o de CShapes (1886) al último año de
+   * CShapes; null si aún no hay fronteras históricas. Años astronómicos (0 = 1 a. C.).
+   */
   rango(): readonly [number, number] | null
   /** Los lugares que se pueden nombrar ahora (los países son los del año a la vista). */
   lugares(): readonly Lugar[]
@@ -336,9 +342,11 @@ export async function aplicarOrden(o: OrdenMapa): Promise<ResultadoOrden> {
       case 'anio': {
         const { anio, nota } = recortarAnio(o.anio, m.rango())
         const r = await conTope(m.ponerAnio(anio), m)
-        const base = anio == null ? 'Fronteras de hoy.' : `Fronteras de ${anio}.`
+        // El tramo del dato (historia larga): el mapa de 117 vale de 117 a 126, y se dice.
+        const t = r === 'cerrado' ? null : m.estado().tramo
+        const base = anio == null ? 'Fronteras de hoy.' : `Fronteras de ${textoAnio(anio)}${t && t.desde !== t.hasta ? ` (mapa válido ${textoTramo(t.desde, t.hasta)}, ${t.fuente})` : ''}.`
         // Cerrado a media carga, el año queda pedido: el globo lo recuerda (recordarCamara) y abre de nuevo en ese año.
-        if (r === 'cerrado') return fin(false, [nota, `Pedí ${anio == null ? 'las fronteras de hoy' : `las fronteras de ${anio}`} y quedan para cuando lo abra.`].filter(Boolean).join(' '), m)
+        if (r === 'cerrado') return fin(false, [nota, `Pedí ${anio == null ? 'las fronteras de hoy' : `las fronteras de ${textoAnio(anio)}`} y quedan para cuando lo abra.`].filter(Boolean).join(' '), m)
         return fin(true, [nota, r === 'tope' ? `${base.slice(0, -1)} (siguen cargando tras 8 s).` : base].filter(Boolean).join(' '), m)
       }
       case 'iluminar': {

@@ -22,6 +22,7 @@ export const esCuentaGpt = (motor: string | null | undefined): boolean => !!moto
 
 export interface Paso { ok: boolean | null; texto: string }
 export interface EstadoMotor {
+  arnes: 'claude' | 'codex'
   id: string
   titulo: string
   detalle: string
@@ -37,6 +38,7 @@ export interface EstadoMotor {
 
 export const MOTOR_CLAUDE: EstadoMotor = {
   id: 'default',
+  arnes: 'claude',
   titulo: 'Claude',
   detalle: trMarca('Tu suscripción Max · Claude Code SDK'),
   disponible: true,
@@ -50,12 +52,12 @@ const REINICIO = trMarca('Lo hace Levy, junto con el reinicio del servidor del c
 /** Cada ruta por API del registro (hoy, DeepSeek por OpenRouter con Codex como arnés). */
 export function motoresPorApi(registro: Registro | null, estado: EstadoRegistro): EstadoMotor[] {
   if (estado === 'cargando') {
-    return [{ id: 'deepseek', titulo: 'DeepSeek', detalle: trMarca('OpenRouter · Codex como arnés'), disponible: false, etiqueta: trMarca('Comprobando…'), pasos: [], queFalta: null }]
+    return [{ id: 'deepseek', arnes: 'codex', titulo: 'DeepSeek', detalle: trMarca('OpenRouter · Codex como arnés'), disponible: false, etiqueta: trMarca('Comprobando…'), pasos: [], queFalta: null }]
   }
   if (estado !== 'ok' || !registro) {
     const viejo = estado === 'viejo'
     return [{
-      id: 'deepseek',
+      id: 'deepseek', arnes: 'codex',
       titulo: 'DeepSeek',
       detalle: trMarca('OpenRouter · Codex como arnés'),
       disponible: false,
@@ -82,7 +84,7 @@ export function motoresPorApi(registro: Registro | null, estado: EstadoRegistro)
       : !activa ? tr('La ruta está desactivada en el registro de modelos del daemon.')
       : r.motivo ?? tr('El servidor la marca como no disponible.')
     return {
-      id: r.cuenta,
+      id: r.cuenta, arnes: 'codex',
       titulo: r.nombre,
       detalle: tr('{proveedor} · Codex como arnés · se paga por uso', { proveedor: p?.nombre ?? r.proveedorId }),
       disponible,

@@ -15,7 +15,7 @@ const conLlave = () => 'llave-archivo'
 
 describe('espacio abliterated: destino y llave', () => {
   it('sin pod va a abliteration.ai con la llave del .env o, si falta, la del archivo', () => {
-    expect(destinoAbliterated({}, { ABLITERATION_AI_API_KEY: 'llave-env' }, conLlave)).toMatchObject({ destino: 'abliteration.ai', baseUrl: 'https://api.abliteration.ai', token: 'llave-env', modelo: 'abliterated-model-large-flash' })
+    expect(destinoAbliterated({}, { ABLITERATION_AI_API_KEY: 'llave-env' }, conLlave)).toMatchObject({ destino: 'abliteration.ai', baseUrl: 'https://api.abliteration.ai', token: 'llave-env', modelo: 'abliterated-model-large-flash-v2' })
     expect(destinoAbliterated({}, {}, conLlave).token).toBe('llave-archivo')
     expect(destinoAbliterated({}, {}, sinLlave).token).toBeNull()
   })
@@ -38,7 +38,7 @@ describe('espacio abliterated: edición del alumno (v0.2.23, su propia llave)', 
     try {
       const pod = { ABLITERATED_BASE_URL: 'https://pod.example:8000', ABLITERATED_API_KEY: 'llave-pod', ABLITERATION_AI_API_KEY: 'llave-env' }
       const sin = destinoAbliterated(pod, pod, conLlave, true)
-      expect(sin).toMatchObject({ destino: 'abliteration.ai', baseUrl: 'https://api.abliteration.ai', modelo: 'abliterated-model-large-flash', token: null })
+      expect(sin).toMatchObject({ destino: 'abliteration.ai', baseUrl: 'https://api.abliteration.ai', modelo: 'abliterated-model-large-flash-v2', token: null })
       expect(motivoNoDisponible(sin, true)).toMatch(/Ajustes › Sin filtro/)
       fijarSecreto('ABLITERATION_AI_API_KEY', 'llave-alumno')
       const con = destinoAbliterated(pod, pod, conLlave, true)
@@ -62,7 +62,7 @@ describe('espacio abliterated: edición del alumno (v0.2.23, su propia llave)', 
 })
 
 describe('espacio abliterated: entorno del CLI', () => {
-  const d = { destino: 'abliteration.ai' as const, baseUrl: 'https://api.abliteration.ai', modelo: 'abliterated-model-large-flash', token: 'tok' }
+  const d = { destino: 'abliteration.ai' as const, baseUrl: 'https://api.abliteration.ai', modelo: 'abliterated-model-large-flash-v2', token: 'tok' }
   it('quita toda credencial de Anthropic, pone la del endpoint, su carpeta y el modelo en todas las ranuras', () => {
     const env = entornoAbliterated({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-ant', ANTHROPIC_AUTH_TOKEN: 'otro', ANTHROPIC_BASE_URL: 'https://api.anthropic.com', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CONFIG_DIR: '/Users/x/.claude' }, d)
     expect(env).toMatchObject({ PATH: '/bin', ANTHROPIC_AUTH_TOKEN: 'tok', ANTHROPIC_BASE_URL: 'https://api.abliteration.ai', CLAUDE_CONFIG_DIR: CONFIG_ABLITERATED, ANTHROPIC_MODEL: d.modelo, ANTHROPIC_DEFAULT_HAIKU_MODEL: d.modelo, CLAUDE_CODE_SUBAGENT_MODEL: d.modelo, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
@@ -136,5 +136,13 @@ describe('espacio abliterated: costo por turno', () => {
     anotarUso(dir, { ...costoDeUso({ input_tokens: 0, output_tokens: 30_000 }), destino: 'abliteration.ai', modelo: 'm' })
     writeFileSync(join(dir, 'abliterated-uso.jsonl'), 'línea rota\n', { flag: 'a' })
     expect(resumenUso(dir)).toMatchObject({ turnos: 2, costoUsd: 0.08, turnosPorDolar: 25 })
+  })
+})
+
+describe('ventana real en el chat (15 dic 2026)', () => {
+  const d = { destino: 'abliteration.ai' as const, baseUrl: 'https://api.abliteration.ai', modelo: 'm', token: 'tok' }
+  it('declara 1M al CLI y respeta ABLITERATED_CONTEXT_TOKENS del .env', () => {
+    expect(entornoAbliterated({}, d).CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe('1000000')
+    expect(entornoAbliterated({ ABLITERATED_CONTEXT_TOKENS: '262144' }, d).CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe('262144')
   })
 })

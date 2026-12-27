@@ -1,7 +1,7 @@
 'use client'
 /**
  * El orden del Taller, a gusto del dueño (15 oct 2026, Daniel: «dado que es el taller, permíteme unos botones para reordenar
- * todo esto, tipo agarrar y reordenar con animación y todo»). Dos listas: las secciones de Máquina y las pestañas del Taller.
+ * todo esto, tipo agarrar y reordenar con animación y todo»). Las secciones de Máquina conservan su orden.
  *
  * Se guarda solo la lista de ids (`arbrain.taller.orden` en localStorage: sobrevive reinicios de la app y del Mac); una
  * sección nueva entra en su lugar por defecto y lo que ya no existe se descarta (la misma regla del menú «+»:
@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { moverEnMenu, ordenarMenu } from './menu-orden'
 
 const CLAVE = 'arbrain.taller.orden'
-export type ListaTaller = 'maquina' | 'pestanas'
+export type ListaTaller = 'maquina'
 
 function leerTodo(): Record<string, unknown> {
   try { const x = JSON.parse(localStorage.getItem(CLAVE) ?? '{}'); return x && typeof x === 'object' ? x : {} } catch { return {} }

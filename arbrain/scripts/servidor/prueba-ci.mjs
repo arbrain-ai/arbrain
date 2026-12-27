@@ -253,6 +253,8 @@ async function recorrido(puerto) {
   log(`calendario: los ${OBJETIVOS_DEL_DIA.length} objetivos del día escritos a mano se pintan y /calendar existe${calendario.status === 200 ? '' : ' (tras la bienvenida)'}`)
   const taller = await recorridoTaller(base, cookie)
   if (taller) return taller
+  const manual = await recorridoManual(base, cookie)
+  if (manual) return manual
   return await recorridoSesion(base, cookie)
 }
 
@@ -277,6 +279,31 @@ async function recorridoTaller(base, cookie) {
   const sj = await salida.json().catch(() => ({}))
   if (salida.status === 200 || /disponible en esta edici/i.test(String(sj.error ?? ''))) return `Taller › Agentes: /api/cabina/salida respondió ${salida.status} ${JSON.stringify(sj).slice(0, 160)} (se esperaba la respuesta del daemon: tarea no registrada)`
   log(`Taller › Agentes: /api/cabina/trabajos 200 desde el daemon del alumno (${j.internas.length} subagentes), sin sesión ${sinSesion.status}, salida contestada por el daemon (${salida.status})`)
+  return null
+}
+
+/**
+ * v0.2.35 (23 dic 2026): el manual interactivo del cerebro se abre desde el panel con la misma ruta relativa que usan Levy
+ * (`mostrar`), el libro de Ayuda y el recorrido, en cada sistema. Llega entero, cerrado (sin red) y solo con sesión.
+ */
+async function recorridoManual(base, cookie) {
+  const ruta = 'arbrain/cerebro/manuales/anatomia.html'
+  const fuente = readFileSync(fileURLToPath(new URL('../../cerebro/manuales/anatomia.html', import.meta.url)))
+  mkdirSync(join(CEREBRO, 'arbrain', 'cerebro', 'manuales'), { recursive: true })
+  writeFileSync(join(CEREBRO, ...ruta.split('/')), fuente)
+  const pide = `${base}/api/cabina/documento?ruta=${encodeURIComponent(ruta)}`
+  const r = await fetch(pide, { headers: { cookie } })
+  const j = await r.json().catch(() => ({}))
+  if (r.status !== 200 || j.tipo !== 'html' || typeof j.url !== 'string') return `manual del cerebro: /api/cabina/documento respondió ${r.status} ${JSON.stringify(j).slice(0, 200)}`
+  const doc = await fetch(new URL(`${j.url}?tema=oscuro`, base), { headers: { cookie } })
+  const texto = await doc.text()
+  if (doc.status !== 200 || !(doc.headers.get('content-type') ?? '').startsWith('text/html')) return `manual del cerebro: el documento respondió ${doc.status} ${doc.headers.get('content-type')}`
+  const cuerpo = fuente.toString('utf8')
+  if (!texto.endsWith(cuerpo.slice(cuerpo.indexOf('<title>')))) return 'manual del cerebro: no llegó entero al panel'
+  if (!texto.includes("connect-src 'none'") || !texto.includes('La ingeniería del contexto')) return 'manual del cerebro: falta su candado de red o el capítulo de contexto'
+  const sinSesion = await fetch(pide, { redirect: 'manual' }), docSinSesion = await fetch(new URL(j.url, base), { redirect: 'manual' })
+  if (sinSesion.status === 200 || docSinSesion.status === 200) return 'manual del cerebro: el panel lo entregó sin sesión'
+  log(`manual del cerebro: abre desde ${ruta} (${Math.round(fuente.length / 1024)} KB, entero), con su capítulo de contexto; sin sesión ${sinSesion.status}`)
   return null
 }
 

@@ -4,7 +4,7 @@
  * formato Anthropic (`/v1/messages`) que no es Anthropic. El default `claude` no cambia: esto es otro nombre de harness.
  *
  * Dos destinos, el mismo adaptador:
- *  - api.abliteration.ai (modelo `abliterated-model-large-flash`): el default. Llave en `ABLITERATION_AI_API_KEY`.
+ *  - api.abliteration.ai (modelo `abliterated-model-large-flash-v2` = DeepSeek V4.1 Flash 1214, desde el 15 dic 2026; antes `-large-flash` = 1017): el default. Llave en `ABLITERATION_AI_API_KEY`.
  *  - nuestro pod de RunPod (vLLM con DeepSeek-V4.1-Flash-1017 abliterated): `arbrain/scripts/gpu/deepseek-abliterated/
  *    ds41.py conectar` escribe `ABLITERATED_BASE_URL`, `ABLITERATED_API_KEY` y `CABINA_MODELO_ABLITERATED` en el .env
  *    del agent-server; `desconectar` los quita y se vuelve a abliteration.ai.
@@ -20,11 +20,18 @@ import { claude } from './claude.js'
 import type { Adaptador } from './tipos.js'
 
 export const ABLITERATION_AI = 'https://api.abliteration.ai'
-export const MODELO_ABLITERATED = 'abliterated-model-large-flash'
+export const MODELO_ABLITERATED = 'abliterated-model-large-flash-v2'
 /** Carpeta propia de Claude Code para este modo: sin credenciales de Anthropic adentro. */
 export const CONFIG_ABLITERATED = join(homedir(), '.config/arbrain/claude-abliterated')
 
 const modeloDe = { fuentes: ['CABINA_MODELO_ABLITERATED'], valor: MODELO_ABLITERATED }
+/**
+ * La ventana real del modelo (15 dic 2026): el CLI no reconoce `abliterated-model-*` y le asume 200K, así que el
+ * medidor decía «49 % de 200K» y el autocompactado entraba a un quinto del camino. DeepSeek V4.1 Flash 1214 trae
+ * 1,048,576 (lo publica `GET /v1/models` de abliteration.ai y OpenRouter). Un pod con otro modelo lo ajusta con
+ * `ABLITERATED_CONTEXT_TOKENS` en el .env.
+ */
+export const VENTANA_ABLITERATED = 1_000_000
 /** Lo que el CLI no debe pedirle a Anthropic: sin esto, sus llamadas de fondo (haiku) irían con un modelo que el
  *  endpoint no conoce, y la telemetría saldría hacia Anthropic sin cuenta. */
 const sinAnthropic = {
@@ -36,6 +43,7 @@ const sinAnthropic = {
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: { valor: '1' },
   // betas de Anthropic (context management, etc.) que un adaptador de vLLM rechazaría con 400
   CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: { valor: '1' },
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS: { fuentes: ['ABLITERATED_CONTEXT_TOKENS'], valor: String(VENTANA_ABLITERATED) },
 }
 
 export const abliterated: Adaptador = {

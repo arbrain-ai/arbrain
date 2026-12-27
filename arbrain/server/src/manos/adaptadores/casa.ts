@@ -16,7 +16,7 @@
  * Código fuente de la app: arbrain/server/manos-casa/. Instalar: ./scripts/package.sh
  *
  * Edición cliente (Arbrain 0.1.2, computer use del alumno en macOS; red team 3 M-10):
- *   - la app es la copia que viaja DENTRO de Arbrain.app (`Contents/Resources/manos/ArbrainManos.app`, bundle id
+ *   - en modo servidor la app viene en daemon/manos/ y la indica el supervisor; en escritorio viaja dentro de Arbrain.app (`Contents/Resources/manos/ArbrainManos.app`, bundle id
  *     `ai.arbrain.manos.cliente`, armada por arbrain/scripts/empaquetar-manos-mac.mjs). Nunca la de ~/Applications;
  *   - el socket vive en la carpeta de datos de la app (`DIR_ARBRAIN()/manos.sock`), nunca en ~/.config/arbrain;
  *   - cada conexión se presenta con el token de `DIR_ARBRAIN()/manos/casa.token` (0600; el sandbox del Bash de los
@@ -36,7 +36,11 @@ import type { Adaptador, App, ContextoAccion, Elemento, Expectativa, Objetivo, O
  * ArbrainManos.app empaquetada con la app del alumno: `<recursos>/manos/ArbrainManos.app`, al lado de
  * `<recursos>/daemon/dist/manos/adaptadores/casa.js` (este módulo compilado).
  */
-export const APP_EMPAQUETADA = (): string => fileURLToPath(new URL('../../../../manos/ArbrainManos.app', import.meta.url))
+export const APP_EMPAQUETADA = (): string => {
+  // Un hijo del daemon sin la variable del supervisor también debe encontrar la copia de modo servidor.
+  const local = fileURLToPath(new URL('../../../manos/ArbrainManos.app', import.meta.url))
+  return existsSync(local) ? local : fileURLToPath(new URL('../../../../manos/ArbrainManos.app', import.meta.url))
+}
 
 /** Qué app abrir: `MANOS_CASA_APP` > (cliente) la empaquetada > (instalación original) ~/Applications. */
 export function rutaAppCasa(env: NodeJS.ProcessEnv = process.env): string {
@@ -172,7 +176,7 @@ export class ClienteCasa {
     if (this.sock && !this.sock.destroyed) return this.sock
     return (this.conectando ??= (async () => {
       try {
-        if (this.cliente && !existsSync(this.app)) throw new Error(`Esta instalación de Arbrain no trae ArbrainManos (${this.app}). Computer use en macOS necesita la app de escritorio de Arbrain 0.1.2 o posterior.`)
+        if (this.cliente && !existsSync(this.app)) throw new Error(`Esta instalación de Arbrain no trae ArbrainManos (${this.app}). Actualiza al programa de Mac con ArbrainManos. Si compilas el servidor en tu Mac, necesitas Swift 6 y volver a compilar con --compilar.`)
         const token = this.cliente ? asegurarTokenCasa() : ''
         let s: Socket
         try { s = await this.conectarUnaVez() } catch {
@@ -187,7 +191,7 @@ export class ClienteCasa {
             await new Promise(r => setTimeout(r, 50))
             try { s = await this.conectarUnaVez(); break } catch (e) { ultimo = e }
           }
-          if (!s!) throw new Error(`ArbrainManos no respondió en ${this.ruta}: ${(ultimo as Error)?.message ?? 'sin socket'}. ¿Está instalada? (arbrain/server/manos-casa/scripts/package.sh)`)
+          if (!s!) throw new Error(`ArbrainManos no respondió en ${this.ruta}: ${(ultimo as Error)?.message ?? 'sin socket'}. ${this.cliente ? 'Revisa Accesibilidad y Grabación de pantalla para ArbrainManos en Ajustes del Sistema.' : '¿Está instalada? (arbrain/server/manos-casa/scripts/package.sh)'}`)
         }
         s.setEncoding('utf8')
         s.on('data', (d: string) => this.recibir(d))

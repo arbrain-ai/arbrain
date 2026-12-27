@@ -3,8 +3,9 @@
 // camino: la pantalla, la validación, el llavero de la app y lo que lee la persona en la guía.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
+const copia = existsSync(new URL('../../EDICION', import.meta.url))
 const fuente = (r: string) => readFileSync(new URL(`../../${r}`, import.meta.url), 'utf8')
 const oat = 'sk-ant-oat01-' + 'b'.repeat(80)
 
@@ -42,7 +43,7 @@ test('app de escritorio: el llavero solo acepta dos llaves de chat (más la de v
 })
 
 test('lo que lee la persona: la guía y el README no le piden el token', () => {
-  for (const r of ['empaquetado/plantillas/GUIA-INSTALACION.plantilla.md', 'empaquetado/generador/plantillas/README.plantilla.md']) {
+  for (const r of copia ? ['../GUIA-INSTALACION.md', '../README.md'] : ['empaquetado/plantillas/GUIA-INSTALACION.plantilla.md', 'empaquetado/generador/plantillas/README.plantilla.md']) {
     const s = fuente(r)
     assert.ok(!/setup-token|sk-ant-oat|suscripción de Claude/.test(s), r)
   }

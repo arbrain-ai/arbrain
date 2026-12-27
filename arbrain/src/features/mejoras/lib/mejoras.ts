@@ -35,5 +35,6 @@ export const DEF_MEJORAS: ReadonlyArray<{ id: Mejora; nombre: string; detalle: s
   { id: 'panel-plegable', nombre: trMarca('Panel derecho que se pliega'), detalle: trMarca('Un asa en el borde del panel para esconderlo y mostrarlo, y el atajo ] (además de ⌘B).') },
   { id: 'mic-con-turno', nombre: trMarca('Micrófono y «+» mientras trabaja'), detalle: trMarca('Dicta o adjunta sin esperar a que termine la respuesta: entra a la fila, como el texto.') },
   { id: 'nota-borrador', nombre: trMarca('Nota de voz como borrador'), detalle: trMarca('Al detener la grabación, lo dictado queda en tu mensaje para revisarlo y enviarlo cuando quieras.') },
+  { id: 'trabajo-plegado', nombre: trMarca('Plegar los pasos al terminar'), detalle: trMarca('Si abres los pasos mientras Levy trabaja, el registro se cierra al terminar. Siempre puedes volver a abrirlo.') },
   { id: 'voz-lemonfox', nombre: trMarca('Elegir la voz de LemonFox'), detalle: trMarca('En Ajustes › Voz, con tu llave de LemonFox: elegir entre sus voces en español y probarlas.') },
 ]

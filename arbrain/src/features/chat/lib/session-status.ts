@@ -1,25 +1,21 @@
 import type { ChatSession } from '../hooks/useChatHistory'
-import { turnosActivos, hijosVivos, hijosTerminaronEn, envioLocalEn, type TurnoActivo } from './turnos-activos'
+import { turnosActivos, hijosVivos, hijosTerminaronEn, envioLocalEn, esEspera, type MotivoEspera, type TurnoActivo } from './turnos-activos'
 
 // ─── Semáforo de conversaciones (sidebar) ────────────────────────────────────
 //
 // Modelo (decidido por Daniel, 1 oct 2026), un punto a la izquierda del título:
 //
 //   amarillo pulsa   working      Levy está escribiendo / trabajando
+//   reloj quieto     en_fila_turno / esperando_tareas   tu mensaje está aceptado pero su turno no
+//                                 arranca: hay otro turno o tareas de fondo delante (22 dic 2026)
 //   azul             needs_reply  Levy te hizo una pregunta (AskUserQuestion) y su turno espera tu
 //                                 respuesta: estado `waiting` real del journal (3 oct 2026). Ya no
 //                                 sale de la heurística del «?» final: eso es solo «sin ver».
 //   morado           unread       terminó y todavía no la has visto
 //   gris             read         ya la viste
 //
-// Regla (Daniel, 5 oct 2026, corrige la del 3 oct): amarillo SOLO mientras Levy mismo escribe o
-// trabaja su turno. Los subagentes, comandos en segundo plano y workflows NO lo pintan amarillo:
-// si Levy ya respondió y delegó, el punto es morado (sin ver) o gris, porque te toca a ti y puedes
-// darle más encargos mientras ellos corren («así trabajamos más rápido, en bucle»). Lo que trabaja
-// en segundo plano se ve en el Taller y en «N agentes trabajando». Cuando un hijo termina después
-// de tu última visita, la conversación vuelve a «sin ver» (morado). Una pregunta pendiente
-// tiene su propio estado (azul, sin pulso) y gana sobre «trabajando».
-//
+// El estado de la RESPUESTA decide el orden y los pendientes. IndicadorConversacion
+// superpone el trabajo delegado de ese hilo, incluso después de que Levy responda.
 // Dos fuentes, cada una para lo que mide bien:
 //  · «Está trabajando / espera tu respuesta» sale del JOURNAL del daemon (turnos en curso,
 //    ver turnos-activos.ts). La fila del usuario en chat_sessions llega al terminar el turno, así
@@ -31,7 +27,7 @@ import { turnosActivos, hijosVivos, hijosTerminaronEn, envioLocalEn, type TurnoA
 // Sin datos del journal (daemon viejo, caído, poll detenido) cae a la heurística de antes:
 // último mensaje = user y reciente cuenta como «trabajando».
 
-export type SessionDotState = 'working' | 'needs_reply' | 'unread' | 'read'
+export type SessionDotState = 'working' | MotivoEspera | 'needs_reply' | 'unread' | 'read'
 
 // Ventana de la heurística de respaldo (sin journal) en la que last_role='user' cuenta como
 // «trabajando». Un turno que nunca recibió assistant (daemon muerto) degrada a gris al expirar.
@@ -66,8 +62,9 @@ export function deriveSessionState(
   if (s.isSDKOnly && !s.conTurnosArbrain) return 'read'
   const turno = activos?.get(s.id)
   if (turno === 'waiting') return 'needs_reply'
+  if (esEspera(turno)) return turno
   if (turno) return 'working'
-  void hijos // los hijos vivos ya no pintan amarillo (5 oct); se conserva el parámetro por compatibilidad
+  void hijos // Señal independiente en IndicadorConversacion. No reordenar al delegar.
   const lastMsg = s.last_message_at ? Date.parse(s.last_message_at) : 0
   // Recién enviado desde aquí: amarillo en el mismo clic, salvo que la respuesta ya haya llegado.
   const envio = envioLocalEn_(s.id)

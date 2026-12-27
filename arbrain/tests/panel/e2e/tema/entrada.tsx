@@ -41,7 +41,7 @@ function App() {
       <div data-oculta-enfoque style={{ display: movil ? 'none' : undefined, width: 70, background: 'var(--surface)', borderRight: '1px solid var(--border)' }}>barra</div>
       <main data-shell-main style={{ display: movil ? 'none' : 'flex', flex: 1, minWidth: 0, flexDirection: 'column' }}>
         <header style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 12, borderBottom: '1px solid var(--border)' }}>
-          <b>Levy</b><AgentesTrabajando conversacion="c1" /><ThemeToggle compact />
+          <b>Levy</b><AgentesTrabajando /><ThemeToggle compact />
         </header>
         <div style={{ padding: 16 }}>
           <GruposHerramientas grupos={agruparHerramientas({ toolCalls: [

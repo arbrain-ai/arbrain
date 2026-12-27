@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { STORE_DIR } from './config.js'
@@ -21,6 +22,14 @@ export function marcarLectorActivo(ahora = Date.now(), escribir: (f: string, s: 
   ultima = ahora
   escribir(ARCHIVO_ACTIVIDAD_LECTOR, String(Math.floor(ahora / 1000))).catch(() => {})
   return true
+}
+
+/** Misma señal y margen que scripts/lector-reposo.sh, también tras cambiar de proceso. */
+export function lectorReciente(ahora = Date.now()) {
+  const margen = (Number(process.env.LECTOR_QUIETO_S) || 120) * 1000
+  if (ahora - ultima < margen) return true
+  try { return ahora - Number(readFileSync(ARCHIVO_ACTIVIDAD_LECTOR,'utf8')) * 1000 < margen }
+  catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT' }
 }
 
 /** Solo para las pruebas. */

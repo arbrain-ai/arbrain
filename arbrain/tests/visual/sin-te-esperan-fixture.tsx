@@ -98,7 +98,7 @@ function Pantalla() {
     <header data-encabezado-chat style={{ height: 52, display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid color-mix(in srgb, var(--foreground) 8%, transparent)' }}>
       <span style={{ width: 28, height: 28, borderRadius: 999, background: 'color-mix(in srgb, var(--brand, #8c27f1) 30%, var(--card))', display: 'inline-block' }} aria-hidden />
       <span style={{ fontSize: 14, fontWeight: 650 }}>Levy</span>
-      <m.Pildora compacta={telefono} conversacion="chat-a" />
+      <m.Pildora compacta={telefono} {...(antes ? { conversacion: "chat-a" } : {})} />
       <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)' }}>encabezado del chat</span>
     </header>
     <div style={{ padding: telefono ? '12px 12px 40px' : '18px 22px 40px' }}>

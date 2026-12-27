@@ -11,12 +11,17 @@ import {
   ordenarHecho, quienDe, resumenDia, sinGuardarPorArea, textoLugar, tipoHecho, tituloEncargo, tituloHecho, type Evento,
 } from '../../src/features/historia/modelo'
 import { leerCarriles, leerHistoria } from '../../src/features/historia/servidor'
+import { marcadorCliente } from '../../src/lib/edicion'
 
 /** Palabras de git que el avatar (profesional de 40 a 55 años, no técnico) no debe leer. */
 const JERGA = /\b(main|master|merge\w*|ramas?|worktrees?|commit\w*|branch\w*)\b/i
 const IA = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
 const yo = { autor: 'Autora Ejemplo', correo: 'autora@example.com' }
-const raizRepo = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+/** Raíz del repositorio, o null fuera de uno (un paquete del alumno extraído sin `.git`): ahí no hay historia que leer. */
+const raizRepo = (() => { try { return execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null } })()
+/** Los mensajes de «este repo» son los del autor. La copia del alumno trae otra historia (una entrada por versión, o la
+ *  suya): se reconoce por su marcador `EDICION` y ahí esta comprobación no procede. */
+const historiaAjena = !raizRepo ? 'fuera de un repositorio no hay historia que leer' : marcadorCliente(path.join(__dirname, '../..')) ? 'la copia del alumno no trae la historia del autor' : false
 
 // ── Vocabulario ──
 
@@ -59,7 +64,8 @@ test('vocabulario: estados, nombres y frases fijas sin jerga', () => {
   assert.equal(NOMBRE_ESTADO['en-main'], 'Ya incorporado')
 })
 
-test('vocabulario: los mensajes reales de este repo se leen sin jerga', () => {
+test('vocabulario: los mensajes reales de este repo se leen sin jerga', { skip: historiaAjena }, () => {
+  assert.ok(raizRepo)
   const asuntos = execFileSync('git', ['-C', raizRepo, 'log', '-n', '500', '--format=%s', '--all'], { encoding: 'utf8', maxBuffer: 32 << 20 }).split('\n').filter(Boolean)
   assert.ok(asuntos.length > 50)
   const malos = asuntos.map(a => fraseDe(a)).filter(f => JERGA.test(f.frase) || (f.tema && JERGA.test(f.tema)))

@@ -9,14 +9,17 @@
  *
  *   skool_borrador_post  abre la comunidad, abre el compositor, escribe título y cuerpo, elige la categoría y se
  *                        detiene ANTES de publicar: el borrador queda a la vista en la pestaña propia.
+ *   abrir_paginas        (17 dic 2026) abre las URLs del pedido en una ventana nueva y propia, en orden, sin foco y, si
+ *                        se pide, en un monitor; las deja entregadas (se recuentan tras limpiar). Sin modelo.
  */
-import { INTENCION_MOSTRAR, ejecutarWeb, type SesionWeb } from './herramientas-web.js'
+import { ejecutarWeb, pideMostrar, type SesionWeb } from './herramientas-web.js'
+import { monitorDelPedido } from './pantallas.js'
 import type { NodoWeb } from './arbol.js'
 import type { SinkBitacora } from '../herramientas.js'
 
 export interface ParametroRecetaWeb { nombre: string; descripcion: string }
 export interface ResultadoRecetaWeb {
-  estado: 'hecho' | 'fallo'
+  estado: 'hecho' | 'fallo' | 'aclaracion'
   detalle: string
   /** Cómo se comprobó (lo leído en la página). */
   evidencia?: string
@@ -126,7 +129,7 @@ const skoolBorrador: RecetaWeb = {
       const evidencia = `título «${t?.valor ?? '—'}» · cuerpo «${(c?.valor ?? '—').slice(0, 60)}» · categoría «${sel?.nombre ?? '—'}» · sin publicar`
       if (!okTitulo || !okCuerpo || !okCategoria) return { estado: 'fallo', detalle: `el borrador no quedó como se pidió (${[!okTitulo && 'título', !okCuerpo && 'cuerpo', !okCategoria && 'categoría'].filter(Boolean).join(', ')}): ${evidencia}`, evidencia, pestana: tab, pasos: informe }
       // «Quiero verte / muéstrame»: la pestaña propia al frente con el borrador.
-      if (INTENCION_MOSTRAR.test(pedido)) { const m = await ejecutarWeb('web_mostrar', { pestana: tab, pedido }, s, op.bitacora, op.quien ?? 'receta-web'); informe.push(`mostrar: ${m.error ? 'no' : 'ok'}`) }
+      if (pideMostrar(pedido)) { const m = await ejecutarWeb('web_mostrar', { pestana: tab, pedido }, s, op.bitacora, op.quien ?? 'receta-web'); informe.push(`mostrar: ${m.error ? 'no' : 'ok'}`) }
       return { estado: 'hecho', detalle: `Borrador listo en Skool, sin publicar: ${evidencia}. La pestaña queda abierta con el borrador.`, evidencia, pestana: tab, pasos: informe }
     } catch (e) {
       return { estado: 'fallo', detalle: (e as Error).message, pestana: tab, pasos: informe }
@@ -134,7 +137,37 @@ const skoolBorrador: RecetaWeb = {
   },
 }
 
-export const RECETAS_WEB: readonly RecetaWeb[] = [skoolBorrador]
+/**
+ * Varias páginas con URL conocida, sin modelo (17 dic 2026). El caso de la mañana tardó 23 s con Sonnet para tres
+ * aperturas que sumaban 7 s y no dejó una entrega comprobable; aquí es una sola llamada a `web_abrir_grupo` y la
+ * comprobación la hace el cierre del encargo (`entregarSesion`) después de limpiar.
+ */
+const abrirPaginas: RecetaWeb = {
+  nombre: 'abrir_paginas',
+  descripcion: 'Abre varias páginas (las URLs del pedido) en una ventana nueva y propia, en ese orden, sin foco y, si se pide, en el monitor izquierdo, derecho o principal; quedan abiertas y se recuentan tras limpiar.',
+  parametros: [{ nombre: 'urls', descripcion: 'Las URLs, una por línea (hasta 8)' }],
+  async correr(p, s, op) {
+    const urls = String(p.urls ?? '').split('\n').map(u => u.trim()).filter(Boolean)
+    const pedido = op.pedido ?? 'receta: abrir páginas'
+    const monitor = p.monitor === 'izquierda' || p.monitor === 'derecha' || p.monitor === 'principal' ? p.monitor : undefined
+    const r = await ejecutarWeb('web_abrir_grupo', { urls, ...(monitor ? { monitor } : {}), seleccionada: Number(p.seleccionada) || 1, pedido }, s, op.bitacora, op.quien ?? 'receta-web')
+    let j: any
+    try { j = JSON.parse(r.text) } catch { return { estado: 'fallo', detalle: `no se abrieron: ${r.text.slice(0, 240)}`, pasos: ['abrir el grupo: falló'] } }
+    const cargadas = (j.pestanas ?? []).filter((x: { cargada?: boolean }) => x.cargada)
+    const informe = [`abrir ${urls.length} en una ventana nueva: ${cargadas.length} cargadas en ${j.ms} ms`]
+    const titulos = cargadas.map((x: { titulo?: string; url?: string }) => `«${String(x.titulo || x.url || '').slice(0, 50)}»`).join(', ')
+    const evidencia = `Chrome dice: ${j.condiciones?.abiertas ?? '?'} abiertas · orden ${j.condiciones?.orden ?? '?'} · silencio ${j.condiciones?.silencio ?? '?'} · seleccionada ${j.condiciones?.seleccionada ?? '?'} · monitor ${j.condiciones?.monitor ?? 'no pedido'}${j.monitor ? ` (ventana ${j.ventana?.left},${j.ventana?.top} ${j.ventana?.width}×${j.ventana?.height}${j.monitor.pantalla ? ` · cubre ${Math.round((j.monitor.cobertura ?? 0) * 100)} % · Chrome la ve ahí: ${j.monitor.chrome_la_ve_ahi}` : ` · ${j.monitor.motivo}`})` : ''}`
+    if (cargadas.length !== urls.length) {
+      const fallidas = (j.pestanas ?? []).filter((x: { cargada?: boolean }) => !x.cargada).map((x: { n: number; error?: string }) => `${x.n}: ${x.error ?? 'no cargó'}`).join('; ')
+      return { estado: 'fallo', detalle: `de ${urls.length} páginas cargaron ${cargadas.length} (${fallidas}). Las que cargaron quedan abiertas: ${titulos}`, evidencia, pestana: j.seleccionada, pasos: informe }
+    }
+    // «Muéstrame»: la ventana al frente con el foco, solo con esas palabras (negadas no cuentan).
+    if (pideMostrar(pedido) && j.seleccionada) { const m = await ejecutarWeb('web_mostrar', { pestana: j.seleccionada, pedido }, s, op.bitacora, op.quien ?? 'receta-web'); informe.push(`mostrar: ${m.error ? 'no' : 'ok'}`) }
+    return { estado: 'hecho', detalle: `Abiertas ${urls.length} páginas en una ventana nueva, en orden y sin sonido: ${titulos}.`, evidencia, pestana: j.seleccionada, pasos: informe }
+  },
+}
+
+export const RECETAS_WEB: readonly RecetaWeb[] = [skoolBorrador, abrirPaginas]
 
 export const esRecetaWeb = (nombre: unknown) => RECETAS_WEB.some(r => r.nombre === nombre)
 
@@ -161,6 +194,37 @@ const campo = (texto: string, etiquetas: string) => texto.match(new RegExp(`\\b(
  * pedido pide PUBLICAR, no aplica: eso no es un borrador y pasa por el freno con su tarjeta.
  */
 export function recetaWebDelPedido(pedido: string): { nombre: string; parametros: Record<string, string> } | null {
+  return skoolDelPedido(pedido) ?? paginasDelPedido(pedido)
+}
+
+const ORDINALES = ['primera', 'segunda', 'tercera', 'cuarta', 'quinta', 'sexta', 'septima', 'octava']
+/** Abrir no es todo lo que pide: buscar, escribir, leer, jugar o reproducir ya es trabajo del modelo. */
+const OTRA_COSA = /\b(busca|escrib|clic|click|puls|toca|lee|leer|cuenta|cu[eé]ntame|dime|compar|llena|rellena|sube|subir|descarg|inicia|login|entra con|publica|env[ií]a|manda|compra|paga|reproduc|play|ponme|p[oó]n(lo|la|le)\b|juega|jugar|respond|copia|guarda|borra|elimina|resume|extrae|revisa|analiza|mira si|verifica|comprueba|cierra)/i
+
+/**
+ * ¿El pedido es SOLO abrir unas URLs que trae escritas? (dos o más, o una con un monitor). Devuelve las URLs en orden,
+ * el monitor y cuál queda seleccionada («deja la segunda seleccionada»; por defecto la primera).
+ */
+/** ¿Lo que se pide es SOLO abrir (sin buscar, leer, escribir, jugar…)? Entonces lo abierto ES el resultado y se entrega. */
+export function soloAbrir(texto: string): boolean {
+  const resto = texto.replace(/https?:\/\/[^\s«»"“”<>,]+/gi, ' ')
+  return /(?<!\p{L})(abr[eií]\p{L}*|[aá]bre(me|las|los|lo|la)(?!\p{L})|open|d[eé]ja(me|las|los)? abiert)/iu.test(resto) && !OTRA_COSA.test(resto)
+}
+
+export function paginasDelPedido(pedido: string): { nombre: string; parametros: Record<string, string> } | null {
+  const urls = [...new Set([...pedido.matchAll(/https?:\/\/[^\s«»"“”<>,]+/gi)].map(m => m[0].replace(/[.;:)\]]+$/, '')))]
+  if (!urls.length || urls.length > 8) return null
+  const resto = pedido.replace(/https?:\/\/[^\s«»"“”<>,]+/gi, ' ')
+  if (!soloAbrir(pedido)) return null
+  const monitor = monitorDelPedido(pedido)
+  if (urls.length < 2 && !monitor) return null
+  const sinTildes = resto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const ord = sinTildes.match(new RegExp(`\\b(?:la|el)\\s+(${ORDINALES.join('|')}|ultima|\\d)\\b[^.]{0,30}\\b(seleccionad|activ|al frente|enfrente)`))
+  const k = !ord ? 1 : ord[1] === 'ultima' ? urls.length : /\d/.test(ord[1]) ? Number(ord[1]) : ORDINALES.indexOf(ord[1]) + 1
+  return { nombre: 'abrir_paginas', parametros: { urls: urls.join('\n'), monitor: monitor ?? '', seleccionada: String(Math.max(1, Math.min(urls.length, k))) } }
+}
+
+function skoolDelPedido(pedido: string): { nombre: string; parametros: Record<string, string> } | null {
   const url = pedido.match(/https?:\/\/(?:www\.)?skool\.com\/[\w.-]+/i)?.[0]
   if (!url || !/\b(borrador|draft|sin publicar|sin enviar)\b/i.test(pedido)) return null
   if (/(?<!\b(sin|no|nunca)\s)\bpubl[ií](ca|calo|cala|car)\b(?!\s+(nada|todav[ií]a))/i.test(pedido.replace(/\bsin publicar\b/gi, ''))) return null

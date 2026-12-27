@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Check, ChevronLeft, Link2, PanelRight } from 'lucide-react'
 import { titulo } from '../Cabina'
-import { IconoVista } from './Secciones'
+import { IconoPestana } from './Secciones'
 import { VistaFijada } from './PanelDerecho'
 import { enlaceTelefono, leerVista } from './artefacto-enlace'
 import s from './artefacto.module.css'
@@ -38,7 +38,7 @@ export function Artefacto() {
       <button className={s.accion} onClick={volver} title="Volver" aria-label="Volver" data-testid="artefacto-volver">
         <ChevronLeft size={20} aria-hidden />
       </button>
-      <span className={s.icono}><IconoVista vista={input.vista} size={15} /></span>
+      <span className={s.icono}><IconoPestana input={input} size={15} /></span>
       <h1 className={s.titulo}>{titulo(input)}</h1>
       <button className={s.accion} onClick={() => router.push(enlaceTelefono(input))} title="Abrirla como pestaña en tu panel (en todos tus aparatos)">
         <PanelRight size={16} aria-hidden /><span>Al panel</span>

@@ -3,7 +3,7 @@ import { createServer, get, type ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatJournal, type TurnIdentity } from './journal.js'
 import { ChatSupervisor, type JobRunner } from './supervisor.js'
-import { streamDurableTurn } from './http-stream.js'
+import { streamDurableTurn, transmitiendo } from './http-stream.js'
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0)) await close() })
@@ -112,11 +112,13 @@ describe('durable HTTP observer with real sockets', () => {
     const { journal, url } = await fixture(async () => result)
     journal.accept(id, {}); journal.claim(id, 'external')
     const response = await fetch(url)
+    expect(transmitiendo(id.turnId)).toBe(true)
     // Headers/meta arrived after an empty replay; this writer has no access to
     // the observing supervisor's listener map.
     journal.append(id, 'external-tail', { type: 'text_delta', text: 'external result' })
     journal.complete(id, {}, {})
     const replay = await response.text()
+    expect(transmitiendo(id.turnId)).toBe(false)
     expect(replay).toContain('external result')
     expect(replay.endsWith('data: [DONE]\n\n')).toBe(true)
   })

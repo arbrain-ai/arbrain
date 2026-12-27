@@ -23,8 +23,8 @@ interface LayoutState {
   /** Ruta en la que estaba Daniel si abrir a Levy flotante tuvo que volver al chat; Volver regresa ahí. */
   rutaPrevia: string | null
   setRutaPrevia: (ruta: string | null) => void
-  /** Barra de título fundida (13 dic 2026): en la pantalla completa del escritorio macOS la barra nativa es transparente y
-   *  sus tres botones viven en la tira de pestañas. Solo es true cuando el shell lo confirmó (PantallaCompleta). */
+  /** Barra de título fundida (13 dic 2026): en macOS la barra nativa es transparente y
+   *  sus tres botones viven en la primera fila. Solo es true cuando el shell lo confirmó. */
   barraFundida: boolean
   setBarraFundida: (on: boolean) => void
   toggleRightSidebar: () => void

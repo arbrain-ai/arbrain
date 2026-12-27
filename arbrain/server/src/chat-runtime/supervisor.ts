@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { ChatJournal, type TurnIdentity, type TurnRecord } from './journal.js'
-import { esperaAlTurno, posicionesEnTexto, view, type ChatInjections, type Injection, type PosicionEnTexto } from './inyecciones.js'
+import { ChatJournal, edicionDe, origenDe, type TurnIdentity, type TurnRecord } from './journal.js'
+import type { CanalConfirmado } from './codex-indicaciones.js'
+import { esperaAlTurno, posicionesEnTexto, textoIndicacion, view, type ChatInjections, type Injection, type PosicionEnTexto } from './inyecciones.js'
 import { tr } from '../i18n/tr.js'
 
 export class JobRejected extends Error {}
 
 export interface JobResult { payload: unknown; snapshot: unknown; status: 'completed' | 'failed' | 'interrupted' }
 export type JobRunner = (turn: TurnRecord, emit: (event: unknown, snapshot?: unknown) => void, signal: AbortSignal) => Promise<JobResult>
+
+/** El resultado de una edición lleva su vínculo aunque el ejecutor no lo ponga. */
+function conEdicion(turn: TurnRecord, payload: unknown): unknown {
+  return payload && typeof payload === 'object' ? { ...edicionDe(turn.input), ...payload } : payload
+}
 
 /** Owns jobs independently of HTTP observers. Never retries uncertain model/tool execution. */
 export class ChatSupervisor {
@@ -24,6 +30,8 @@ export class ChatSupervisor {
     workerConfirmedDead: (workerId: string) => boolean
     onError?: (error: unknown) => void
     concurrency?: number
+    /** Volver a comprobar el lector al reclamar un relevo que pudo pasar tiempo en cola. */
+    lectorActivo?: () => boolean
     /** false = este proceso no toma turnos (los ejecuta un corredor aparte); sigue aceptando, cancelando y entregando. */
     canClaim?: () => boolean
     tickMs?: number
@@ -41,6 +49,8 @@ export class ChatSupervisor {
     injections?: ChatInjections
     /** Empuja el mensaje al proceso vivo del motor de ESTE worker. Síncrono: true = el motor lo tomó. */
     inject?: (turn: TurnIdentity, injection: Injection) => boolean
+    /** Motores que confirman después (Codex): undefined = usar `inject`; null = ahora nadie la recibe, sigue pendiente. */
+    canal?: (turn: TurnRecord) => CanalConfirmado | null | undefined
     /** Del turno ya cerrado en el motor: ids inyectados que el modelo no alcanzó a leer (Stop). */
     unreadInjections?: (turn: TurnIdentity) => string[]
   }) {}
@@ -141,6 +151,7 @@ export class ChatSupervisor {
       const capacity = (this.options.concurrency ?? 8) - this.jobs.size
       if (capacity <= 0) return
       for (const turn of this.journal.queued(capacity)) {
+        if ((turn.input as {relevo?: unknown})?.relevo && this.options.lectorActivo?.()) continue
         if (!this.journal.claim(turn, this.options.workerId)) continue
         const ac = new AbortController()
         this.jobs.set(turn.turnId, ac)
@@ -157,18 +168,50 @@ export class ChatSupervisor {
     const { injections, inject } = this.options
     if (!injections || !inject) return
     try {
-      for (const injection of injections.pending(turn)) {
+      const pendientes = injections.pending(turn)
+      if (!pendientes.length) return
+      const vivo = this.options.canal && this.journal.get(turn)
+      const canal = vivo ? this.options.canal!(vivo) : undefined
+      if (canal !== undefined) { if (canal) this.indicar(turn, pendientes, canal); return }
+      for (const injection of pendientes) {
         // Con fotos espera al cierre (sin reclamarla en cada pulso); lo de atrás tampoco se adelanta.
         if (esperaAlTurno(injection.input)) break
         // Primero se reclama (pending→sent) y luego se empuja: nunca puede quedar en el motor Y en la fila.
         if (!injections.markSent(injection.id, this.options.workerId)) continue
         if (!inject(turn, injection)) { injections.unmarkSent(injection.id); break } // en orden: si uno no entra, los de atrás tampoco
-        const visto = view(injections.get(injection.id) ?? injection)
-        const event = { type: 'user_injected', injectionId: visto.injectionId, message: visto.message, afterToolId: visto.afterToolId, at: visto.at }
-        const cursor = this.journal.append(turn, `inject:${injection.id}`, event, undefined, true)
-        this.publish(turn, { cursor, event })
+        this.anunciarInyectada(turn, injection)
       }
     } catch (error) { this.options.onError?.(error) }
+  }
+
+  private anunciarInyectada(turn: TurnIdentity, injection: Injection): void {
+    const visto = view(this.options.injections!.get(injection.id) ?? injection)
+    const event = { type: 'user_injected', injectionId: visto.injectionId, message: visto.message, afterToolId: visto.afterToolId, at: visto.at }
+    const cursor = this.journal.append(turn, `inject:${injection.id}`, event, undefined, true)
+    this.publish(turn, { cursor, event })
+  }
+
+  /** Entrega confirmada (Codex): se reclama la única escritura y solo pasa a `sent` cuando el motor prueba que la leyó.
+   * Rechazo seguro = vuelve a pendiente y sale como turno normal; sin respuesta clara se queda despachada (ver `release`). */
+  private indicar(turn: TurnIdentity, pendientes: Injection[], canal: CanalConfirmado): void {
+    const injections = this.options.injections!
+    for (const injection of pendientes) {
+      if (injection.despachadaEn !== null) continue
+      const texto = textoIndicacion(injection.input)
+      if (texto === null || !canal.disponible) return // en orden: lo de atrás no se adelanta
+      if (!injections.despachar(injection.id, this.options.workerId)) continue
+      const seguro = (f: () => void) => () => { try { f() } catch (error) { this.options.onError?.(error) } }
+      canal.enviar(injection.id, texto, {
+        confirmada: seguro(() => {
+          if (!injections.markSent(injection.id, this.options.workerId)) return
+          this.anunciarInyectada(turn, injection)
+          // El motor ya la leyó: lo que escriba desde aquí va DESPUÉS de la nota. `init` es la señal que ya la cierra.
+          const event = { type: 'init', sessionId: this.journal.get(turn)?.nativeThreadId }
+          this.publish(turn, { cursor: this.journal.append(turn, `inject:${injection.id}:leida`, event, undefined, true), event })
+        }),
+        rechazada: seguro(() => injections.desistir(injection.id)),
+      })
+    }
   }
 
   /** Inyecciones de un turno para quien se reengancha (resume_meta) o pinta la actividad, con su lugar en el texto. */
@@ -202,7 +245,8 @@ export class ChatSupervisor {
     try {
       const stopped = status === 'interrupted' || this.journal.cancellationRequested(turn)
       const unread = new Set(this.options.unreadInjections?.(turn) ?? [])
-      if (stopped) for (const pending of injections.pending(turn)) unread.add(pending.id)
+      // Escrita al motor y sin prueba de lectura: no se reenvía sola aunque el turno haya terminado bien.
+      for (const pending of injections.pending(turn)) if (stopped || pending.despachadaEn !== null) unread.add(pending.id)
       const sinLeer = injections.markUnread(turn, [...unread]).map(view)
       const todas = injections.ofTurn(turn)
       if (!todas.length) return
@@ -222,6 +266,18 @@ export class ChatSupervisor {
     }) }
   }
 
+  /** Entrega dudosa (Codex): sin nadie mirando al cierre, su texto se perdía de vista. Viaja con el resultado y queda en el
+   * historial marcada «sin confirmar»; nunca vuelve al motor. Se agrega al ENTREGAR, no al cerrar: así cubre también el
+   * turno que cerró `reap` por un proceso muerto. Va en `textoSinConfirmar`, no en `message`: una web anterior la
+   * ignora en vez de guardarla como leída. */
+  private withDudosas(turnId: string, payload: unknown): unknown {
+    const dudosas = this.options.injections?.dudosas({ turnId }) ?? []
+    if (!dudosas.length || !payload || typeof payload !== 'object') return payload
+    const leidas = (payload as { injectedMessages?: unknown }).injectedMessages
+    return { ...payload, injectedMessages: [...(Array.isArray(leidas) ? leidas : []),
+      ...dudosas.map(i => ({ turnId: i.id, textoSinConfirmar: view(i).message, sentAt: i.despachadaEn }))] }
+  }
+
   private async execute(turn: TurnRecord, ac: AbortController): Promise<void> {
     let sequence = 0
     const emit = (event: unknown, snapshot?: unknown) => {
@@ -233,7 +289,7 @@ export class ChatSupervisor {
       this.journal.transition(turn, 'running')
       const result = await this.options.run(turn, emit, ac.signal)
       this.settleInjections(turn, result.status, emit)
-      const cursor = this.journal.complete(turn, this.withInjected(turn, result.payload), result.snapshot, result.status, true)
+      const cursor = this.journal.complete(turn, this.withInjected(turn, conEdicion(turn, result.payload)), result.snapshot, result.status, true)
       this.publish(turn, { cursor, event: { type: 'terminal', status: result.status } })
       void this.deliver()
     } catch (error) {
@@ -242,7 +298,7 @@ export class ChatSupervisor {
           const input = turn.input as Record<string, unknown>
           const snapshot = { status: 'failed', text: '', error: error.message }
           const payload = { chatSessionId: turn.conversationId, turnId: turn.turnId, ownerId: turn.owner, account: turn.account,
-            userMessage: input.message, assistantMessage: '', source: input.source, terminalStatus: 'failed', error: error.message, runtimeSnapshot: snapshot }
+            userMessage: input.message, assistantMessage: '', ...edicionDe(input), ...origenDe(input), source: input.source, terminalStatus: 'failed', error: error.message, runtimeSnapshot: snapshot }
           emit({ type: 'error', message: error.message }, snapshot)
           const cursor = this.journal.complete(turn, payload, snapshot, 'failed', true)
           this.publish(turn, { cursor, event: { type: 'terminal', status: 'failed' } })
@@ -252,6 +308,8 @@ export class ChatSupervisor {
       }
       // Includes storage failures after a provider accepted work. Never rerun automatically.
       try {
+        // Una indicación sin confirmar se devuelve a la persona antes de declarar incierto el turno.
+        if (this.options.injections?.pending(turn).some(i => i.despachadaEn !== null)) this.settleInjections(turn, 'failed', emit)
         this.journal.transition(turn, 'uncertain')
         emit({ type: 'execution_uncertain', message: tr('No se pudo confirmar el resultado del turno. Se requiere recuperar el estado del motor antes de reenviarlo.') })
       } catch (storageError) { this.options.onError?.(storageError) }
@@ -278,7 +336,7 @@ export class ChatSupervisor {
           catch (error) { leaseLost = true; this.options.onError?.(error) }
         }, 10_000)
         heartbeat.unref()
-        try { ok = await this.options.deliver(delivery.payload) }
+        try { ok = await this.options.deliver(this.withDudosas(delivery.turnId, delivery.payload)) }
         catch (error) { this.options.onError?.(error) }
         finally { clearInterval(heartbeat) }
         if (leaseLost) continue

@@ -7,6 +7,7 @@ import { taskDay } from '@/features/goals/model'
 import { shiftDay } from '@/features/sistema/calendar-days'
 import { useCivilClock, useHabitRecords } from '@/features/sistema/useHabitRecords'
 import { dayKey } from './model'
+import { objetivoVacio } from './dia-telefono'
 import { bloquesDelDia, casillasDelDia, ETIQUETA_OBJETIVO, eventoObjetivoDelDia, objetivosDelDia, tareaObjetivo, tituloCumplido } from './dia-vivo'
 import { AgendaMini } from './AgendaMini'
 import { ordenarAgenda } from './agenda-llamadas'
@@ -145,7 +146,9 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
   }
   // Solo sin objetivo: fijar uno nace como tarea P1 con la etiqueta `objetivo`.
   const fijarObjetivo = () => onNueva({ kind: 'task', allDay: true, start: startOfDay(fecha), titulo: '', prioridad: 1, etiquetas: [ETIQUETA_OBJETIVO] })
-  const leyendoObjetivo = !goals.data && !goals.error && !ancla && !eventoObjetivo
+  // El error del objetivo no se declara mientras la agenda (la otra fuente del objetivo) siga leyendo (dia-telefono.ts).
+  const estadoObjetivo = objetivoVacio({ hayDatos: Boolean(goals.data || ancla || eventoObjetivo), errorObjetivo: Boolean(goals.error) && !eventoObjetivo && !ancla, agendaPendiente: cargando && !snapshot })
+  const leyendoObjetivo = estadoObjetivo === 'leyendo'
 
   // Una sola lista (3 nov 2026): casillas del objetivo y tareas del día (las que vencen hoy, las vencidas si es hoy y las ligadas al objetivo
   // por `taskIds`). La tarea-objetivo va en la lista siempre (30 nov 2026): la fila de hábitos que también la marcaba salió del Día, y
@@ -226,7 +229,7 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
   // «Acepto mi día» se fue (25 oct 2026, Daniel: «en teoría ya lo acepté desde antes»): el día se da por aceptado. Proteger el bloque
   // de Producir sigue en su hoja (HojaDrip), un toque sobre el bloque.
   const agendaMini = <div className={d.cuerpo}>
-      <AgendaMini central={central} llenar={dosColumnas || entero} bloques={agenda.bloques} bandas={agenda.bandas} fecha={fecha} ahora={ahora} esHoy={esHoy} pasado={pasado} cargando={cargando && !snapshot}
+      <AgendaMini central={central} llenar={dosColumnas || entero} estirar={telefono && !dosColumnas && !entero} bloques={agenda.bloques} bandas={agenda.bandas} fecha={fecha} ahora={ahora} esHoy={esHoy} pasado={pasado} cargando={cargando && !snapshot}
         onAbrir={onAbrir} onMover={onMover} pendientes={{ dentro: enAgenda.dentro, sueltas: sueltas.marcas, tareas: sueltas.bloques, alternar: alternarItem, puede: puedeItem, resaltado, onResaltar: setResaltado }} />
     </div>
   const etiqueta = tr('Día {fecha}', { fecha: format(fecha, tr("EEEE d 'de' MMMM"), { locale: localeFechas() }) })
@@ -234,7 +237,7 @@ export function DiaVivo({ goals, guardarObjetivo, onDescripcion, donde, leyenda,
   // La franja (25 oct 2026, Daniel: «la UI actual me quita la mitad de la pantalla»): «Hoy · objetivo │ hábitos» en UNA línea
   // arriba; el detalle (el objetivo con sus subobjetivos y los hábitos en mínimo) se abre con un toque. La temporada vive en la vista H.
   const franja = <FranjaPlan rotulo={<>{esHoy ? tr('Hoy') : tr('Día')}{cumplido && titulo && <em> · {tr('cumplido')}</em>}</>} titulo={titulo}
-    vacio={leyendoObjetivo ? tr('Leyendo el objetivo…') : goals.error && !eventoObjetivo ? tr('No se pudo leer el objetivo.') : tr('Sin objetivo del día.')}
+    vacio={estadoObjetivo === 'leyendo' ? tr('Leyendo el objetivo…') : estadoObjetivo === 'error' ? tr('No se pudo leer el objetivo.') : tr('Sin objetivo del día.')}
     cuenta={lista.length ? { k: hechasN, n: lista.length } : null} detalle={objetivoDetalle}
     aviso={<AvisoDecisiones n={esperan} />} abrirSenal={abrirHoy}
     {...(dosColumnas ? { clave: 'arbrain.dia.franja-abierta-dos-columnas', abiertaInicial: true } : entero ? { encima: true } : { recordar: !telefono })} />

@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { VELOCIDADES, indiceDeVelocidad } from '../lib/velocidades'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -36,7 +37,7 @@ interface AudioContextValue {
   toggle: () => void
   seekTo: (time: number) => void
   skip: (seconds: number) => void
-  cycleSpeed: () => void
+  setSpeed: (rate: number) => void
   reset: () => void
 }
 
@@ -157,10 +158,9 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
-  const cycleSpeed = useCallback(() => {
-    const rates = [1, 1.5, 2]
-    const idx = rates.indexOf(rateRef.current)
-    const next = rates[(idx + 1) % rates.length]
+  const setSpeed = useCallback((rate: number) => {
+    const next = VELOCIDADES[indiceDeVelocidad(rate)]
+    if (next == null || next === rateRef.current) return
     rateRef.current = next
     if (elRef.current) elRef.current.playbackRate = next
     setState((s) => ({ ...s, playbackRate: next }))
@@ -169,8 +169,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   // Valor estable: el ChatPanel re-renderiza con cada tecla del composer, y un objeto nuevo aquí
   // obliga a React a recorrer TODO el árbol de la conversación buscando consumidores.
   const value = useMemo(
-    () => ({ state, register, play, pause, toggle, seekTo, skip, cycleSpeed, reset }),
-    [state, register, play, pause, toggle, seekTo, skip, cycleSpeed, reset],
+    () => ({ state, register, play, pause, toggle, seekTo, skip, setSpeed, reset }),
+    [state, register, play, pause, toggle, seekTo, skip, setSpeed, reset],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

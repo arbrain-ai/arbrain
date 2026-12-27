@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { desdeCuando, enLaCola, resumenCorrida, ultimaLineaUtil, vivasParaLaPersona, type Confirmacion } from '../../src/features/permisos/lib/confirmacion'
+import { desdeCuando, enLaCola, resumenCorrida, textoALaVista, ultimaLineaUtil, vivasParaLaPersona, type Confirmacion } from '../../src/features/permisos/lib/confirmacion'
 
 const c = (over: Partial<Confirmacion>): Confirmacion => ({ id: 'cf_000000000001', estado: 'pendiente', categoria: 'otra', origen: 'agente', resumen: 'x', creada: 1, expira: Date.now() + 60_000, creadaPor: 'guardia', ...over })
 
@@ -57,4 +57,19 @@ test('ronda 3 · nada se encima: la cola vive en lugares propios y cada decisió
   const tc = readFileSync(new URL('../../src/features/chat/components/TarjetaComando.tsx', import.meta.url), 'utf8')
   assert.match(tc, /fraseManos\(c, equipo\)/)
   assert.match(tc, /descartarTerminada\(c\.id\)/)
+})
+
+test('lección con el manual: lo que se va a guardar va a la vista, y desde la ficha no se aprueba sin leerlo (23 dic 2026)', () => {
+  const literal = 'Write /casa/.claude/memory/user/regla.md\n{\n "content": "# Regla"\n}'
+  assert.equal(textoALaVista({ herramienta: 'Write', literal, detalle: '# Regla' }), '# Regla')
+  // Las demás escrituras repiten el literal en el detalle; un comando y una base vieja, sin detalle, no pintan nada nuevo.
+  assert.equal(textoALaVista({ herramienta: 'Write', literal, detalle: literal.slice(0, 20) }), null)
+  assert.equal(textoALaVista({ herramienta: 'Bash', literal: 'npm test', detalle: 'otra cosa' }), null)
+  assert.equal(textoALaVista({ herramienta: 'Write', literal }), null)
+  // Un carácter invisible se ve aquí igual que en el literal.
+  assert.match(textoALaVista({ herramienta: 'Edit', literal: 'x', detalle: 'a\u200bb' })!, /U\+200B/)
+  const tc = readFileSync(new URL('../../src/features/chat/components/TarjetaComando.tsx', import.meta.url), 'utf8')
+  assert.ok(tc.indexOf('{aLaVista && <Literal') > 0 && tc.indexOf('{aLaVista && <Literal') < tc.indexOf('className={s.botones}'), 'el texto va antes de los botones')
+  const ficha = readFileSync(new URL('../../src/features/permisos/components/ColaDeAprobaciones.tsx', import.meta.url), 'utf8')
+  assert.match(ficha, /const rapida = .*!textoALaVista\(c\)/)
 })

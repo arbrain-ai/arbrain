@@ -18,10 +18,11 @@
  * abliteration.ai (1 / 0.10 / 2 USD por millón: entrada, caché, salida) y queda en `store/abliterated-uso.jsonl` para
  * estimar cuántos turnos alcanza un dólar.
  */
+import { tr, trMarca } from '../i18n/tr.js'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { ABLITERATION_AI, CONFIG_ABLITERATED, MODELO_ABLITERATED } from '../cabina/harness/abliterated.js'
+import { ABLITERATION_AI, CONFIG_ABLITERATED, MODELO_ABLITERATED, VENTANA_ABLITERATED } from '../cabina/harness/abliterated.js'
 import { llaveSinFiltro } from '../cliente/cofre.js'
 import { esEdicionCliente } from '../edicion.js'
 import { readEnvFile } from '../env.js'
@@ -38,7 +39,7 @@ export function configAbliterated(cliente = esEdicionCliente(), env: NodeJS.Proc
 }
 
 /** Dónde pone el alumno su llave (texto que ve en el selector y en los errores). */
-export const DONDE_LLAVE_ALUMNO = 'Pon tu llave de abliteration.ai en Ajustes › Sin filtro.'
+export const DONDE_LLAVE_ALUMNO = trMarca('Pon tu llave de abliteration.ai en Ajustes › Sin filtro.')
 
 const CLAVES = ['ABLITERATED_BASE_URL', 'ABLITERATED_API_KEY', 'ABLITERATION_AI_API_KEY', 'CABINA_MODELO_ABLITERATED'] as const
 
@@ -70,7 +71,7 @@ export function destinoAbliterated(base: NodeJS.ProcessEnv = process.env, archiv
 /** null = se puede elegir; si no, el motivo que ve Daniel en el selector. */
 export function motivoNoDisponible(d: DestinoAbliterated = destinoAbliterated(), cliente = esEdicionCliente()): string | null {
   if (d.token) return null
-  if (cliente) return DONDE_LLAVE_ALUMNO
+  if (cliente) return tr(DONDE_LLAVE_ALUMNO)
   return d.destino === 'pod'
     ? 'Falta ABLITERATED_API_KEY del pod en arbrain/server/.env (ds41.py conectar).'
     : 'Falta la llave de abliteration.ai: ABLITERATION_AI_API_KEY en arbrain/server/.env o ~/.config/arbrain/llaves/abliteration.key.'
@@ -82,7 +83,7 @@ export function motivoNoDisponible(d: DestinoAbliterated = destinoAbliterated(),
  */
 export function entornoAbliterated(env: Record<string, string | undefined>, d: DestinoAbliterated = destinoAbliterated(), proxy?: string): Record<string, string> {
   const motivo = motivoNoDisponible(d)
-  if (motivo) throw new Error(`DeepSeek V4.1 Flash · abliterated no está disponible: ${motivo}`)
+  if (motivo) throw new Error(`DeepSeek V4.1 Flash 1214 Uncensored no está disponible: ${motivo}`)
   const out: Record<string, string> = {}
   for (const [k, val] of Object.entries(env)) if (val != null && !/^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CONFIG_DIR$)/.test(k)) out[k] = val
   Object.assign(out, {
@@ -100,6 +101,9 @@ export function entornoAbliterated(env: Record<string, string | undefined>, d: D
     CLAUDE_CODE_SUBAGENT_MODEL: d.modelo,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+    // Ventana real (15 dic 2026): sin esto el CLI asume 200K para un modelo que no conoce, el medidor miente
+    // («49 % de 200K») y el autocompactado entra a un quinto del camino. Ver VENTANA_ABLITERATED.
+    CLAUDE_CODE_MAX_CONTEXT_TOKENS: env.ABLITERATED_CONTEXT_TOKENS?.trim() || String(VENTANA_ABLITERATED),
   })
   return out
 }

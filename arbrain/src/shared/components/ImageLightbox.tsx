@@ -36,8 +36,10 @@ const TAP_MS = 320
 const TAP_DIST = 30
 const MOVE_PX = 6
 
-function fitScaleOf(nat: Size | null, box: Size): number {
+function fitScaleOf(nat: Size | null, box: Size, integrado: boolean): number {
   if (!nat || nat.w <= 0 || nat.h <= 0 || box.w <= 0 || box.h <= 0) return 1
+  // En el chat los mandos están fuera del lienzo. Una captura puede llegar hasta sus cuatro bordes.
+  if (integrado) return Math.min(box.w / nat.w, box.h / nat.h, MAX_SCALE)
   const aw = Math.max(box.w - PAD_X * 2, 40)
   const ah = Math.max(box.h - PAD_Y * 2, 40)
   return Math.min(aw / nat.w, ah / nat.h, 1)
@@ -62,20 +64,34 @@ type SafariGestureEvent = Event & { scale: number; clientX: number; clientY: num
 export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   // El atrás del sistema (Android, PWA) cierra el visor en vez de sacar de la app (30 nov 2026, lib/salida-visor.ts).
   const cerrar = useSalidaVisor(onClose)
+  if (typeof document === 'undefined') return null
+  return createPortal(<ImagenInteractiva src={src} alt={alt} cerrar={cerrar} />, document.body)
+}
+
+type Mandos = { porcentaje: number; acercar: () => void; alejar: () => void; encajar: () => void; maximo: boolean }
+type Modo = { cerrar: () => void; barra?: never } | { cerrar?: never; barra: (mandos: Mandos) => React.ReactNode }
+
+/** El visor flotante y la galería del chat comparten la geometría, el arrastre y el pellizco. */
+export function ImagenInteractiva({ src, alt, cerrar, barra, children, indice }: {
+  src: string; alt: string; children?: React.ReactNode; indice?: number
+} & Modo) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<Size>({ w: 0, h: 0 })
   const [nat, setNat] = useState<Size | null>(null)
   /** null = encajada (se recalcula sola al redimensionar). */
   const [view, setView] = useState<View | null>(null)
   const [smooth, setSmooth] = useState(false)
-  const [prevSrc, setPrevSrc] = useState(src)
-  if (prevSrc !== src) {
-    setPrevSrc(src)
+  const [error, setError] = useState(false)
+  const [prev, setPrev] = useState({ src, indice })
+  if (prev.src !== src || prev.indice !== indice) {
+    setPrev({ src, indice })
+    setError(false)
+    setSmooth(false)
     setNat(null)
     setView(null)
   }
 
-  const fit = fitScaleOf(nat, box)
+  const fit = fitScaleOf(nat, box, !!barra)
   const cur = nat && box.w > 0 && box.h > 0 ? resolveView(view, nat, box, fit) : null
   // Lo último que se pintó/decidió, para que los manejadores nativos (rueda, gestos) no lean estado viejo
   // cuando llegan varios eventos antes del siguiente render.
@@ -89,9 +105,17 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
   const down = useRef({ t: 0, x: 0, y: 0, moved: false, onImage: false })
   const lastTap = useRef({ t: 0, x: 0, y: 0 })
 
+  useLayoutEffect(() => {
+    pts.current.clear()
+    gesture.current = null
+    lastTap.current.t = 0
+  }, [src, indice])
+
   const local = useCallback((e: { clientX: number; clientY: number }) => {
-    const r = rootRef.current?.getBoundingClientRect()
-    return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) }
+    const el = rootRef.current
+    const r = el?.getBoundingClientRect()
+    if (!el || !r?.width || !r.height) return { x: 0, y: 0 }
+    return { x: (e.clientX - r.left) * el.clientWidth / r.width, y: (e.clientY - r.top) * el.clientHeight / r.height }
   }, [])
 
   const commit = useCallback((next: View) => {
@@ -125,20 +149,22 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
       fitView()
     } else {
       setSmooth(true)
-      zoomAt(g.fit < 0.95 ? 1 : 2, cx, cy)
+      zoomAt(g.fit < 0.95 ? 1 : g.fit * 2, cx, cy)
     }
   }, [fitView, zoomAt])
 
   // Prevent body scroll while lightbox is open
   useEffect(() => {
+    if (!cerrar) return
+    const previo = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = '' }
-  }, [])
+    return () => { document.body.style.overflow = previo }
+  }, [cerrar])
 
   // Escape cierra y 0 encaja (capture: gana antes que los shortcuts globales del canvas).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (cerrar && e.key === 'Escape') {
         e.stopPropagation()
         cerrar()
         return
@@ -290,11 +316,14 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     const t = e.target as Element
     if (t.closest('button') || down.current.onImage || down.current.moved) return
     const g = geo.current
-    if (!g.cur || g.cur.s <= g.fit * 1.05) cerrar()
+    if (!g.cur || g.cur.s <= g.fit * 1.05) cerrar?.()
   }
 
-  if (typeof document === 'undefined') return null
-
+  const paso = (factor: number) => {
+    if (!cur) return
+    setSmooth(true)
+    zoomAt(cur.s * factor, box.w / 2, box.h / 2)
+  }
   const isZoomed = !!cur && cur.s > fit * 1.05
   const imgStyle: React.CSSProperties = nat && cur
     ? {
@@ -306,19 +335,22 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
         maxWidth: 'none',
         maxHeight: 'none',
         transform: `translate3d(${cur.tx}px, ${cur.ty}px, 0)`,
-        transition: smooth ? 'transform 0.2s ease-out, width 0.2s ease-out, height 0.2s ease-out' : 'none',
-        borderRadius: 8,
+        transition: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'transform 0.2s ease-out, width 0.2s ease-out, height 0.2s ease-out' : 'none',
+        borderRadius: barra ? 0 : 8,
         cursor: isZoomed ? 'grab' : 'zoom-in',
       }
     : { position: 'absolute', opacity: 0, pointerEvents: 'none', maxWidth: 'none' }
 
-  return createPortal(
+  return <>
+    {barra?.({ porcentaje: Math.round(100 * (cur?.s ?? fit) / fit), acercar: () => paso(1.25),
+      alejar: () => paso(0.8), encajar: fitView, maximo: !cur || cur.s >= MAX_SCALE })}
     <div
       ref={rootRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={alt}
-      className="fixed inset-0 z-[9999] overflow-hidden bg-black/85 backdrop-blur-md select-none animate-in fade-in duration-200"
+      role={barra ? undefined : 'dialog'}
+      aria-modal={barra ? undefined : true}
+      aria-label={barra ? undefined : alt}
+      data-imagen-interactiva=""
+      className={barra ? 'relative flex-1 min-h-0 overflow-hidden select-none' : "fixed inset-0 z-[9999] overflow-hidden bg-black/85 backdrop-blur-md select-none animate-in fade-in duration-200"}
       style={{ touchAction: 'none', overscrollBehavior: 'none' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -326,27 +358,28 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
       onPointerCancel={handlePointerEnd}
       onClick={handleRootClick}
     >
-      {/* Close button */}
-      <button
+      {cerrar && <button
         onClick={(e) => { e.stopPropagation(); cerrar() }}
         aria-label={tr('Cerrar')}
         className="absolute z-10 p-2.5 rounded-full bg-card border border-border-subtle text-foreground/75 hover:text-foreground hover:bg-card-active transition-all active:scale-90"
         style={{ top: 'max(1rem, env(safe-area-inset-top))', right: 'max(1rem, env(safe-area-inset-right))' }}
       >
         <X size={18} />
-      </button>
+      </button>}
 
-      <img
+      {error ? <p role="alert" className="grid h-full place-items-center">{tr('Imagen no disponible')}</p> : <img
+        key={indice ?? src}
         src={src}
+        onError={() => setError(true)}
         alt={alt}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
         onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth || 1024, h: e.currentTarget.naturalHeight || 768 })}
         style={imgStyle}
-      />
+      />}
+      {children}
 
-      {/* Zoom hint / estado de zoom */}
-      <div
+      {!barra && <div
         className="absolute left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border-subtle text-muted text-[10px] select-none"
         style={{ bottom: 'max(1.5rem, env(safe-area-inset-bottom))', pointerEvents: isZoomed ? 'auto' : 'none' }}
       >
@@ -369,8 +402,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
             <span className="md:hidden">{tr('Pellizca para zoom')}</span>
           </>
         )}
-      </div>
-    </div>,
-    document.body,
-  )
+      </div>}
+    </div>
+  </>
 }

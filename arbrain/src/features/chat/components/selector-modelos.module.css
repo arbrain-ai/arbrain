@@ -47,13 +47,12 @@
 
 /* ── Marca del proveedor ── */
 .icono { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--foreground); }
-.icono[data-arnes='claude'] { color: var(--l-ambar-4, #ff9101); }
-.icono[data-arnes='codex'] { color: color-mix(in srgb, var(--foreground) 85%, transparent); }
-.icono[data-arnes='antigravity'] { color: var(--l-verde-4, #22c55e); }
 .icono[data-arnes='por-uso'] { color: var(--brand-ink); }
 .icono[data-sin-filtro] { color: var(--error); }
+/* La cuenta va justo debajo de la marca, sin tapar la terminal ni las patas de Claude Code. */
+.icono:has(.insignia) { transform: translateY(-5px); }
 .insignia {
-  position: absolute; right: -5px; bottom: -4px; min-width: 12px; height: 11px; padding: 0 2px; border-radius: 4px;
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(100% + 1px); min-width: 12px; height: 11px; padding: 0 2px; border-radius: 4px;
   font-size: 7.5px; font-weight: 700; line-height: 11px; letter-spacing: 0.02em; text-align: center; text-transform: lowercase;
   color: var(--foreground); background: var(--l-placa, var(--card)); box-shadow: 0 0 0 1px var(--linea);
 }

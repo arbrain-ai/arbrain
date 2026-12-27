@@ -98,7 +98,7 @@ export interface Bandeja {
   cerrar: { id: string; por: MotivoCierre }[]
 }
 
-export type MotivoCierre = 'decidido' | 'causa-resuelta' | 'repetido'
+export type MotivoCierre = 'decidido' | 'causa-resuelta' | 'repetido' | 'de-levy'
 
 const HORA = 3600_000
 /** Un riesgo deja de ser urgente si nadie lo volvió a reportar en este tiempo (vigia-seguridad repite cada ~6 h mientras siga). */
@@ -124,6 +124,10 @@ export function tokenDecidir(url: string | null | undefined): string | null {
 export const RUTA_DECISIONES = '/telefono/decisiones'
 /** Las filas de `avisos` que el daemon escribe al subir una tarjeta (`avisarTarjetaAlTelefono`). */
 export const FUENTE_BANDEJA = 'bandeja:decisiones'
+
+/** Las preguntas de subagentes que el daemon subía aquí a los 10 min (5 oct al 23 dic 2026). Son de Levy: ya no las escribe
+ *  nadie, y las que quedaron sin cerrar, aunque ya estuvieran contestadas, se cierran al leer la campana. */
+export const FUENTE_PREGUNTAS = 'cabina:subagente'
 
 /** La tarjeta `cf_…` de una fila de la campana que avisó de ella, o null. */
 export function tarjetaDeAviso(a: Pick<AvisoFila, 'source' | 'url' | 'clave'>): string | null {
@@ -286,8 +290,6 @@ export function presentar(a: AvisoFila, estado?: EstadoDecision | null): Forma {
     }
   }
 
-  const sub = titulo0.match(/^Un subagente espera tu decisión · (.+)$/)
-  if (sub) return { grupo: 'decidir', titulo: sub[1], frase: 'Un subagente espera tu decisión.', cita: null, acciones: [...abrir(a.url ?? '/', 'Abrir'), visto], vigenciaH: 48 }
   if (a.source === 'guardia:cola') {
     return { grupo: 'decidir', titulo: (a.body ?? '').split('.')[0] || titulo0, frase: 'Levy te espera para decidir; siguió con lo demás.', cita: null, acciones: [{ tipo: 'abrir', etiqueta: 'Abrir', url: a.url || '/' }, visto], vigenciaH: 48 }
   }
@@ -345,10 +347,11 @@ export function temaDe(a: AvisoFila): string {
 
 /**
  * ¿Se cerró solo? La causa manda: la decisión ya se tomó en /decidir (o caducó), la grabación que faltaba ya es lección,
- * o un aviso más nuevo del mismo tema lo reemplazó. `filas` viene del más nuevo al más viejo.
+ * la pregunta era de Levy, o un aviso más nuevo del mismo tema lo reemplazó. `filas` viene del más nuevo al más viejo.
  */
 export function motivoDeCierre(a: AvisoFila, filas: AvisoFila[], estados: ReadonlyMap<string, EstadoDecision>,
   publicados: ReadonlySet<string> = new Set()): MotivoCierre | null {
+  if (a.source === FUENTE_PREGUNTAS) return 'de-levy'
   const token = tokenDecidir(a.url)
   if (token && estados.get(token)?.estado === 'cerrada') return 'decidido'
   // El recap que ya no es borrador (lo publicó en el feed o desde aquí) no pide nada: se lee en vivo, no se espera al cron.

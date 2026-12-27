@@ -1,0 +1,58 @@
+.tarjeta {
+  --b: var(--l-borde, var(--border));
+  --violeta: var(--l-tinta-morado, var(--brand));
+  --sec: var(--l-tinta-2, var(--muted));
+  --tinte: color-mix(in srgb, var(--brand) 6%, transparent);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 0;
+  color: var(--l-tinta-1, var(--foreground));
+  border: 1px solid var(--b);
+  border-radius: 17px;
+  background: var(--l-placa, var(--background));
+}
+.tarjeta :is(button,summary) { font: inherit; cursor: pointer; min-width: 0; }
+.tarjeta button:focus-visible { outline: 2px solid var(--violeta); outline-offset: -2px; }
+.tarjeta svg { flex: none; }
+.tarjeta p { margin: 4px 0; color: var(--sec); }
+.portada { border-radius: 16px 16px 0 0; position: relative; isolation: isolate; padding: 15px 16px 12px; background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 10%, transparent), var(--tinte) 60%, transparent); }
+.astro { position: absolute; right: 4px; top: 4px; width: 34%; max-width: 146px; opacity: .48; color: var(--violeta); z-index: -1; }
+.portada h3 { font: 700 23px/1.1 var(--font-serif, Georgia, serif); letter-spacing: -.035em; margin: 0 0 7px; max-width: 78%; text-wrap: balance; }
+.dueno { display:flex; gap:6px; align-items:center; font-size:12px; font-weight:600; color:var(--sec); margin-bottom:9px; }
+.dueno i { font-weight:700; font-size:11px; display: inline-grid; place-items:center; height:20px; width:20px; border-radius:50%; color:var(--violeta); background:color-mix(in srgb, var(--brand) 12%, transparent);font-style:normal; }
+.estado { margin-top: 7px; font-weight: 600; }
+.estado[data-activo=true] > span { margin-right: 7px; display:inline-block; height:7px; width:7px; background:var(--violeta); border-radius:50%; }
+.cuerpo { border-top:1px solid var(--b); padding:12px 16px; }
+.linea,.acciones,.selector { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:space-between; }
+.linea { margin-bottom:6px; }
+.badge { display:inline-flex; align-items:center; gap:5px; border-radius:8px; background:var(--tinte); color:var(--violeta); font-size:12px; padding:4px 7px; font-weight:600; }
+.acciones { justify-content:flex-start; margin-top:6px; }
+.acciones:first-child { margin-top:0; }
+.tarjeta :is(.link,.boton,.fila) { border:0; background:none; color:var(--violeta); display:flex; align-items:center; gap:6px; font-weight:600; text-align:left; min-height:34px; padding:5px; border-radius:8px; }
+.tarjeta .boton { color:var(--l-gris-16, white); background:var(--l-morado-7, #7424c4); padding:9px 13px; box-shadow:0 2px 4px rgba(var(--l-morado-9-rgb, 64, 26, 118), .09); }
+.tarjeta .boton:hover { filter:brightness(1.1); }
+.tarjeta .fila { width:100%; color:inherit; gap:10px; padding:12px 16px; border-radius:0; border-top:1px solid var(--b); }
+.fila svg { color:var(--sec); }
+.fila svg:last-child { margin-left:auto; }
+.tarjeta :is(.fila,.link)[aria-expanded=true] svg:last-child { transform:rotate(90deg); }
+.tarjeta :is(.link,.fila):hover,.tarjeta .fila[aria-expanded=true] { background:var(--tinte); }
+.detalle { padding:10px 14px; display:grid; gap:10px; }
+.cuerpo .detalle { padding:12px 0 0; }
+.selector { background:rgba(var(--foreground-rgb),.05); padding:3px; border-radius:10px; gap:3px; margin-bottom:9px; }
+.selector button { color:var(--sec); background:transparent; padding:6px 5px; flex:1 1 auto; border-radius:8px; border:0; font-size:12px; font-weight:600; min-height:32px; }
+.selector button[aria-pressed=true] { color:var(--violeta); background:var(--l-placa,var(--background)); box-shadow:0 1px 4px rgba(var(--l-sombra-rgb, 33, 19, 51), .15); }
+.nodo,.hijo { padding:0 5px 0 10px; border-left:2px solid color-mix(in srgb, var(--brand) 25%, var(--b)); }
+.nodo small { display:block; color:var(--violeta); font-size:12px; font-weight:600; padding-bottom:4px; }
+.hijo { margin-top:6px; }
+@media (pointer:coarse) { .tarjeta :is(.boton,.fila,.link,.selector button) {min-height:44px;} }
+.historial h4 { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.historial > div > button {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 4px;
+  border: none; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; text-align: left; overflow-wrap: anywhere;
+}
+.historial > div > .evidencia { padding-left: 24px; min-height: 28px; font-weight: 500; color: var(--l-tinta-morado, var(--brand-ink)); }
+.historial > div > button:hover { color: var(--brand-ink); }
+.historial > div > button[aria-expanded=true] svg { transform: rotate(90deg); }
+.historial .tarjeta { margin-bottom:10px; }

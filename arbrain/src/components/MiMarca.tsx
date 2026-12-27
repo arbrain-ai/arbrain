@@ -20,6 +20,7 @@ export function MiMarca() {
           const t = tituloConMarca(document.title, m.nombre)
           if (t !== document.title) document.title = t
           if (m.logo) {
+            document.documentElement.style.setProperty('--logo-instalacion', `url("${m.logo}")`)
             for (const l of document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"]')) {
               if (l.getAttribute('href') !== m.logo) l.setAttribute('href', m.logo)
             }

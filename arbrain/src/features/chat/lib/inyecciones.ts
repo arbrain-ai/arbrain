@@ -2,19 +2,23 @@
  * Inyección a mitad de turno (7 oct 2026). Daniel le escribe a Levy mientras trabaja y el mensaje entra
  * al turno EN CURSO (como Claude Code), sin detenerlo ni esperar a que termine. Decisiones firmadas:
  *  1. Enter con Levy trabajando = inyectar. «Enviar ya» sigue siendo detener y mandar. La fila del
- *     dispositivo queda para sin red o cuando la inyección no aplica (Codex, imagen/audio, sin turno vivo).
+ *     dispositivo queda para sin red o cuando la inyección no aplica (Antigravity, imagen/audio, comando, sin turno vivo).
  *  2. El mensaje se ve DENTRO de la actividad del turno, en el punto donde el motor lo tomó,
  *     con su estado «entrando… / leído».
  *  3. Stop con mensajes aún no leídos: vuelven a la fila en pausa. Nunca se descartan.
- *  4. Codex después.
+ *  4. Codex (22 dic 2026): igual, pero «leído» solo llega cuando el motor prueba que la recibió; hasta entonces dice
+ *     «entrando…». Si nunca lo prueba, vuelve a la fila en pausa: no se repite sola.
+ * Una indicación se SUMA al turno; editar REEMPLAZA un mensaje enviado y abre otra versión. `editando` nunca inyecta.
  * Funciones puras: el hook y el panel las usan; las pruebas viven en tests/chat/inyecciones.test.ts.
  */
 import type { ChatMessage } from '../hooks/useChat'
 import { tr, trMarca } from '@/shared/i18n'
+import { esEspacioApi, esEspacioClaude } from '@/shared/lib/espacios-chat'
 
 /** enviando = el cliente lo mandó; entrando = el host lo registró contra el turno; leido = el motor lo tomó;
- *  en_fila = el host lo dejó como turno normal (no había turno vivo que alcanzar). */
-export type EstadoInyeccion = 'enviando' | 'entrando' | 'leido' | 'en_fila'
+ *  en_fila = el host lo dejó como turno normal (no había turno vivo que alcanzar);
+ *  sin_confirmar = se escribió al motor y el turno cerró sin prueba de lectura. Solo sale del historial: no se reenvía. */
+export type EstadoInyeccion = 'enviando' | 'entrando' | 'leido' | 'en_fila' | 'sin_confirmar'
 export interface NotaInyectada {
   id: string
   texto: string
@@ -46,7 +50,7 @@ export interface InyeccionHost { injectionId: string; message: string; status: '
   /** Con fotos (1 nov 2026, opción B): no entra al turno; espera en el servidor y se pinta en la fila, no como nota. */
   imageUrl?: string }
 
-const ORDEN: Record<EstadoInyeccion, number> = { enviando: 0, entrando: 1, en_fila: 1, leido: 2 }
+const ORDEN: Record<EstadoInyeccion, number> = { enviando: 0, entrando: 1, en_fila: 1, sin_confirmar: 2, leido: 3 }
 
 /** Une notas por id sin retroceder de estado (un replay viejo no deshace «leído»). */
 export function unirNotas(actuales: NotaInyectada[] | undefined, nuevas: NotaInyectada[]): NotaInyectada[] {
@@ -121,13 +125,14 @@ const sinRenglonesEnBorde = (t: string) => t.replace(/^(?:[ \t]*\n)+/, '').repla
 /**
  * La respuesta partida en el orden real: tramo de texto → notas que el motor tomó ahí → siguiente tramo.
  * `arriba`: notas guardadas antes del 1 nov, sin lugar (se pintan como antes, sobre la respuesta).
+ * Lo que quedó sin confirmar nunca tuvo lugar: va al final, sin aparentar que Levy contestó después de leerlo.
  * Con el turno vivo, lo que aún no tiene lugar (enviando, entrando, abierta) va al final de lo escrito.
  */
 export function partirEnNotas(texto: string, notas: NotaInyectada[] | undefined, vivo: boolean): { arriba: NotaInyectada[]; tramos: Array<{ texto: string; notas: NotaInyectada[] }> } {
   const arriba: NotaInyectada[] = [], alFinal: NotaInyectada[] = []
   const ubicadas: Array<{ pos: number; nota: NotaInyectada }> = []
   for (const n of notas ?? []) {
-    if (n.abierta || (typeof n.trasTexto !== 'number' && vivo)) alFinal.push(n)
+    if (n.abierta || n.estado === 'sin_confirmar' || (typeof n.trasTexto !== 'number' && vivo)) alFinal.push(n)
     else if (typeof n.trasTexto !== 'number') arriba.push(n)
     else ubicadas.push({ pos: ubicarEnTexto(texto, n.trasTexto, n.ancla), nota: n })
   }
@@ -154,7 +159,15 @@ export function leerDesenlace(status: number, body: unknown): DesenlaceEnvio {
   return { tipo: 'rechazado', motivo: typeof b.error === 'string' ? b.error : `HTTP ${status}`, status, ...(typeof b.code === 'string' ? { codigo: b.code } : {}) }
 }
 
-/** ¿Este envío puede intentar entrar al turno en curso? Si no, va a la fila del dispositivo como antes. */
+/** Espacios cuyo motor recibe texto a mitad de turno: Claude y todo lo que corre por el App Server de Codex. Antigravity y
+ *  el sin filtro no tienen canal confirmado: su mensaje espera en la fila. */
+export function cuentaInyectable(cuenta: string | null | undefined): boolean {
+  const c = cuenta ?? 'default'
+  return esEspacioClaude(c) || c === 'codex' || c === 'yt' || esEspacioApi(c)
+}
+
+/** `motorCodex` = el turno a la vista no recibe indicaciones (nombre de cuando Codex no podía; lo pasa ChatPanel).
+ *  ¿Este envío puede intentar entrar al turno en curso? Si no, va a la fila del dispositivo como antes. */
 export function puedeInyectar(e: { enLinea: boolean; motorCodex: boolean; conAdjuntos: boolean; esComando: boolean; editando: boolean; turnoVivo: boolean; conversacion: string | null | undefined }): boolean {
   return e.enLinea && !e.motorCodex && !e.conAdjuntos && !e.esComando && !e.editando && e.turnoVivo && !!e.conversacion
 }
@@ -163,7 +176,7 @@ export function puedeInyectar(e: { enLinea: boolean; motorCodex: boolean; conAdj
  *  sale del turno terminado (lo pinta su propio turno al reengancharse). Lo leído se queda. */
 export function trasTerminar(notas: NotaInyectada[] | undefined): { quedan: NotaInyectada[]; aSuTurno: NotaInyectada[] } {
   const quedan: NotaInyectada[] = [], aSuTurno: NotaInyectada[] = []
-  for (const n of notas ?? []) (n.estado === 'leido' ? quedan : aSuTurno).push(n)
+  for (const n of notas ?? []) (n.estado === 'leido' || n.estado === 'sin_confirmar' ? quedan : aSuTurno).push(n)
   return { quedan, aSuTurno }
 }
 
@@ -196,9 +209,9 @@ export function plegarInyectadas(mensajes: ChatMessage[]): ChatMessage[] {
     if (destino === undefined) return
     fuera.add(i)
     const lista = notas.get(destino) ?? []
-    const meta = m.metadata as { afterToolId?: unknown; trasTexto?: unknown; ancla?: unknown }
+    const meta = m.metadata as { afterToolId?: unknown; trasTexto?: unknown; ancla?: unknown; lectura?: unknown }
     const afterToolId = meta.afterToolId
-    lista.push(conLugar({ id: m.metadata?.turnId ?? m.id, texto: m.content, estado: 'leido' as const, afterToolId: typeof afterToolId === 'string' ? afterToolId : null, at: m.timestamp.getTime() }, {
+    lista.push(conLugar({ id: m.metadata?.turnId ?? m.id, texto: m.content, estado: meta.lectura === 'sin_confirmar' ? 'sin_confirmar' as const : 'leido' as const, afterToolId: typeof afterToolId === 'string' ? afterToolId : null, at: m.timestamp.getTime() }, {
       trasTexto: typeof meta.trasTexto === 'number' && Number.isFinite(meta.trasTexto) && meta.trasTexto >= 0 ? meta.trasTexto : null,
       ancla: typeof meta.ancla === 'string' ? meta.ancla : null,
     }))
@@ -231,6 +244,7 @@ export const ETIQUETA_ESTADO: Record<EstadoInyeccion, string> = {
   entrando: trMarca('entrando…'),
   leido: trMarca('leído'),
   en_fila: trMarca('en fila · sale cuando Levy termine'),
+  sin_confirmar: trMarca('no se confirmó que Levy lo leyera · no se reenvía solo'),
 }
 
 /** Lo que la nota dice A LA VISTA (1 nov 2026, el dueño: «esta ui de leído no me encanta… sé que lo lees»). Leído no
@@ -239,17 +253,19 @@ export function etiquetaVisible(estado: EstadoInyeccion): string | null {
   return estado === 'leido' ? null : tr(ETIQUETA_ESTADO[estado])
 }
 
-/** Filas `user` que el webhook de completion guarda por cada inyección leída, en orden de llegada al motor.
+/** Filas `user` que el webhook de completion guarda por cada inyección leída, en orden de llegada al motor, y por cada una
+ *  de lectura dudosa (`textoSinConfirmar`), marcada para que el historial nunca la muestre como leída.
  *  Su created_at es ese instante: quedan entre el mensaje que abrió el turno y la respuesta. */
 export function filasInyectadas(lista: unknown, sessionId: string, turnId: string, ahora = Date.now()) {
   if (!Array.isArray(lista)) return []
-  return (lista as Array<{ turnId?: unknown; message?: unknown; sentAt?: unknown; afterToolId?: unknown; trasTexto?: unknown; ancla?: unknown }>)
+  return (lista as Array<{ turnId?: unknown; message?: unknown; sentAt?: unknown; afterToolId?: unknown; trasTexto?: unknown; ancla?: unknown; textoSinConfirmar?: unknown }>)
+    .map(i => i && typeof i.message !== 'string' && typeof i.textoSinConfirmar === 'string' ? { ...i, message: i.textoSinConfirmar, dudosa: true } : { ...i, dudosa: false })
     .filter(i => i && typeof i.turnId === 'string' && i.turnId && typeof i.message === 'string' && i.message.trim())
     .map(i => {
       const sentAt = typeof i.sentAt === 'number' && Number.isFinite(i.sentAt) && i.sentAt > 1_600_000_000_000 && i.sentAt <= ahora + 60_000 ? Math.floor(i.sentAt) : null
       return {
         session_id: sessionId, role: 'user' as const, content: i.message as string, audio_url: null, image_url: null,
-        metadata: { turnId: i.turnId as string, injectedInto: turnId, ...(typeof i.afterToolId === 'string' ? { afterToolId: i.afterToolId } : {}), ...(sentAt ? { startedAt: sentAt } : {}),
+        metadata: { turnId: i.turnId as string, injectedInto: turnId, ...(i.dudosa ? { lectura: 'sin_confirmar' } : {}), ...(typeof i.afterToolId === 'string' ? { afterToolId: i.afterToolId } : {}), ...(sentAt ? { startedAt: sentAt } : {}),
           // Su lugar en el texto de la respuesta (1 nov 2026): al recargar se pinta donde Levy lo leyó, no arriba de todo.
           ...(typeof i.trasTexto === 'number' && Number.isFinite(i.trasTexto) && i.trasTexto >= 0 ? { trasTexto: Math.floor(i.trasTexto) } : {}),
           ...(typeof i.ancla === 'string' && i.ancla.length <= 200 ? { ancla: i.ancla } : {}) } as Record<string, unknown>,

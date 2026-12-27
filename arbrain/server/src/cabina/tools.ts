@@ -54,15 +54,15 @@ export const vistasEdicion = (cliente = esEdicionCliente()): readonly Vista[] =>
 /** Destinos de `abrir` según la edición. */
 export const destinosEdicion = (cliente = esEdicionCliente()): readonly Destino[] => cliente ? DESTINOS_CLIENTE : DESTINOS
 
-export interface MostrarInput { vista: Vista; alcance?: Alcance; fecha?: string; paginaId?: string; titulo?: string; enfoque?: string; seccion?: typeof SECCIONES_NEGOCIO[number]; agenteId?: number; fijar?: boolean; zona?: string; ruta?: string; compararCon?: string; versiones?: string[]; tiempo?: number; soltar?: boolean; pestana?: string; guardar?: boolean; quien?: typeof QUIENES[number]; modo?: 'tu-casa'; repetir?: boolean; telefono?: boolean }
+export interface MostrarInput { vista: Vista; alcance?: Alcance; fecha?: string; paginaId?: string; titulo?: string; enfoque?: string; seccion?: typeof SECCIONES_NEGOCIO[number]; agenteId?: number; fijar?: boolean; zona?: string; ruta?: string; compararCon?: string; versiones?: string[]; tiempo?: number; soltar?: boolean; pestana?: string; guardar?: boolean; quien?: typeof QUIENES[number]; icono?: string; modo?: 'tu-casa'; repetir?: boolean; telefono?: boolean }
 export interface AbrirInput { destino: Destino; alcance?: Alcance; fecha?: string; paginaId?: string; zona?: string; motivo?: string }
 
 // Dieta de contexto (27 oct 2026): estas descripciones viajan en CADA turno. Dicen qué hace la herramienta y cuándo usarla;
 // el detalle (qué pinta cada vista, campos finos, reglas largas) vive en ./ayuda.ts y lo devuelve `ayuda {tema}`.
 // Sin fechas fijas: se vencen solas. Sensor: dieta.test.ts (tope TOPE_CABINA).
-export const MOSTRAR_DESCRIPTION = `Muestra a ${DUENO}, en el chat, una vista viva con sus datos reales (no ves sus cifras: no las afirmes sin consultarlas). Sale ARRIBA de tu texto: di «arriba» y deja tu pregunta al final. Úsala si ver el dato ahorra explicación, una o dos por turno; no escribe nada. lienzo pide paginaId (zona encuadra); documento, ruta (archivo o carpeta, no código). fijar, soltar, guardar y telefono solo si lo pide; con «NO confirmado» no afirmes que quedó. Para enseñar, conversa en texto plano. Vistas y campos: ayuda {tema:"<vista>"}.`
+export const MOSTRAR_DESCRIPTION = `Muestra a ${DUENO} en el chat una vista viva con datos reales (no ves sus cifras: no las afirmes sin consultar). Sale ARRIBA de tu texto: di «arriba» y pregunta al final. Úsala si ahorra explicación, una o dos por turno; no escribe nada. lienzo pide paginaId (zona encuadra); documento, ruta (archivo o carpeta, no código). fijar, soltar, guardar y telefono solo si lo pide; con «NO confirmado» no afirmes que quedó. Para enseñar, conversa en texto plano. Vistas y campos: ayuda {tema:"<vista>"}.`
 export const ATENDER_DESCRIPTION = `Marca como leídos avisos de la campana que ${DUENO} ya vio o conversaron (ids de «LO QUE LLEGÓ» o de la vista reporte). todos:true solo si lo pide. No borra nada.`
-export const DELEGAR_DESCRIPTION = `Lanza un subagente en el Studio: proceso propio sin pantalla ni permisos que aprobar (bypass; sobrevive a reinicios). Encargo acotado con su Definición de Terminado (qué es hecho y cómo se verifica hoy). Al salir te despierta aquí; su pregunta es tuya (retomar) y si sube a ${DUENO}, en 1:3:1. Código del repo: trabaja en su worktree. Confirma antes si escribe fuera de /tmp o toca algo de ${DUENO}. Detalle: ayuda {tema:"delegar"}.`
+export const DELEGAR_DESCRIPTION = `Lanza un subagente en el Studio: proceso propio sin pantalla ni permisos que aprobar (bypass; sobrevive a reinicios). Encargo acotado con su Definición de Terminado (qué es hecho y cómo se verifica hoy). Al salir te despierta aquí; su pregunta es tuya (retomar); la de ${DUENO}, aquí en 1:3:1. Código del repo: trabaja en su worktree. Confirma antes si escribe fuera de /tmp o toca algo de ${DUENO}. Detalle: ayuda {tema:"delegar"}.`
 export const RETOMAR_DESCRIPTION = `Seguimiento a un subagente tuyo (agenteId): si terminó, abre otro turno en su sesión; si trabaja, lo toma al acabar su paso. modelo/esfuerzo cambian desde ese turno. Sus preguntas son tuyas; si necesitas a ${DUENO}, 1:3:1. Para cortar, detener.`
 export const DETENER_DESCRIPTION = `Corta el paso en curso de un subagente tuyo sin cerrarlo ni perder su sesión (descarta su cola y te la devuelve); retomar lo reanuda. Para terminar, cerrar.`
 export const INTERACTIVO_DESCRIPTION = `Abre la sesión de un subagente tuyo (si no trabaja) en una terminal del Taller para que ${DUENO} entre a mano. Solo si lo pide.`
@@ -107,6 +107,8 @@ export function parseMostrar(raw: unknown): MostrarInput {
     if (vista !== 'lienzo') throw new Error('zona solo aplica a la vista lienzo.')
     input.zona = validText(o.zona, 120)!.trim()
   }
+  // El ícono de la pestaña (22 dic 2026): el catálogo vive en la app, que ignora uno desconocido y lo deduce del nombre.
+  if ((vista === 'documento' || vista === 'lienzo') && typeof o.icono === 'string' && /^[a-z]{2,20}$/.test(o.icono)) input.icono = o.icono
   if (vista === 'negocio') input.seccion = oneOf(o.seccion, SECCIONES_NEGOCIO, 'seccion')
   if (o.modo != null || o.repetir != null) {
     if (vista !== 'casa') throw new Error('modo y repetir solo aplican a la vista casa.')
@@ -261,7 +263,7 @@ const obj = <P extends Record<string, unknown>, R extends readonly string[] = re
 export const CABINA_TOOLS = [
   { name: 'mostrar', description: MOSTRAR_DESCRIPTION, inputSchema: obj({
     vista: { type: 'string', enum: [...VISTAS] }, alcance: alcanceSchema, fecha: S, paginaId: paginaSchema,
-    titulo: S, enfoque: S, seccion: { type: 'string', enum: [...SECCIONES_NEGOCIO] }, quien: { type: 'string', enum: [...QUIENES] },
+    titulo: S, icono: S, enfoque: S, seccion: { type: 'string', enum: [...SECCIONES_NEGOCIO] }, quien: { type: 'string', enum: [...QUIENES] },
     agenteId: AGENTE, modo: { type: 'string', enum: ['tu-casa'] }, repetir: B, fijar: B, zona: S, ruta: S, compararCon: S,
     versiones: LISTA, tiempo: N, soltar: B, pestana: S, guardar: B, telefono: B,
   }, ['vista'] as const, true) },
@@ -302,7 +304,7 @@ export const CABINA_TOOLS = [
 ] as const
 
 /** Verbos con efecto (async): atender, delegar, retomar, cerrar. mostrar/abrir se validan en callCabina. */
-export async function ejecutarCabina(tool: string, raw: unknown): Promise<{ text: string; error?: boolean; imagenes?: { data: string; mimeType: string }[] }> {
+export async function ejecutarCabina(tool: string, raw: unknown, origenCodex?: import('./cuerpo.js').SubagenteOrigen): Promise<{ text: string; error?: boolean; imagenes?: { data: string; mimeType: string }[] }> {
   // Red team A1: en la edición cliente `delegar` y compañía no existen (lanzan procesos de CLI aparte, fuera de la
   // guardia y de I8). El alumno delega con `Agent` del SDK, que corre en su sesión bajo la guardia (cliente/subagentes-sdk.ts).
   if (esEdicionCliente() && CABINA_SUBAGENTES.has(tool)) return { text: mensajeSinSubagentes(), error: true }
@@ -335,8 +337,12 @@ export async function ejecutarCabina(tool: string, raw: unknown): Promise<{ text
       return { text: n ? `${n} aviso(s) marcados como leídos en la campana.` : 'No había avisos sin leer con esos ids.' }
     }
     const { delegar, retomar, cerrar, harnessPermitidos } = await import('./cuerpo.js')
+    const quien = origenCodex ?? (() => { try { return scopeDeCabina() } catch { return undefined } })()
     if (tool === 'delegar') {
-      const origen = (() => { try { return scopeDeCabina() } catch { return undefined } })()
+      // El resultado vuelve solo a la conversación que delega, corra donde corra (23 dic 2026). Un hilo de Codex conserva las
+      // herramientas con las que nació y puede no ofrecer `avisar`: el retorno no depende de que el modelo lo pida.
+      // Callarlo sí es explícito: `avisar:false` queda marcado en el origen.
+      const origen: import('./cuerpo.js').SubagenteOrigen | undefined = quien && { ...quien, ...(o.avisar === false ? { sinAviso: true as const } : {}) }
       // Plan versionado (29 oct 2026, plan.ts): una ruta lo corre (la versión que Daniel dejó, ya commiteada como aprobada).
       if (typeof o.plan === 'string' && o.plan.trim()) {
         const { correrPlan } = await import('./plan.js')
@@ -351,19 +357,19 @@ export async function ejecutarCabina(tool: string, raw: unknown): Promise<{ text
       const perfil = esPerfil(o.perfil) ? o.perfil : undefined
       // plan: true → se escribe y commitea el plan, y NO se lanza: Daniel lo edita y lo corre (o te da el «va»).
       if (o.plan === true) {
-        const { proponerPlan, origenATexto } = await import('./plan.js')
-        const p = await proponerPlan({ nombre: o.nombre, harness, encargo: o.encargo, cwd: o.cwd, ...(perfil ? { perfil } : {}), ...(typeof o.modelo === 'string' && o.modelo ? { modelo: o.modelo } : {}), ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}), ...(aislamiento ? { aislamiento } : {}), ...(origen ? { avisar: origenATexto(origen) } : {}) })
+        const { proponerPlan, origenATexto, SIN_AVISO } = await import('./plan.js')
+        const p = await proponerPlan({ nombre: o.nombre, harness, encargo: o.encargo, cwd: o.cwd, ...(perfil ? { perfil } : {}), ...(typeof o.modelo === 'string' && o.modelo ? { modelo: o.modelo } : {}), ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}), ...(aislamiento ? { aislamiento } : {}), ...(origen ? { avisar: origen.sinAviso ? SIN_AVISO : origenATexto(origen) } : {}) })
         return { text: `Plan escrito en ${p.ruta}${p.commit ? ` (commit ${p.commit.slice(0, 8)})` : ` sin commit: ${p.aviso ?? 'git no respondió'}`}. No lancé nada: espera el «va» de ${DUENO}. Lo ve en Taller › Agentes › «Planes por correr», puede editarlo ahí y correrlo con un botón; si te da el «va» aquí, córrelo con delegar {plan:"${p.ruta}"}. Para enseñárselo: mostrar {vista:"documento", ruta:"${p.ruta}"}.` }
       }
-      const sub = await delegar({ nombre: o.nombre, harness, encargo: o.encargo, cwd: o.cwd, modelo: typeof o.modelo === 'string' && o.modelo ? o.modelo : undefined, ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}), ...(aislamiento ? { aislamiento } : {}), ...(perfil ? { perfil } : {}), ...(origen ? { avisarA: origen } : {}) })
+      const sub = await delegar({ nombre: o.nombre, harness, encargo: o.encargo, cwd: o.cwd, modelo: typeof o.modelo === 'string' && o.modelo ? o.modelo : undefined, ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}), ...(aislamiento ? { aislamiento } : {}), ...(perfil ? { perfil } : {}), ...(o.urgente === true ? { urgente: true } : {}), ...(origen ? { avisarA: origen } : {}) })
       const entrega = sub.entrega === 'entregado' ? 'El encargo ya le llegó.' : sub.entrega === 'falló' ? `El encargo NO se confirmó (${sub.entregaNota}); el subagente es tuyo: entrégalo con retomar.` : `El CLI sigue arrancando; la entrega se reintenta sola (${sub.entregaNota ?? 'en curso'}). Si en un minuto no trabaja, usa retomar.`
       const donde = sub.aislamiento === 'worktree' ? ` Trabaja en su worktree ${sub.cwd} (rama ${sub.rama}); al cerrarlo, wt.sh lo quita si ya está en main.` : ''
-      if (sub.modo === 'sin-pantalla') return { text: `Subagente «${sub.nombre}» lanzado sin pantalla (proceso propio, sobrevive a reinicios): agenteId ${sub.id} (${sub.harness}, permisos ${sub.permisos === 'bypass' ? 'bypassPermissions' : sub.permisos}, perfil ${PERFIL_EN_PALABRAS[sub.perfil ?? 'total']}${sub.sinGuardia ? `; ojo: ${sub.harness} no acepta la guardia, corre SIN lista negra` : ''}, ${sub.cwd}). ${sub.eleccion ? `Corre con ${sub.eleccion}; si el CLI reporta otra cosa, el Taller lo marca en ámbar y te lo digo al terminar.` : ''}${donde} El encargo ya le llegó como argumento del CLI. ${sub.aviso ? `Aviso: ${sub.aviso}. ` : ''}Muéstralo con mostrar {vista:"trabajos", agenteId:${sub.id}}. ${origen ? 'Cuando su proceso salga (terminó, falló o hizo una pregunta), el servidor te despierta en ESTA conversación con su última respuesta: no necesitas despertador ni vigía para eso. ' : ''}Para seguir la conversación usa retomar; ciérralo con cerrar cuando termine.` }
-      return { text: `Subagente «${sub.nombre}» lanzado en ${sub.motor ? 'el motor de Arbrain' : 'SFTerm (motor apagado: respaldo por el gate)'}: agenteId ${sub.id} (${sub.harness}${sub.modelo ? ` · ${sub.modelo}` : ''}, permisos ${sub.permisos === 'bypass' ? 'bypassPermissions' : sub.permisos}, ${sub.cwd}). ${entrega} ${sub.aviso ? `Aviso: ${sub.aviso}. ` : ''}${sub.espera ? `Dejó una pregunta abierta, es tuya (no de ${DUENO}): «${sub.espera}»; respóndela con retomar. ` : ''}Muéstralo con mostrar {vista:"trabajos", agenteId:${sub.id}}. ${origen && sub.motor ? 'Cuando termine (quieto tras responder, o si su proceso muere), el servidor te despierta en ESTA conversación con su última respuesta: no necesitas despertador ni vigía para eso. ' : ''}Ciérralo con cerrar cuando termine.` }
+      if (sub.modo === 'sin-pantalla') return { text: `Subagente «${sub.nombre}» lanzado sin pantalla (proceso propio, sobrevive a reinicios): agenteId ${sub.id} (${sub.harness}, permisos ${sub.permisos === 'bypass' ? 'bypassPermissions' : sub.permisos}, perfil ${PERFIL_EN_PALABRAS[sub.perfil ?? 'total']}${sub.sinGuardia ? `; ojo: ${sub.harness} no acepta la guardia, corre SIN lista negra` : ''}, ${sub.cwd}). ${sub.eleccion ? `Corre con ${sub.eleccion}; si el CLI reporta otra cosa, el Taller lo marca en ámbar y te lo digo al terminar.` : ''}${donde} El encargo ya le llegó como argumento del CLI. ${sub.aviso ? `Aviso: ${sub.aviso}. ` : ''}Muéstralo con mostrar {vista:"trabajos", agenteId:${sub.id}}. ${origen?.sinAviso ? 'Va sin aviso, como pediste: su cierre no te despierta; míralo en el Taller. Si se detiene en una pregunta, esa sí te llega. ' : origen ? `Cuando su proceso salga (terminó, falló o hizo una pregunta), el servidor te despierta en ESTA conversación con su última respuesta: no necesitas despertador ni vigía para eso. ${origen.hiloCodex ? 'Si además te pidieron compactar antes de retomar, usa cabina_compactar_y_retomar en este turno (o cabina_ayuda con ese tema). ' : ''}` : ''}Para seguir la conversación usa retomar; ciérralo con cerrar cuando termine.` }
+      return { text: `Subagente «${sub.nombre}» lanzado en ${sub.motor ? 'el motor de Arbrain' : 'SFTerm (motor apagado: respaldo por el gate)'}: agenteId ${sub.id} (${sub.harness}${sub.modelo ? ` · ${sub.modelo}` : ''}, permisos ${sub.permisos === 'bypass' ? 'bypassPermissions' : sub.permisos}, ${sub.cwd}). ${entrega} ${sub.aviso ? `Aviso: ${sub.aviso}. ` : ''}${sub.espera ? `Dejó una pregunta abierta, es tuya (no de ${DUENO}): «${sub.espera}»; respóndela con retomar. ` : ''}Muéstralo con mostrar {vista:"trabajos", agenteId:${sub.id}}. ${origen && !origen.sinAviso && sub.motor ? 'Cuando termine (quieto tras responder, o si su proceso muere), el servidor te despierta en ESTA conversación con su última respuesta: no necesitas despertador ni vigía para eso. ' : ''}Ciérralo con cerrar cuando termine.` }
     }
     const id = Number(o.agenteId)
     if (!Number.isInteger(id)) throw new Error('agenteId inválido.')
-    if (tool === 'retomar') { if (typeof o.texto !== 'string' || !o.texto.trim()) throw new Error('retomar necesita texto.'); const cambio = { ...(typeof o.modelo === 'string' && o.modelo ? { modelo: o.modelo } : {}), ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}) }; const r = await retomar(id, o.texto, cambio); const conCambio = r.eleccion ? ` Desde este turno: ${r.eleccion}.` : ''; if (r.eligio) return { text: r.confirmado ? `Opción ${r.eligio} elegida en el diálogo del subagente ${id}; ya siguió.` : `Marqué la opción ${r.eligio} en el diálogo del subagente ${id}, pero el diálogo sigue en pantalla: míralo con mostrar trabajos.` }; if (r.enVivo) return { text: `Mensaje entregado EN VIVO al subagente ${id}: entró a su turno en curso y lo toma en cuanto termine el paso que está haciendo (no lo interrumpe). Te aviso cuando su proceso salga.` }; return { text: r.confirmado ? (r.encolado ? `Mensaje encolado en el subagente ${id}: seguía en medio de un paso y lo tomará al terminar (quedó en su cola).` : `Mensaje entregado al subagente ${id}.${conCambio}`) : `Mensaje enviado al subagente ${id}${r.encolado ? ' (seguía trabajando)' : ''}, pero no pude confirmar que quedara en su cola: míralo con mostrar trabajos antes de repetirlo.` } }
+    if (tool === 'retomar') { if (typeof o.texto !== 'string' || !o.texto.trim()) throw new Error('retomar necesita texto.'); const cambio = { ...(typeof o.modelo === 'string' && o.modelo ? { modelo: o.modelo } : {}), ...(typeof o.esfuerzo === 'string' && o.esfuerzo ? { esfuerzo: o.esfuerzo } : {}) }; const r = await retomar(id, o.texto, cambio, quien); const conCambio = r.eleccion ? ` Desde este turno: ${r.eleccion}.` : ''; if (r.eligio) return { text: r.confirmado ? `Opción ${r.eligio} elegida en el diálogo del subagente ${id}; ya siguió.` : `Marqué la opción ${r.eligio} en el diálogo del subagente ${id}, pero el diálogo sigue en pantalla: míralo con mostrar trabajos.` }; if (r.enVivo) return { text: `Mensaje entregado EN VIVO al subagente ${id}: entró a su turno en curso y lo toma en cuanto termine el paso que está haciendo (no lo interrumpe). Te aviso cuando su proceso salga.` }; return { text: r.confirmado ? (r.encolado ? `Mensaje encolado en el subagente ${id}: seguía en medio de un paso y lo tomará al terminar (quedó en su cola).` : `Mensaje entregado al subagente ${id}.${conCambio}`) : `Mensaje enviado al subagente ${id}${r.encolado ? ' (seguía trabajando)' : ''}, pero no pude confirmar que quedara en su cola: míralo con mostrar trabajos antes de repetirlo.` } }
     if (tool === 'detener') {
       const { detenerSubagente } = await import('./sin-pantalla.js')
       const r = await detenerSubagente(id)
@@ -649,8 +655,13 @@ async function ordenDeConversacion(entrada: import('./conversaciones.js').Entrad
 
 /** Codex recibe los mismos verbos como dynamicTools con prefijo explícito. Sin `despertador` ni `conversacion` por ahora:
  * su servidor no recibe la conversación (pendiente; los despertadores nacieron para el chat de Claude). */
-export function cabinaDynamicTools() {
-  return cabinaToolsVisibles().filter(t => t.name !== 'despertador' && t.name !== 'conversacion' && t.name !== 'siguiente' && t.name !== 'pedir_llave').map(t => ({ name: `cabina_${t.name}`, description: t.description, inputSchema: t.inputSchema }))
+export function cabinaDynamicTools(conOrigen = false) {
+  return cabinaToolsVisibles().filter(t => t.name !== 'despertador' && t.name !== 'conversacion' && t.name !== 'siguiente' && t.name !== 'pedir_llave').map(t => ({
+    name: `cabina_${t.name}`, description: t.description,
+    inputSchema: conOrigen && t.name === 'delegar' ? { ...t.inputSchema, properties: { ...t.inputSchema.properties,
+      avisar: { type: 'boolean', description: 'false = silencio: no te despierta al terminar. Sin él, su resultado vuelve solo a este hilo, una vez y sin compactar.' },
+    } } : t.inputSchema,
+  }))
 }
 
 /**

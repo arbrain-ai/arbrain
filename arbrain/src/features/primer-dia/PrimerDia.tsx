@@ -22,8 +22,8 @@ const CLIENTE = esEdicionCliente()
 const ETIQUETA: Record<Paso['estado'], string> = { hecho: trMarca('Listo'), siguiente: trMarca('Sigue'), pendiente: trMarca('Pendiente'), revisar: trMarca('Por corregir'), 'sin-dato': trMarca('Sin dato') }
 
 /** Solo la edición del alumno pregunta (en la instalación original la ruta ni existe). */
-export function usePrimerDia() {
-  return useFuente<RespuestaPrimerDia>(CLIENTE ? URL_PRIMER_DIA : null, 15_000)
+export function usePrimerDia(consultar = true) {
+  return useFuente<RespuestaPrimerDia>(consultar && CLIENTE ? URL_PRIMER_DIA : null, 15_000)
 }
 
 async function pedir(cuerpo: Record<string, unknown>): Promise<{ mensaje?: string; error?: string }> {
@@ -35,7 +35,7 @@ async function pedir(cuerpo: Record<string, unknown>): Promise<{ mensaje?: strin
 }
 
 export function PrimerDia({ demo, onRutinas }: { demo?: { avance: Avance }; onRutinas?: () => void }) {
-  const lectura = usePrimerDia()
+  const lectura = usePrimerDia(!demo)
   const datos = demo ? { activo: true as const, avance: demo.avance, ofrecer: false, oculto: false } : lectura.data
   if (!datos) return <div className={c.vista} aria-busy="true"><p className={c.nota}>{lectura.error ? tr('Tu Arbrain no respondió. Vuelvo a intentar en unos segundos.') : tr('Leyendo tu primer día…')}</p></div>
   if (!datos.activo) return null

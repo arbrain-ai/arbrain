@@ -185,16 +185,12 @@ test('un fallo no condena la lectura siguiente: reintentar() vuelve al servidor'
   })
 })
 
-test('el ciclo es 1x → 1.25x → 1.5x → 1.75x → 2x y una velocidad guardada a 2.5x o 3x cae en 2x', () => {
-  assert.deepEqual(VELOCIDADES, [1, 1.25, 1.5, 1.75, 2])
-  assert.equal(indiceDeVelocidad(1), 0)
-  assert.equal(indiceDeVelocidad(1.25), 1)
-  assert.equal(indiceDeVelocidad(1.5), 2)
-  assert.equal(indiceDeVelocidad(1.75), 3)
-  assert.equal(indiceDeVelocidad(2), 4)
-  assert.equal(indiceDeVelocidad(2.5), 4) // la escala del 23 oct llegaba a 3x
-  assert.equal(indiceDeVelocidad(3), 4)
-  assert.equal(indiceDeVelocidad(9), 4)
+test('diez velocidades en cuartos, inicio a 1× y límites estables', () => {
+  assert.deepEqual(VELOCIDADES, [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3])
+  VELOCIDADES.forEach((n, i) => assert.equal(indiceDeVelocidad(n), i))
+  assert.equal(indiceDeVelocidad(0), 0)
+  assert.equal(indiceDeVelocidad(1.875), 5)
+  assert.equal(indiceDeVelocidad(9), 9)
   assert.equal(indiceDeVelocidad(Number.NaN), -1)
 })
 

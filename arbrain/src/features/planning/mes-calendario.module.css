@@ -10,9 +10,6 @@
 
 /* Sin posición propia: la pestaña flotante de la meta (FranjaPlan `encima`) se mide contra el Mes entero, no contra su línea. */
 .meta { flex: none; }
-/* La meta del mes se lee entera: hasta dos líneas antes de cortarse (a 1440 con la barra lateral abierta no cabe en una). */
-.meta [data-objetivo] { white-space: normal; }
-.meta [data-objetivo] > span:nth-child(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding: 4px 0; text-wrap: pretty; }
 .meta > section { margin: 0; }
 .avance { flex: none; display: inline-flex; gap: 14px; margin-left: 12px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .avance b { color: var(--oro-texto); font-weight: 750; }

@@ -235,6 +235,8 @@ export const paseAgenteValido = (dado: unknown): boolean => igual(dado, cofre.ge
  *   - `GET /confirmaciones/cf_<id>` y `POST /confirmaciones/encolar` (1 nov 2026, firmado por Daniel; M4-2 las había
  *     cerrado): la espera del clic de las manos. Solo confirmaciones de origen `manos`, y la lectura solo da su estado.
  *     La lista (`GET /confirmaciones`), resolver y todo lo demás que cerró M4-2 siguen cerrados (pase-espera-manos.test.ts).
+ *   - `POST /google/agente` (18 dic 2026): lecturas de Gmail, Calendar y Drive del chat con los permisos concedidos en
+ *     Ajustes › Google. El resto de `/google/*` (estado, conectar, probar, desconectar, credencial) sigue cerrado.
  * `/vivo` y `/live/tool` se atienden antes de la credencial (el segundo con su propio token por turno).
  */
 export function rutaSoloApp(metodo: string | undefined, ruta: string): boolean {
@@ -249,7 +251,10 @@ const RUTAS_DEL_PASE: Record<string, ReadonlySet<string>> = {
   // resuelve solo la app) y pregunta si su turno ya terminó (un contador). Ninguna aprueba nada.
   // Espera de confirmación de las manos (1 nov 2026, firmado por Daniel): `encolar` pasa a la cola SU pendiente cuando
   // dejó de esperar el clic; el daemon solo acepta ahí pendientes de origen `manos`.
-  POST: new Set(['/confirmaciones/pedir', '/confirmaciones/consumir', '/confirmaciones/encolar', '/schedule', '/manos/apps/pedir', '/manos/turno']),
+  // Google desde el chat (18 dic 2026): el MCP `google` lee con la conexión que la persona aprobó en Ajustes. Solo
+  // lectura y sin tokens en la respuesta (cliente/google/lectura.ts); conectar, probar, desconectar y el cliente propio
+  // siguen siendo solo de la app.
+  POST: new Set(['/confirmaciones/pedir', '/confirmaciones/consumir', '/confirmaciones/encolar', '/schedule', '/manos/apps/pedir', '/manos/turno', '/google/agente']),
 }
 
 /**

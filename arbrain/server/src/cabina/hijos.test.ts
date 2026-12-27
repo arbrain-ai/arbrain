@@ -133,3 +133,14 @@ describe('otros arneses sin el dato', () => {
     expect(resumenHijos(b.hijos, true)).toBeUndefined()
   })
 })
+
+it('atribuye a cada hijo su modelo efectivo sin heredar el pedido ni el del padre', () => {
+  const lanzamiento = JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-6',
+    content: ['uno', 'dos'].map(id => ({ type: 'tool_use', id, name: 'Agent', input: { description: id, model: 'opus' } })) } })
+  const respuesta = (id: string, model: string) => JSON.stringify({ type: 'assistant', parent_tool_use_id: id,
+    message: { model, content: [{ type: 'text', text: 'ok' }] } })
+  const modelos = (...ls: string[]) => resumenHijos(leer([lanzamiento, ...ls]).hijos, true)!.lista.map(h => h.modelo)
+  expect(modelos()).toEqual([undefined, undefined])
+  expect(modelos(respuesta('dos', 'claude-haiku-5-5'), respuesta('dos', '<synthetic>'), respuesta('uno', 'claude-opus-5-6')))
+    .toEqual(['claude-opus-5-6', 'claude-haiku-5-5'])
+})

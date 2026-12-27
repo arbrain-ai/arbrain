@@ -107,7 +107,7 @@ function VistaDocumentoLibre({ input, grande }: { input: MostrarInput; grande?: 
   if ((data.tipo === 'codigo' || data.tipo === 'otro') && input.explorador && data.texto != null) return <ZoomDoc clave={`doc:${input.ruta}`}><Codigo texto={data.texto} archivo={data.archivo} bytes={data.bytes} /></ZoomDoc>
   if (data.binario) return <p className={d.codigo}><Code2 size={15} aria-hidden />{tr('Es un archivo binario: no se puede leer como texto.')}</p>
   if (data.tipo === 'codigo' || data.tipo === 'otro') return <p className={d.codigo}><Code2 size={15} aria-hidden />{data.tipo === 'codigo' ? tr('Es código: aquí no se enseña. Pídeselo a Levy en palabras.') : tr('Este formato no se puede mostrar en el panel.')}</p>
-  if (data.tipo === 'imagen') return <Imagen data={data} nombre={input.titulo ?? data.archivo} />
+  if (data.tipo === 'imagen') return <Imagen data={data} nombre={input.titulo ?? data.archivo} grande={grande} />
   if (data.tipo === 'pdf') return <VisorPdf key={data.ruta} url={data.url!} archivo={data.archivo} ruta={input.ruta!} grande={grande} descarga={data.descarga} />
   if (data.tipo === 'docx') return <VisorWord key={data.ruta} url={data.url!} archivo={data.archivo} ruta={input.ruta!} hash={data.hash} bytes={data.bytes} grande={grande} descarga={data.descarga} />
   if (data.tipo === 'xlsx' || data.tipo === 'csv') return <VisorTabla key={data.ruta} url={data.url!} tipo={data.tipo} archivo={data.archivo} ruta={input.ruta!} hash={data.hash} bytes={data.bytes} grande={grande} descarga={data.descarga} />
@@ -275,6 +275,7 @@ function MarcoHtml({ clave, url, titulo, grande, descarga, archivo }: { clave: s
   const inicial = useRef(tema)
   const marco = useRef<HTMLIFrameElement>(null)
   const caja = useRef<HTMLDivElement>(null)
+  const [ancla, setAncla] = useState(0)
   const { zoom, rueda, tecla, pinza } = useZoomPestana(clave, caja)
   const enviar = (m: object) => marco.current?.contentWindow?.postMessage(m, '*')
   useEffect(() => { enviar({ tipo: 'arbrain-tema', tema }) }, [tema])
@@ -287,6 +288,9 @@ function MarcoHtml({ clave, url, titulo, grande, descarga, archivo }: { clave: s
       else if (e.data?.tipo === 'arbrain-tecla' && ['+', '-', '0'].includes(e.data.tecla)) tecla(e.data.tecla)
       // Ctrl+D/X/W/M/Q (useAtajosCtrl): se repite la tecla en esta ventana para que la atienda el mismo escuchador.
       else if (e.data?.tipo === 'arbrain-ctrl' && /^Key[DXWMQ]$/.test(e.data.code)) window.dispatchEvent(new KeyboardEvent('keydown', { code: e.data.code, ctrlKey: true, cancelable: true }))
+      // El hueco que pide el documento a su derecha (su botón «tema»): en la pestaña del panel las acciones se alinean
+      // junto a «Escuchar», que usa la misma medida (panel.module.css, visor HTML sin marco).
+      else if (e.data?.tipo === 'arbrain-lector-ancla' && typeof e.data.der === 'number') setAncla(Math.max(0, Math.min(400, e.data.der)))
     }
     window.addEventListener('message', al); return () => window.removeEventListener('message', al)
   }, [rueda, tecla, pinza])
@@ -305,12 +309,17 @@ function MarcoHtml({ clave, url, titulo, grande, descarga, archivo }: { clave: s
   const salida = <button type="button" className={d.salirPantalla} onClick={pantalla.salir} aria-label={tr('Salir de pantalla completa')} title={tr('Salir (desliza hacia abajo o doble toque arriba)')}
     data-pantalla-marco data-llamada={pantalla.llamada || undefined}><X size={22} strokeWidth={2.5} aria-hidden /></button>
   return <>
-    <div ref={caja} className={d.htmlMarco} data-grande={grande || undefined} data-pantalla={pantalla.activa || undefined} data-pantalla-marco={pantalla.activa || undefined}>
+    <div ref={caja} className={d.htmlMarco} data-visor-html data-grande={grande || undefined} data-pantalla={pantalla.activa || undefined} data-pantalla-marco={pantalla.activa || undefined}>
       <iframe ref={marco} className={d.html} data-lector src={`${url}?tema=${inicial.current}`} sandbox="allow-scripts" title={titulo}
-        onLoad={() => { enviar({ tipo: 'arbrain-tema', tema }); enviar({ tipo: 'arbrain-zoom', zoom: pantalla.activa ? 1 : zoom }); enviar({ tipo: 'arbrain-pantalla', on: pantalla.activa }) }} />
-      {!pantalla.activa && <div className={d.accionesMarco}>
+        onLoad={() => {
+          enviar({ tipo: 'arbrain-tema', tema })
+          enviar({ tipo: 'arbrain-zoom', zoom: pantalla.activa ? 1 : zoom })
+          // Un visor que antes reservaba espacio inferior para las acciones puede recuperarlo en el panel.
+          enviar({ tipo: 'arbrain-pantalla', on: pantalla.activa, sinMarco: !!caja.current?.closest('[data-fijada]') })
+        }} />
+      {!pantalla.activa && <div className={d.accionesMarco} data-acciones-marco style={ancla ? { '--ancla': ancla } as React.CSSProperties : undefined}>
         <BotonDescargar url={descarga} nombre={archivo ?? titulo} className={d.pantallaBtn} conTexto tamano={14} />
-        <button type="button" className={d.pantallaBtn} onClick={pantalla.entrar} title={tr('Pantalla completa (o gira el teléfono)')}><Maximize2 size={14} aria-hidden /><span>{tr('Pantalla completa')}</span></button>
+        <button type="button" className={d.pantallaBtn} onClick={pantalla.entrar} aria-label={tr('Pantalla completa')} title={tr('Pantalla completa (o gira el teléfono)')}><Maximize2 size={14} aria-hidden /><span>{tr('Pantalla completa')}</span></button>
       </div>}
       {pantalla.activa && pantalla.nativa && salida}
     </div>
@@ -453,12 +462,12 @@ function Txt({ texto }: { texto: string }) {
  *  Pantalla completa con pellizco/rueda para zoom y arrastre, mismo motor que los diagramas.
  *  En el panel va la variante a su ancho (5 oct 2026, una lámina de 6.9 MB tardaba en una cafetería); el visor
  *  abre la original completa. Desde el 8 oct: las demás de su carpeta a un lado (← →) y, con `compararCon`, un deslizador. */
-function Imagen({ data, nombre }: { data: Doc; nombre: string }) {
+function Imagen({ data, nombre, grande }: { data: Doc; nombre: string; grande?: boolean }) {
   const [abierta, setAbierta] = useState<ImagenItem | null>(null)
   const unica: ImagenItem = { nombre: data.archivo, ruta: data.ruta, url: data.url!, descarga: data.descarga, imagen: data.imagen ?? null }
   const hermanas = data.hermanas?.length ? data.hermanas : [unica]
-  return <figure className={d.medio}>
-    <Galeria hermanas={hermanas} total={data.totalHermanas ?? hermanas.length} rutaActual={hermanas.find(h => h.nombre === data.archivo)?.ruta ?? data.ruta} comparada={data.comparada} abrirGrande={setAbierta} />
+  return <figure className={d.medio} data-visor-lleno={grande || undefined}>
+    <Galeria llena={grande} hermanas={hermanas} total={data.totalHermanas ?? hermanas.length} rutaActual={hermanas.find(h => h.nombre === data.archivo)?.ruta ?? data.ruta} comparada={data.comparada} abrirGrande={setAbierta} />
     {abierta && <VisorImagen url={abierta.url} meta={abierta.imagen} nombre={abierta.nombre === data.archivo ? nombre : abierta.nombre} onCerrar={() => setAbierta(null)} />}
   </figure>
 }

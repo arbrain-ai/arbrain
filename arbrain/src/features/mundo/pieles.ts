@@ -81,7 +81,8 @@ export function capaPapel(id: IdCapa): LayerSpecification {
       paint: { 'color-relief-color': E(['interpolate', ['linear'], ['elevation'], -1, 'rgba(0,0,0,0)', 0, 'rgba(232,214,178,0)', 400, 'rgba(226,204,164,0.22)', 1200, 'rgba(214,186,140,0.38)', 2600, 'rgba(198,166,118,0.48)', 4800, 'rgba(184,150,106,0.55)']), 'color-relief-opacity': 1 },
     }
     case 'papel-tinte-paises': return { id, type: 'fill', source: 'paises', paint: { 'fill-color': ACUARELA[1], 'fill-opacity': 0.34 } }
-    case 'papel-tinte-historia': return { id, type: 'fill', source: 'historia', paint: { 'fill-color': ACUARELA[1], 'fill-opacity': 0.34 } }
+    // Solo las entidades (CShapes o Cliopatria): la tierra sin Estado queda en el crema del pliego, con su punteado.
+    case 'papel-tinte-historia': return { id, type: 'fill', source: 'historia', filter: E(['any', ['!', ['has', 'clase']], ['==', ['get', 'clase'], 'entidad']]), paint: { 'fill-color': ACUARELA[1], 'fill-opacity': 0.34 } }
     case 'papel-sombra': return {
       id, type: 'hillshade', source: 'dem',
       paint: sombra(['rgba(255,252,240,0.16)', 'rgba(255,250,235,0.06)', 'rgba(255,250,235,0.04)'], ['rgba(92,64,36,0.30)', 'rgba(92,64,36,0.14)', 'rgba(60,42,24,0.08)'],
@@ -121,6 +122,13 @@ function pinturaSatelite(id: IdCapa): Pintura | null {
     case 'historia-fronteras': return { 'line-color': 'rgba(255,255,255,0.8)', 'line-width': z(1, 0.55, 4, 1.05, 8, 1.8) }
     case 'historia-distinto': return { 'fill-color': '#ffb64d' }
     case 'historia-distinto-borde': return { 'line-color': '#ffc46b' }
+    case 'historia-sin-estado': return { 'fill-pattern': 'trama-sin-estado-satelite' }
+    case 'historia-trama': return { 'fill-pattern': 'trama-reclamo-satelite' }
+    case 'historia-fronteras-difusa': return { 'line-color': 'rgba(255,255,255,0.2)' }
+    case 'historia-fronteras-larga': return { 'line-color': E(['match', ['get', 'regimen'], 'difuso', 'rgba(255,255,255,0.62)', 'rgba(255,255,255,0.82)']) }
+    case 'historia-reclamo-borde': return { 'line-color': 'rgba(255,255,255,0.7)' }
+    case 'reconstruida-relleno': return { 'fill-color': '#d6c8ff' }
+    case 'reconstruida-borde-firme': case 'reconstruida-borde-aproximada': case 'reconstruida-borde-especulativa': return { 'line-color': '#e2d8ff' }
     case 'ciudades': return {
       'circle-color': E(['case', CAPITAL, '#ffd9a6', '#ffffff']),
       'circle-stroke-color': 'rgba(0,0,0,0.75)', 'circle-stroke-width': E(['interpolate', ['linear'], ['zoom'], 2, 0.6, 5, 1]),
@@ -150,6 +158,17 @@ function pinturaPapel(id: IdCapa): Pintura | null {
     case 'fronteras-disputa': return { 'line-color': 'rgba(64,44,26,0.62)', 'line-width': z(1, 0.5, 4, 0.85, 8, 1.3), 'line-dasharray': [1.2, 1.8] }
     case 'historia-fronteras': return { 'line-color': 'rgba(64,44,26,0.82)', 'line-width': z(1, 0.5, 4, 0.95, 8, 1.5), 'line-dasharray': [4, 1.6, 1, 1.6] }
     case 'historia-distinto-borde': return { 'line-color': '#a85500' }
+    case 'historia-sin-estado': return { 'fill-pattern': 'trama-sin-estado-papel' }
+    case 'historia-trama': return { 'fill-pattern': 'trama-reclamo-papel' }
+    case 'historia-fronteras-difusa': return { 'line-color': 'rgba(64,44,26,0.13)' }
+    case 'historia-fronteras-larga': return {
+      'line-color': E(['match', ['get', 'regimen'], 'difuso', 'rgba(64,44,26,0.6)', 'rgba(64,44,26,0.82)']),
+      'line-dasharray': [4, 1.6, 1, 1.6],
+    }
+    case 'historia-reclamo-borde': return { 'line-color': 'rgba(64,44,26,0.6)' }
+    // La reconstruida en papel: un morado de tinta (el violeta de la marca oscurecido para leerse sobre crema).
+    case 'reconstruida-relleno': return { 'fill-color': '#6a3aa8' }
+    case 'reconstruida-borde-firme': case 'reconstruida-borde-aproximada': case 'reconstruida-borde-especulativa': return { 'line-color': '#5b2a9a' }
     case 'paises-hover': case 'historia-hover': return { 'line-color': '#a85500' }
     case 'paises-luz-borde': case 'historia-luz-borde': return { 'line-color': '#9a4d00', 'line-blur': 0 }
     case 'ciudades': return {

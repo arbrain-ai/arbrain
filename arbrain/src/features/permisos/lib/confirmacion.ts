@@ -104,6 +104,16 @@ export function resumenCorrida(c: Pick<Confirmacion, 'codigo' | 'salida'>): { ok
 /** ¿Va en el hilo del chat? Lo que pidió Levy en la conversación (no rutinas ni manos de computer use). */
 export const vaEnElHilo = (c: Pick<Confirmacion, 'origen' | 'creadaPor'>) => c.origen === 'agente' && c.creadaPor !== 'peticion'
 
+/**
+ * Lección con el manual (23 dic 2026): lo que se va a guardar, legible. El daemon lo pone en `detalle`; en las demás
+ * escrituras `detalle` es el principio del literal y aquí sale null. Va a la vista, no tras «Ver el comando»: un sí vale
+ * si la persona leyó el texto. Pura.
+ */
+export function textoALaVista(c: Pick<Confirmacion, 'herramienta' | 'detalle' | 'literal'>): string | null {
+  if (!/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.herramienta ?? '') || !c.detalle || !c.literal || c.literal.startsWith(c.detalle)) return null
+  return literalVisible(c.detalle).texto
+}
+
 /** Cuerpo para resolver desde la tarjeta. El comentario es opcional y se recorta igual que en el daemon. */
 export function cuerpoDecision(id: string, decision: 'permitir' | 'rechazar' | 'correr', op: { alcance?: 'una' | 'siempre'; comentario?: string } = {}) {
   const comentario = (op.comentario ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)

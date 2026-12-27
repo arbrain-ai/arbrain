@@ -22,7 +22,7 @@ describe('buildCatalog', () => {
   it('clasifica por sección, deduplica contra locales y oculta internos y terminales', () => {
     const catalog = buildCatalog('default', sdk(), [], 'sdk')
     const names = (section: string) => catalog.commands.filter(c => c.section === section).map(c => c.name)
-    expect(names('modos')).toEqual(['/goal', '/model', '/effort', '/fast', '/ultracode', '/compact', '/context', '/loop'])
+    expect(names('modos')).toEqual(['/goal', '/model', '/effort', '/fast', '/ultracode', '/compact', '/context', '/loop', '/stop', '/fork', '/review', '/rewind'])
     expect(names('arbrain')).toHaveLength(10)
     expect(names('nativos')).toEqual(['/code-review'])
     expect(names('skills')).toEqual(['/anthropic-skills:pdf', '/habit-system'])
@@ -44,6 +44,19 @@ describe('buildCatalog', () => {
     expect(names).not.toContain('/code-review')
     expect(names.some(n => n.startsWith('@'))).toBe(false)
     expect(catalog.commands.filter(c => c.section === 'skills').map(c => c.name)).toEqual(['/daniel-context'])
+  })
+  it('F4: los comandos conceptuales salen en todos los motores con su disponibilidad detectada', () => {
+    const de = (cuenta: string, n: string) => buildCatalog(cuenta, null, [], 'fallback').commands.find(c => c.name === n)?.disponibilidad
+    // Codex ya no esconde /compact ni /context: los hace nativos (thread/compact/start, tokenUsage).
+    expect(de('codex', '/compact')).toMatchObject({ soporte: 'nativo', conectado: true })
+    expect(de('codex', '/context')).toMatchObject({ soporte: 'nativo' })
+    expect(de('codex', '/review')?.nota).toMatch(/review\/start/)
+    expect(de('antigravity', '/compact')).toMatchObject({ soporte: 'nativo' })
+    expect(de('antigravity', '/rewind')?.soporte).toBe('no-soportado')
+    expect(de('default', '/compact')?.soporte).toBe('nativo')
+    expect(de('abliterated', '/compact')?.soporte).toBe('parcial')
+    // Lo que no es conceptual no lleva disponibilidad.
+    expect(de('default', '/fast')).toBeUndefined()
   })
   it('sin SDK: modos + arbrain + skills del disco', () => {
     const catalog = buildCatalog('default', null, [{ name: 'b-skill', description: 'b' }, { name: 'a-skill', description: 'a' }, { name: 'goal', description: 'choca' }], 'fallback')

@@ -99,8 +99,6 @@ export function SessionItem({ session, active, onSelect, onAbrir }: SessionItemP
                 <Clock size={9} className="shrink-0" />
               )}
               <span className="truncate">{timeAgo}</span>
-              {/* La lista trae todas las cuentas (9 nov 2026): las que no son su Claude llevan su rótulo, como en la barra. */}
-              {cuenta.corta && !cuenta.colorNombre && <span className={`shrink-0 ${cuenta.texto}`} title={tr(cuenta.etiqueta)}>· {cuenta.corta}</span>}
             </div>
           )}
         </div>

@@ -97,11 +97,15 @@ export function mensajeParaLevy(cs: ComentarioPendiente[]): string {
 /** «Mandar 3 comentarios a Levy» (cliente). */
 export const textoBotonLevy = (n: number) => trn(n, 'Mandar 1 comentario a Levy', 'Mandar {n} comentarios a Levy')
 
-/** Deja el lote en el chat: si ya está abierto, por el evento; si no, abre `/chat?draft=`. Quita los pendientes. */
-export function comentariosAlChat(cs: ComentarioPendiente[], ir: (url: string) => void): string {
-  const texto = mensajeParaLevy(cs)
+/** Deja `texto` escrito en la caja del chat, sin enviarlo: si el chat ya está abierto, por el evento; si no, abre `/chat?draft=`. */
+export function dejarEnElChat(texto: string, ir: (url: string) => void) {
   if (globalThis.location?.pathname === '/chat') globalThis.dispatchEvent?.(new CustomEvent(EVENTO_BORRADOR_CHAT, { detail: texto }))
   else ir(`/chat?draft=${encodeURIComponent(texto)}`)
+}
+
+/** Deja el lote en el chat, como borrador. Quita los pendientes. */
+export function comentariosAlChat(cs: ComentarioPendiente[], ir: (url: string) => void): string {
+  dejarEnElChat(mensajeParaLevy(cs), ir)
   comentarios.quitarVarios(cs.map(c => c.id))
   return tr('Quedaron en tu chat con Levy como borrador: revísalos y mándalos.')
 }

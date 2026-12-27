@@ -17,8 +17,9 @@
  * tras «Recargar», la prueba se repite sola (`useReprobarAlVolver`). Red team OAuth: si OpenRouter vuelve sin
  * respuesta, a los 20 s se pregunta «¿Cancelaste en OpenRouter?» con «Reintentar»; al conectar se dice con qué llave.
  */
+import { LogoArnes } from '@/shared/components/LogoArnes'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, Terminal, Trash2, TriangleAlert, Zap } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2, TriangleAlert, Zap } from 'lucide-react'
 import {
   abrirEnNavegador, AVISO_SIN_RESPUESTA_MS, conectarOpenRouter, elegirMotor, esperarDaemon, estadoSuscripcion, hayApp, iniciarSesionClaude,
   llaveBorrar, llaveGuardar, llavesEstado, NOMBRE_ALMACEN, nombrePlan, PAUSA_REPROBAR_MS, probarConexion, quienCobra, RECARGAR,
@@ -302,7 +303,7 @@ function MiClaudeCode({ sub, buscando, onRecargar, onLogin, prueba, probando, on
   const esperando = sub.login?.estado === 'esperando'
   const botonEntrar = (principal: boolean) => (
     <button type="button" className={`${principal ? 'btn-primary min-h-11 !px-5 text-[14.5px]' : 'btn-secondary !px-3 !py-2 text-[13px]'} justify-center`} onClick={() => void entrar()} disabled={abriendo || esperando}>
-      {abriendo || esperando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Terminal className="size-4" aria-hidden />} {esperando ? tr('Esperando tu inicio de sesión…') : tr('Iniciar sesión con Claude')}
+      {abriendo || esperando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <LogoArnes arnes="claude" />} {esperando ? tr('Esperando tu inicio de sesión…') : tr('Iniciar sesión con Claude')}
     </button>
   )
   const revisar = (
@@ -315,7 +316,7 @@ function MiClaudeCode({ sub, buscando, onRecargar, onLogin, prueba, probando, on
   if (sub.activo) {
     return (
       <section className="rounded-2xl border border-brand/40 bg-brand/[0.06] p-4" aria-label={tr('Mi Claude Code')}>
-        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Terminal className="size-4 text-brand-ink" aria-hidden /> {tr('Mi Claude Code')}
+        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><LogoArnes arnes="claude" /> {tr('Mi Claude Code')}
           <span className="rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success">{tr('En uso')}</span></h3>
         <p className="mt-1 text-[13px] leading-relaxed text-foreground/90">{plan ? tr('Levy habla con tu Claude Code y tu plan {plan}.', { plan }) : tr('Levy habla con tu Claude Code y tu suscripción.')}</p>
         {!sub.sesion && <Aviso tono="alerta" className="mt-3">{tr(esperando ? sub.login?.mensaje ?? '' : sub.mensaje ?? trMarca('Tu Claude Code no tiene la sesión iniciada.'))}</Aviso>}
@@ -341,12 +342,12 @@ function MiClaudeCode({ sub, buscando, onRecargar, onLogin, prueba, probando, on
     // Con sesión pero sin conectar: la persona eligió antes «usar una llave» (o ya tiene una). Un clic lo cambia.
     return (
       <section className="rounded-2xl border border-brand/40 bg-brand/[0.06] p-4" aria-label={tr('Mi Claude Code')}>
-        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Terminal className="size-4 text-brand-ink" aria-hidden /> {tr('Usa tu Claude Code')}
+        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><LogoArnes arnes="claude" /> {tr('Usa tu Claude Code')}
           <span className="rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-medium text-brand-ink">{tr('Recomendado si tienes Pro o Max')}</span></h3>
         <p className="mt-1 text-[13px] leading-relaxed text-foreground/90">{plan ? tr('Encontré tu Claude Code con tu sesión iniciada (plan {plan}). Levy puede hablar con él y usar lo que ya pagas, sin llaves.', { plan }) : tr('Encontré tu Claude Code con tu sesión iniciada. Levy puede hablar con él y usar lo que ya pagas, sin llaves.')}</p>
         {privacidad}
         <button type="button" className="btn-primary mt-3 min-h-11 w-full justify-center !px-5 text-[14.5px] sm:w-auto" onClick={() => void cambiar('suscripcion')} disabled={cambiando}>
-          {cambiando ? <><Loader2 className="size-4 animate-spin" aria-hidden /> {tr('Conectando…')}</> : <><Terminal className="size-4" aria-hidden /> {tr('Usar mi Claude Code')}</>}
+          {cambiando ? <><Loader2 className="size-4 animate-spin" aria-hidden /> {tr('Conectando…')}</> : <><LogoArnes arnes="claude" /> {tr('Usar mi Claude Code')}</>}
         </button>
       </section>
     )
@@ -356,7 +357,7 @@ function MiClaudeCode({ sub, buscando, onRecargar, onLogin, prueba, probando, on
   const linea = esperando ? sub.login?.mensaje : sub.login?.estado === 'fallo' ? sub.login.mensaje : sub.mensaje
   return (
     <section className="rounded-2xl border border-border-subtle bg-surface/70 p-4" aria-label={tr('Mi Claude Code')}>
-      <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><Terminal className="size-4 text-brand-ink" aria-hidden /> {tr('¿Pagas Claude Pro o Max?')}
+      <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground"><LogoArnes arnes="claude" /> {tr('¿Pagas Claude Pro o Max?')}
         <span className="font-normal text-muted">{tr('Usa tu cuenta')}</span></h3>
       {linea && <p className="mt-1 text-[13px] leading-relaxed text-foreground/90" role="status" data-suscripcion-code={sub.code}>{tr(linea)}</p>}
       {!sub.instalado && !esperando && <p className="mt-1 text-[12.5px] text-muted">{tr('El botón instala Claude Code (el instalador oficial de Anthropic) y abre tu navegador para entrar.')}</p>}

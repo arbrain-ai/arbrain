@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import {
-  CATALOGO_BASE, comandoDeMensaje, filtrarComandos, fusionarCatalogo, normalizarRemoto, pideArgumentos, textoRelleno,
+  CATALOGO_BASE, comandoDeMensaje, etiquetaDisponibilidad, filtrarComandos, fusionarCatalogo, normalizarRemoto, pideArgumentos, textoRelleno,
   type ComandoCatalogo,
 } from '../../src/features/chat/lib/command-catalog'
 
@@ -121,10 +121,44 @@ test('fusión: con catálogo remoto de Codex se descartan los modos solo de Clau
   assert.deepEqual(nombres, ['/goal', '/model'])
 })
 
+test('F4: la disponibilidad del daemon se conserva al fusionar aunque gane la entrada local', () => {
+  const remoto = normalizarRemoto([
+    { name: '/compact', description: 'x', section: 'modos', kind: 'sdk', disponibilidad: { soporte: 'nativo', conectado: true, nota: 'Nativo en Codex.' } },
+    { name: '/rewind', description: 'x', section: 'modos', kind: 'local', disponibilidad: { soporte: 'no-soportado', conectado: false, nota: 'Antigravity no lo tiene.' } },
+    { name: '/fork', description: 'x', section: 'modos', kind: 'local', disponibilidad: { soporte: 'inventado', nota: 'x' } },
+  ])
+  assert.equal(remoto[2].disponibilidad, undefined)
+  const fusion = fusionarCatalogo({ remoto })
+  const rewind = fusion.find((c) => c.name === '/rewind')!
+  assert.equal(rewind.disponibilidad?.soporte, 'no-soportado')
+  assert.equal(etiquetaDisponibilidad(rewind.disponibilidad), 'no aplica')
+  assert.equal(etiquetaDisponibilidad(fusion.find((c) => c.name === '/compact')!.disponibilidad), null)
+  assert.ok(CATALOGO_BASE.some((c) => c.name === '/stop'))
+})
+
 test('filtro: la coincidencia exacta de nombre gana a cualquier sección', () => {
   const items: ComandoCatalogo[] = [
     { name: '/status', description: 'revisa el init del sistema', section: 'arbrain', kind: 'local' },
     sdk('/init', 'Inicializa'),
   ]
   assert.equal(filtrarComandos(items, '/init')[0].name, '/init')
+})
+
+test('15 dic: una caché vieja no esconde un modo nuevo; el daemon en vivo sí poda', () => {
+  // Lo que había guardado el navegador de Daniel para la cuenta «yt» antes de activar /compact en Codex.
+  const cacheVieja = [{ name: '/model', description: '', section: 'modos' as const, kind: 'local' as const }]
+  const conCache = fusionarCatalogo({ remoto: cacheVieja, remotoFresco: false }).map(c => c.name)
+  assert.ok(conCache.includes('/compact'), '/compact debe seguir ahí con catálogo de caché')
+  // Con la respuesta fresca del daemon manda el daemon: /loop no aplica en Codex y se va.
+  const fresco = fusionarCatalogo({ remoto: cacheVieja, remotoFresco: true }).map(c => c.name)
+  assert.ok(!fresco.includes('/loop'), '/loop se poda cuando el daemon no lo lista')
+  assert.ok(!fresco.includes('/compact'), 'el daemon fresco manda, también para /compact')
+})
+
+test('/com prioriza nombres en todas las secciones y mantiene las descripciones accesibles', () => {
+  const comandos = fusionarCatalogo({ initNames: ['comunidad', 'mi-comando'] })
+  const r = filtrarComandos(comandos, '/com').map(c => c.name)
+  assert.deepEqual(r.slice(0, 3), ['/compact', '/comunidad', '/mi-comando'])
+  assert.ok(r.includes('/help'))
+  assert.ok(filtrarComandos(comandos, '/tokens').some(c => c.name === '/compact'))
 })

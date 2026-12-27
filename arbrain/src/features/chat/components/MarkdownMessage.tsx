@@ -2,7 +2,13 @@
 import { trNodos } from '@/shared/i18n'
 import { tr } from '@/shared/i18n'
 import { useRef, useState, useId, useCallback, useEffect, memo, isValidElement, createContext, useContext } from 'react'
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import { remarkFormulas } from '../lib/remark-formulas'
+import { Formula } from './Formula'
+import { leerGrafica } from '../lib/graficas'
+import { GraficaChat } from './GraficaChat'
+import { abrirArchivo, Explorable, miniatura, useExplorador } from './Explorar'
+import { explorable } from './VistaDelChat'
 import remarkGfm from 'remark-gfm'
 import rehypeHighlight from 'rehype-highlight'
 import 'highlight.js/styles/github-dark-dimmed.css'
@@ -55,6 +61,7 @@ function urlTransformChat(url: string) {
 }
 
 function Enlace({ href, children }: { href?: string; children?: ReactNode }) {
+  const explorar = useExplorador()
   const ruta = rutaArchivoLocal(href)
   const [visor, setVisor] = useState<string | null>(null)
   const abrirConversacion = useAbrirConversacion()
@@ -63,6 +70,7 @@ function Enlace({ href, children }: { href?: string; children?: ReactNode }) {
     <DentroDeEnlaceContext.Provider value>
       <a
         href={href}
+        data-explorar={href?.startsWith('/api/') && explorable(href) || undefined}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => {
@@ -72,6 +80,10 @@ function Enlace({ href, children }: { href?: string; children?: ReactNode }) {
           if (sesion) { e.preventDefault(); abrirConversacion(sesion); return }
           // Un archivo de la propia app (`/api/…`) en el teléfono: visor con salida, no la misma ventana sin atrás.
           const dentro = urlArchivoMismoOrigen(href, window.location.origin)
+          if (dentro && explorar && !e.metaKey && !e.ctrlKey) {
+            const nombre = nombreArchivo(new URL(dentro, window.location.origin).pathname)
+            if (explorable(nombre)) { e.preventDefault(); explorar.abrir(abrirArchivo({ url: dentro, nombre })); return }
+          }
           if (dentro && abreDentro()) { e.preventDefault(); setVisor(dentro) }
         }}
         className="text-brand-ink hover:opacity-80 underline underline-offset-2 transition-opacity"
@@ -116,6 +128,8 @@ function childrenToText(node: ReactNode): string {
   return ''
 }
 
+function SinMarco({ children }: { children?: ReactNode }) { return <>{children}</> }
+
 function CodeBlock({ className, children }: ComponentPropsWithoutRef<'code'>) {
   const streaming = useContext(MsgStreamingContext)
   const ancho = useContext(MsgAnchoContext)
@@ -142,6 +156,14 @@ function CodeBlock({ className, children }: ComponentPropsWithoutRef<'code'>) {
         {children}
       </code>
     )
+  }
+
+  const especial = /^(?:hljs )?language-(caravana|grafica)$/.exec(className ?? '')
+  if (especial && !streaming) {
+    const datos = leerGrafica(especial[1], raw)
+    if (datos) return <Carril><Explorable alTocar titulo={datos.tipo === 'caravana' ? tr('Caravana') : datos.titulo}>
+      <GraficaChat datos={datos} />
+    </Explorable></Carril>
   }
 
   if (/language-mermaid/.test(className ?? '')) {
@@ -237,6 +259,7 @@ const ChatImage = memo(function ChatImage({ src, alt }: { src?: string; alt?: st
 }, (prev, next) => prev.src === next.src && prev.alt === next.alt)
 
 function ChatImageCargada({ src: srcCrudo, alt }: { src?: string; alt?: string }) {
+  const explorar = useExplorador()
   const srcOriginal = urlPublicaDeStorage(srcCrudo)
   // Ruta de disco en el markdown (Levy genera archivos locales) → endpoint same-origin autenticado por cookie.
   // En línea se pide la versión reducida; el lightbox pide el original.
@@ -262,7 +285,9 @@ function ChatImageCargada({ src: srcCrudo, alt }: { src?: string; alt?: string }
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        data-explorar
+        type="button"
+        {...miniatura(explorar, { url: srcAmpliada ?? src, nombre: alt || tr('Imagen') }, () => setOpen(true))}
         className="group block my-2.5 rounded-2xl overflow-hidden border border-border hover:border-brand/30 transition-all duration-300 cursor-zoom-in relative shadow-lg shadow-black/20"
       >
         {meta ? <ImagenRapida meta={meta} alt={alt ?? 'image'} altoMax="300px" lazy /> : <>
@@ -353,6 +378,53 @@ export function stripThinking(content: string): string {
     .trim()
 }
 
+// Fuera del componente a propósito (19 dic 2026, parpadeo al transmitir en el iPhone). Con el objeto escrito dentro del
+// render, cada delta creaba funciones nuevas para p, h1, li…; React las ve como otro tipo de componente y DESMONTA y
+// vuelve a montar todo el texto de la respuesta en cada fotograma: WebKit repinta la pantalla entera, la selección se
+// pierde y las imágenes recargan.
+// Con identidades estables solo cambia el nodo de texto que crece.
+const REMARK = [remarkGfm, remarkFormulas]
+const REHYPE = [rehypeHighlight]
+const COMPONENTES: Components = {
+  span: ({ node, ...props }) => {
+    const tex = node?.properties.dataTex ?? node?.properties['data-tex']
+    return typeof tex === 'string' ? <Formula literal={tex} /> : <span {...props} />
+  },
+  code: CodeBlock,
+  // CodeBlock ya emite su propio <pre> con header + copiar. Sin este
+  // passthrough, react-markdown envuelve TODO en otro <pre> (doble caja
+  // y layout roto). Aquí el <pre> del markdown solo deja pasar a su hijo.
+  pre: SinMarco,
+  p: ({ children }) => (
+    <p className="mb-3 last:mb-0 whitespace-pre-wrap break-words">{children}</p>
+  ),
+  h1: ({ children }) => <h1 className="text-[length:calc(var(--tam-prosa)+6px)] font-bold text-foreground mt-6 mb-2 first:mt-0">{children}</h1>,
+  h2: ({ children }) => <h2 className="text-[length:calc(var(--tam-prosa)+3px)] font-semibold text-foreground mt-5 mb-1.5 first:mt-0">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[length:calc(var(--tam-prosa)+1px)] font-semibold text-foreground/85 mt-4 mb-1 first:mt-0">{children}</h3>,
+  ul: ({ children }) => <ul className="chat-lista mb-3 last:mb-0 pl-6 space-y-1.5 list-disc list-outside">{children}</ul>,
+  ol: ({ children }) => <ol className="chat-lista mb-3 last:mb-0 pl-6 space-y-1.5 list-decimal list-outside">{children}</ol>,
+  li: ({ children }) => <li className="pl-1 leading-relaxed">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 pl-4 border-l-2 border-border text-foreground/70 italic">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-5 border-border" />,
+  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
+  em: ({ children }) => <em className="text-foreground/75 italic">{children}</em>,
+  a: Enlace,
+  img: ({ src, alt }) => <ChatImage src={typeof src === 'string' ? src : undefined} alt={typeof alt === 'string' ? alt : undefined} />,
+  table: TablaMd,
+  th: ({ children }) => (
+    <th className="px-3 py-2 text-left font-semibold text-foreground/70 border-b border-border bg-card">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="px-3 py-2 border-b border-border-subtle text-foreground/85">{children}</td>
+  ),
+}
+
 export const MarkdownMessage = memo(function MarkdownMessage({
   content: crudo,
   streaming = false,
@@ -407,44 +479,10 @@ export const MarkdownMessage = memo(function MarkdownMessage({
         ) : (
           <ReactMarkdown
             key={i}
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeHighlight]}
+            remarkPlugins={REMARK}
+            rehypePlugins={REHYPE}
             urlTransform={urlTransformChat}
-            components={{
-          code: CodeBlock,
-          // CodeBlock ya emite su propio <pre> con header + copiar. Sin este
-          // passthrough, react-markdown envuelve TODO en otro <pre> (doble caja
-          // y layout roto). Aquí el <pre> del markdown solo deja pasar a su hijo.
-          pre: ({ children }) => <>{children}</>,
-          p: ({ children }) => (
-            <p className="mb-3 last:mb-0 whitespace-pre-wrap break-words">{children}</p>
-          ),
-          h1: ({ children }) => <h1 className="text-[length:calc(var(--tam-prosa)+6px)] font-bold text-foreground mt-6 mb-2 first:mt-0">{children}</h1>,
-          h2: ({ children }) => <h2 className="text-[length:calc(var(--tam-prosa)+3px)] font-semibold text-foreground mt-5 mb-1.5 first:mt-0">{children}</h2>,
-          h3: ({ children }) => <h3 className="text-[length:calc(var(--tam-prosa)+1px)] font-semibold text-foreground/85 mt-4 mb-1 first:mt-0">{children}</h3>,
-          ul: ({ children }) => <ul className="chat-lista mb-3 last:mb-0 pl-6 space-y-1.5 list-disc list-outside">{children}</ul>,
-          ol: ({ children }) => <ol className="chat-lista mb-3 last:mb-0 pl-6 space-y-1.5 list-decimal list-outside">{children}</ol>,
-          li: ({ children }) => <li className="pl-1 leading-relaxed">{children}</li>,
-          blockquote: ({ children }) => (
-            <blockquote className="my-3 pl-4 border-l-2 border-border text-foreground/70 italic">
-              {children}
-            </blockquote>
-          ),
-          hr: () => <hr className="my-5 border-border" />,
-          strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-          em: ({ children }) => <em className="text-foreground/75 italic">{children}</em>,
-          a: Enlace,
-          img: ({ src, alt }) => <ChatImage src={typeof src === 'string' ? src : undefined} alt={typeof alt === 'string' ? alt : undefined} />,
-          table: TablaMd,
-          th: ({ children }) => (
-            <th className="px-3 py-2 text-left font-semibold text-foreground/70 border-b border-border bg-card">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="px-3 py-2 border-b border-border-subtle text-foreground/85">{children}</td>
-          ),
-        }}
+            components={COMPONENTES}
       >
         {seg.content}
       </ReactMarkdown>

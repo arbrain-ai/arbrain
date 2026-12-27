@@ -11,7 +11,7 @@ import { escalaVisual } from './semana-horas'
  * lugar) salvo que él haga scroll antes: entonces se queda donde él lo dejó.
  */
 
-/** El pulso de «Hoy»: el botón, la T y la medianoche lo suben y la vista vuelve a su encuadre con desplazamiento suave. */
+/** El pulso de «Hoy»: la letra de la escala activa, la T y la medianoche lo suben y la vista vuelve a su encuadre con desplazamiento suave. */
 export const PulsoHoy = createContext(0)
 
 /** Si la lectura no llega, se encuadra con lo que haya pasado este tiempo. */

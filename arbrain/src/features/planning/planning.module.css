@@ -4,14 +4,14 @@
 .heading,.headerActions,.dateNavigation,.viewActions { display:flex; align-items:center; gap:10px; }
 .heading>svg { color:var(--l-tinta-morado, var(--primary)); }.heading h1 { font-size:19px; font-weight:650; letter-spacing:-.6px; margin:0; }
 .connection { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); }.connection:before { content:''; width:5px; height:5px; border-radius:50%; background:var(--success,var(--primary)); }.connection[data-state=error]:before { background:var(--gold); }.connection[data-state=loading]:before { background:var(--muted); }
-.primary,.secondary,.today,.iconButton,.textButton { display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; border-radius:7px; transition:background 120ms,color 120ms; font:inherit; white-space:nowrap; }
+.primary,.secondary,.iconButton,.textButton { display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; border-radius:7px; transition:background 120ms,color 120ms; font:inherit; white-space:nowrap; }
 .primary { background:var(--primary); color:var(--l-gris-16, white); padding:8px 13px; border:1px solid color-mix(in srgb,var(--foreground) 15%,transparent); box-shadow:inset 0 1px 0 rgba(var(--l-luz-rgb, 255, 255, 255), 0.125); font-weight:550; }
-.secondary,.today { padding:7px 11px; border:1px solid var(--plan-line); background:var(--surface); color:var(--foreground); }
-.iconButton { width:31px; height:31px; padding:0; background:transparent; border:0; color:var(--muted); flex-shrink:0; }.iconButton:hover,.today:hover,.secondary:hover { background:var(--card-hover); color:var(--foreground); }
+.secondary { padding:7px 11px; border:1px solid var(--plan-line); background:var(--surface); color:var(--foreground); }
+.iconButton { width:31px; height:31px; padding:0; background:transparent; border:0; color:var(--muted); flex-shrink:0; }.iconButton:hover,.secondary:hover { background:var(--card-hover); color:var(--foreground); }
 .textButton { background:transparent; color:var(--l-tinta-morado, var(--primary)); padding:6px; border:0; } .root button:disabled { opacity:.45; cursor:default; }
 .root button:focus-visible,.root input:focus-visible,.root textarea:focus-visible,.root select:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
 .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:8px 26px 16px; border-bottom:1px solid var(--plan-line); }
-.dateNavigation { gap:2px; }.dateNavigation h2 { font-size:15px; font-weight:550; letter-spacing:-.3px; margin:0 10px; white-space:nowrap; }.today { margin-right:7px; }
+.dateNavigation { gap:2px; }.dateNavigation h2 { font-size:15px; font-weight:550; letter-spacing:-.3px; margin:0 10px; white-space:nowrap; }
 .views { display:flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--plan-line); background:color-mix(in srgb,var(--foreground) 3%,transparent); border-radius:9px; margin-left:auto; }
 .views button { padding:6px 10px; border:0; border-radius:6px; background:transparent; color:var(--muted); white-space:nowrap; font-size:12px; cursor:pointer; }.views button[aria-selected=true] { color:var(--foreground); background:var(--surface-elevated,var(--surface)); box-shadow:0 1px 4px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.133),inset 0 1px 0 rgba(var(--l-luz-rgb, 255, 255, 255), 0.039); }.views button:hover { color:var(--foreground); }
 .viewActions { gap:1px; }.filters { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 26px; border-bottom:1px solid var(--plan-line); background:var(--surface); }.filters>label { display:flex; align-items:center; gap:7px; }.filters select { background:var(--background); padding:5px; border:1px solid var(--plan-line); border-radius:5px; max-width:200px; }.sourceFilters { flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:14px; }.sourceFilters label { font-size:11px; display:flex; align-items:center; gap:5px; }.sourceFilters strong { font-size:11px; }.root input[type=checkbox] { accent-color:var(--primary); }
@@ -159,23 +159,21 @@
 .celdaMes { display:contents; }
 .diaInicial,.diaApilado { display:contents; }
 
-/* Barra angosta (una línea): Hoy · ‹ › · «octubre ▾» (abre el selector de vista) · + */
-/* Nunca se corta (22 oct 2026, prueba de Windows: «Día/Semana/Mes se salen de la vista»; Segoe UI es más ancha, las barras de
-   desplazamiento ocupan lugar y el zoom de 125 % angosta la ventana). Si a la fecha no le quedan ~7rem, la escala, el «+» y el engrane
-   bajan a una segunda fila, pegados a la derecha; nada se encoge por debajo de su tamaño. */
-.barra { position:relative; flex-shrink:0; display:flex; flex-wrap:wrap; align-items:center; gap:2px; row-gap:4px; padding:5px 8px; min-height:42px; min-width:0; border-bottom:1px solid var(--plan-line); }
+/* La barra en UN renglón (22 dic 2026, el dueño: «debería caber en un solo renglón… haciendo un poco más compactos los botones»):
+   ‹ › · «octubre ▾» · D S M H · + · engrane. Cabe entera desde 320 px de panel, con la fecha más larga («27 sep – 3 oct 2027»); se mide en
+   tests/planning/un-renglon.mjs. La fecha nunca se corta: `flex-wrap` queda de red (22 oct 2026, Windows: Segoe UI es más ancha y el zoom
+   de 125 % angosta la ventana) y solo baja la escala si de verdad no cabe. */
+.barra { position:relative; flex-shrink:0; display:flex; flex-wrap:wrap; align-items:center; gap:1px; row-gap:4px; padding:5px 6px; min-height:42px; min-width:0; border-bottom:1px solid var(--plan-line); }
 .barra > * { flex-shrink:0; }
-.barra[data-ancho] { padding:6px 18px; }
+.barra[data-ancho] { gap:2px; padding:6px 18px; }
 /* Pegada arriba (ronda 3, 10 oct 2026, Daniel: «que se quede fijo o estático en la pantalla»): la raíz es la que desplaza; la barra se
    queda y, debajo, los días de la Semana (`--plan-pegado`). Fondo opaco para que las horas pasen por debajo sin transparentarse. */
 .root[data-unificada] > .barra { position:sticky; top:0; z-index:20; background:var(--background); }
-.barra .today { height:26px; padding:0 10px; margin-right:2px; border-radius:999px; font-size:12px; font-weight:600; transition:color 160ms, border-color 160ms, background 160ms; }
-/* Ya estás en hoy: el botón se apaga (sigue a un toque). La fecha de al lado dice cuál día es. */
-.barra .today[data-en-hoy] { color:var(--muted); border-color:transparent; background:transparent; }
 .barra .iconButton { width:28px; height:28px; border-radius:50%; }
-.vistaWrap { flex:1 1 7rem; min-width:0; display:flex; }
+.barra:not([data-ancho]) .iconButton[data-flecha] { width:25px; }
+.vistaWrap { flex:1 1 auto; min-width:0; display:flex; }
 .barra > .vistaWrap { flex-shrink:1; }
-.vistaTitulo { display:inline-flex; align-items:center; gap:3px; max-width:100%; min-width:0; height:28px; padding:0 7px; border:0; border-radius:8px; background:transparent; color:var(--foreground); font:inherit; font-size:15px; font-weight:600; letter-spacing:-.2px; cursor:pointer; }
+.vistaTitulo { display:inline-flex; align-items:center; gap:3px; max-width:100%; min-width:0; height:28px; padding:0 5px; border:0; border-radius:8px; background:transparent; color:var(--foreground); font:inherit; font-size:15px; font-weight:600; letter-spacing:-.2px; cursor:pointer; }
 .vistaTitulo:hover,.vistaTitulo[aria-expanded=true] { background:var(--card-hover); }
 .vistaTitulo span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vistaTitulo span::first-letter { text-transform:uppercase; }
@@ -185,21 +183,32 @@
 .escala button { width:24px; height:22px; padding:0; border:0; border-radius:999px; background:transparent; color:var(--muted); font:inherit; font-size:11px; font-weight:650; cursor:pointer; transition:background 160ms, color 160ms; }
 .escala button:hover { color:var(--foreground); }
 .escala button[aria-selected=true] { background:var(--surface-elevated,var(--surface)); color:var(--foreground); box-shadow:0 1px 2px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.122), 0 0 0 .5px var(--plan-line); }
+/* Panel y teléfono: la letra y los botones ceden un punto antes que la fecha. Con el dedo, si hay sitio, conservan su tamaño. */
+@container planning (max-width:440px) {
+  .barra { gap:0; padding:5px 4px; }
+  .barra:not([data-ancho]) .iconButton[data-flecha] { width:24px; }
+  .barra .iconButton,.barra > [data-more-menu]:not(.vistaWrap) > button { width:26px; }
+  .vistaTitulo { gap:2px; padding:0 4px; font-size:14px; letter-spacing:-.3px; }
+  .escala { margin-right:0; }
+  .escala button { width:23px; }
+}
+@media (pointer:coarse) {
+  @container planning (min-width:384px) and (max-width:440px) {
+    .barra:not([data-ancho]) .iconButton[data-flecha] { width:27px; }
+    .escala button { height:26px; }
+  }
+}
+@container planning (max-width:350px) {
+  .barra { padding:5px 3px; }
+  .barra:not([data-ancho]) .iconButton[data-flecha] { width:20px; }
+  .barra .iconButton,.barra > [data-more-menu]:not(.vistaWrap) > button { width:24px; }
+  .vistaTitulo { padding:0 2px; font-size:12.5px; }
+  .vistaTitulo svg { display:none; }
+  .escala button { width:19px; }
+}
 .barra .shortcutHelp { top:calc(100% - 2px); right:8px; }
 .shortcutHelp h3 { display:flex; align-items:center; justify-content:space-between; }
 .shortcutHelp h3 .iconButton { width:22px; height:22px; }
-.vistaMenu kbd { font:inherit; font-size:10px; min-width:18px; text-align:center; padding:0 4px; border:1px solid var(--plan-line); border-radius:4px; color:var(--muted); }
-.vistaPie[data-arriba] { margin-top:0; padding-top:0; border-top:0; margin-bottom:4px; padding-bottom:4px; border-bottom:1px solid var(--plan-line); }
-.vistaMenu { position:absolute; z-index:30; left:8px; top:calc(100% - 4px); width:min(260px,calc(100% - 16px)); padding:6px; display:flex; flex-direction:column; border:1px solid var(--plan-line); border-radius:12px; background:var(--surface-elevated,var(--surface)); box-shadow:0 12px 36px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.4); }
-.vistaLista { display:flex; flex-direction:column; }
-.vistaMenu button { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; padding:10px 12px; border:0; border-radius:8px; background:transparent; color:var(--foreground); font:inherit; font-size:14px; text-align:left; cursor:pointer; }
-.vistaMenu button:hover { background:var(--card-hover); }
-.vistaMenu button[aria-checked=true] { color:var(--l-tinta-morado, var(--primary)); font-weight:600; }
-.vistaMenu button:disabled { opacity:.5; cursor:default; }
-.vistaPie { display:flex; flex-direction:column; margin-top:4px; padding-top:4px; border-top:1px solid var(--plan-line); }
-.vistaPie button { justify-content:flex-start; }
-.vistaPie label { white-space:nowrap; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 12px; color:var(--muted); font-size:13px; }
-.vistaPie input { min-width:0; padding:5px 6px; border:1px solid var(--plan-line); border-radius:6px; background:var(--background); color:var(--foreground); font:inherit; font-size:16px; color-scheme:light dark; }
 
 @container planning (max-width:700px) {
   .accesos { padding:7px 10px; }
@@ -400,3 +409,8 @@
 /* Lenguaje unificado (27 oct 2026): el segmento elegido es la tecla apagada del botón de enviar (tapa de titanio, canto de luz
    arriba, sombra de contacto). Sin morado: lo elegido se nota por el relieve, no por el color. */
 :global(html[data-estilo='unificado']) .escalas button[aria-pressed=true] { background: var(--l-tecla-cara); color: var(--l-tecla-tinta); box-shadow: var(--l-tecla-sombra), 0 0 0 1px var(--l-tecla-canto); }
+
+/* El aviso de lectura (20 dic 2026, ronda 2): en un teléfono el texto largo baja de línea y el botón queda entero. */
+.banner { flex-wrap: wrap; align-items: center; }
+.banner > span { flex: 1 1 14rem; min-width: 0; }
+.banner > button { flex: none; }

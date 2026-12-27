@@ -1,0 +1,56 @@
+.corte {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 32px;
+  font: 500 var(--tam-texto-control)/1.45 var(--font-sans); color: var(--muted);
+}
+.corte::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.datos { font-size: var(--tam-texto-meta); font-variant-numeric: tabular-nums; font-weight: 400; }
+.hilo { flex: none; color: var(--brand-ink); --hilo-luz: currentColor; }
+.hilo[data-hilo='vivo'] { --hilo-luz: var(--actividad-agente); }
+.renglones { transform-origin: 6px 10px; }
+.cristal, .reflejo, .salida { transform-origin: 18px 10px; }
+.reflejo { opacity: .32; }
+.salida { opacity: 0; }
+
+/* En reposo y con movimiento reducido queda la misma talla, sin tránsito.
+   Las cuatro capas comparten un ciclo. Al salir la luz ya entra otro texto. */
+@media (prefers-reduced-motion: no-preference) {
+  .hilo[data-hilo='vivo'] > :is(.renglones, .cristal, .reflejo, .salida) {
+    animation-duration: 2.4s;
+    animation-timing-function: cubic-bezier(.4, 0, .4, 1);
+    animation-iteration-count: infinite;
+  }
+  .hilo[data-hilo='vivo'] .renglones { animation-name: reunir; }
+  .hilo[data-hilo='vivo'] .cristal { animation-name: prensar; }
+  .reflejo { animation-name: encender; }
+  /* La luz todavía viaja cuando empieza a cerrarse el ciclo. */
+  .salida { animation-name: seguir; animation-delay: -1.44s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hilo .salida { display: none; }
+}
+@keyframes reunir {
+  0%, 100% { transform: translateX(0); opacity: 1; }
+  6% { transform: translateX(-.6px) scale(1, 1.1); }
+  40% { transform: translateX(11px) scale(.52, .08); opacity: 1; }
+  45% { transform: translateX(12px) scale(.3, .05); opacity: 0; }
+  46% { transform: translateX(-6px) scale(.45, .65); opacity: 0; }
+  83% { transform: translateX(-1px) scale(.86, .94); opacity: .9; }
+}
+@keyframes prensar {
+  0%, 100% { transform: scale(1); }
+  17% { transform: scale(.94, 1.24); }
+  41% { transform: scale(1.07, .63); }
+  71% { transform: scale(1, 1.04); }
+}
+@keyframes encender {
+  0%, 100% { transform: scale(.65); opacity: .25; }
+  25% { transform: scale(.5); opacity: .16; }
+  43% { transform: scale(1.2, .95); opacity: .95; }
+  78% { transform: scale(.82); opacity: .34; }
+}
+@keyframes seguir {
+  0% { transform: scale(.2); opacity: 0; }
+  10% { transform: scale(.5, 1); opacity: 1; animation-timing-function: cubic-bezier(.36, .05, .68, .84); }
+  62% { transform: translateX(10px); opacity: 1; }
+  76%, 100% { transform: translateX(13px) scale(.4); opacity: 0; }
+}

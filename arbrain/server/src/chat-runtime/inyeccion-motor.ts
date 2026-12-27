@@ -1,13 +1,19 @@
 /**
  * Empuja una inyección al motor vivo de ESTE proceso (agent-server sin corredor, o el corredor).
- * Claude: la sesión persistente del pool (SDKUserMessage priority 'next'). Codex: todavía no
- * (turn/steer existe en codex-cli 0.154; ver PLAN de docs/builds/inyeccion-mitad-de-turno-2026-10-07).
+ * Claude: la sesión persistente del pool (SDKUserMessage priority 'next'). Codex no pasa
+ * por aquí: confirma de forma asíncrona (`canalEnMotor`). Antigravity no tiene canal: siempre false.
  * false = no entró; el supervisor la deja pendiente y al cerrar el turno sale como turno normal.
  */
 import { isCodexAccount } from '../codex-agent.js'
 import { claudeRuntimePool } from './claude-pool.js'
+import { canalCodex, type CanalConfirmado } from './codex-indicaciones.js'
 import type { Injection } from './inyecciones.js'
-import type { TurnIdentity } from './journal.js'
+import type { TurnIdentity, TurnRecord } from './journal.js'
+
+/** undefined = este motor no usa canal confirmado (va por `inyectarEnMotor`); null = Codex sin turno que la reciba ahora. */
+export function canalEnMotor(turn: TurnRecord): CanalConfirmado | null | undefined {
+  return isCodexAccount(turn.account) ? canalCodex(turn) : undefined
+}
 
 export function inyectarEnMotor(turn: TurnIdentity, injection: Injection): boolean {
   if (isCodexAccount(turn.account)) return false

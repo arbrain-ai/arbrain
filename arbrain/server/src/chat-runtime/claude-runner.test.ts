@@ -33,6 +33,25 @@ describe('durable Claude runner uses persistent transport', () => {
     expect(f.open).toHaveBeenCalledOnce(); expect(f.query).not.toHaveBeenCalled()
     expect(f.release).toHaveBeenCalledTimes(2)
   })
+  it('entre dos turnos reales solo modelo y esfuerzo pasan en vivo; permisos, fast o identidad exigen proceso nuevo', async () => {
+    const { liveSelection } = await vi.importActual<typeof import('./claude-pool.js')>('./claude-pool.js')
+    const base = { account: 'default', requestedModel: 'opus', model: 'claude-opus-5-6', effort: 'max' as 'max' | 'medium', fast: false, ultracode: false, adaptiveThinking: true, observedAt: 'synthetic', source: 'user' }
+    // Las opciones que agent.ts entrega de verdad, sin lo que el pool aparta de la firma.
+    const opciones = async (cambio: Partial<typeof base> = {}, conversationId = 'chat') => {
+      f.open.mockClear()
+      await collect(runAgentStream('synthetic', 'native', undefined, undefined, undefined, 'web', false, undefined, undefined, undefined, { scope: { ...scope, conversationId }, onBackground: () => {}, selection: { ...base, ...cambio } }))
+      const { canUseTool: _c, abortController: _a, resume: _r, ...configuracion } = f.open.mock.calls[0][1]
+      return configuracion as Record<string, unknown>
+    }
+    const antes = await opciones()
+    expect(liveSelection(antes, await opciones({ effort: 'medium' }))).toEqual({ model: 'claude-opus-5-6', effort: 'medium' })
+    expect(liveSelection(antes, await opciones({ model: 'claude-sonnet-5-5' }))).toEqual({ model: 'claude-sonnet-5-5', effort: 'max' })
+    expect(liveSelection(antes, await opciones({ fast: true }))).toBeUndefined()
+    expect(liveSelection(antes, await opciones({}, 'otra-conversacion'))).toBeUndefined()
+    for (const cambio of [{ permissionMode: 'plan' }, { allowDangerouslySkipPermissions: 'otro' }, { disallowedTools: ['Bash'] }, { cwd: '/otra' }, { env: { CLAUDE_CONFIG_DIR: '/otra-cuenta' } }, { mcpServers: {} }, { resumeSessionAt: 'x', forkSession: true }]) {
+      expect(liveSelection(antes, { ...antes, effort: 'medium', ...cambio })).toBeUndefined()
+    }
+  })
   it('binds confirmed UUID, projects scoped usage and releases only the observation lease', async () => {
     const events = await run()
     expect(f.query).not.toHaveBeenCalled()

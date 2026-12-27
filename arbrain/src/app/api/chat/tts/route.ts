@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasRole } from '@/lib/auth-utils'
 import { getClaudeclawUrl, CLAUDECLAW_TOKEN } from '@/lib/claudeclaw'
-import { markdownHablable } from '@/features/chat/lib/lector-filtro'
+import { vozChat } from '@/features/chat/lib/formulas-voz'
 import { requireChatPrincipal, chatAccessResponse } from '@/lib/chat-access'
 import { esEdicionCliente } from '@/lib/edicion'
 import { urlDaemonCliente } from '@/lib/claudeclaw'
@@ -16,14 +16,14 @@ import { tr } from '@/shared/i18n'
 // 175/306: la voz `levy` de voz-agentes habla a 306 ppm (1.75x); el lector la pide a 1x.
 const LECTOR_SPEED = 175 / 306
 
-// Velocidades del lector (VELOCIDADES de chat-speech.ts, de 1x a 2x en cuartos; voz-agentes topa en TEMPO_MAX = 3).
+// Velocidades del lector (VELOCIDADES de chat-speech.ts, de 0.75× a 3× en cuartos; voz-agentes topa en TEMPO_MAX = 3).
 function tempoLector(v: unknown): number {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(1, v)) : 1
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(3, Math.max(0.75, v)) : 1
 }
 
 // Fuentes, tablas y URLs sueltas no se oyen: la misma regla que el lector de la barra.
 function cleanTextForTts(text: string) {
-  return markdownHablable(text)
+  return vozChat(text)
     .replace(/```[\s\S]*?```/g, 'código')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')

@@ -37,6 +37,18 @@ describe('native turn lifecycle', () => {
     expect(f.parameters[0]).toMatchObject({ serviceTierForTurn: 'default' })
     expect(f.parameters[0]).not.toHaveProperty('serviceTier')
   })
+  it('F4b (R-F4): additionalContext viaja tal cual en turn/start; sin él, el campo no se manda (Codex conserva el conjunto)', async () => {
+    const f = fixture(async () => ({ turn: { id: 'turn', status: 'completed' } }))
+    const contexto = { arbrain_semilla: { kind: 'untrusted' as const, name: 'arbrain_semilla_externa', value: '  │ externo' } }
+    for await (const _event of executeCodexTurn(f.client, { threadId: 'thread', input: [], additionalContext: contexto })) { /* drain */ }
+    expect(f.parameters[0]).toMatchObject({ additionalContext: contexto })
+    const g = fixture(async () => ({ turn: { id: 'turn', status: 'completed' } }))
+    for await (const _event of executeCodexTurn(g.client, { threadId: 'thread', input: [], additionalContext: {} })) { /* drain */ }
+    expect(g.parameters[0]).toMatchObject({ additionalContext: {} })
+    const h = fixture(async () => ({ turn: { id: 'turn', status: 'completed' } }))
+    for await (const _event of executeCodexTurn(h.client, { threadId: 'thread', input: [] })) { /* drain */ }
+    expect(h.parameters[0]).not.toHaveProperty('additionalContext')
+  })
   it('captures deltas and completion emitted before the start response', async () => {
     const f = fixture(async notify => {
       notify({ method: 'item/agentMessage/delta', params: { threadId: 'thread', turnId: 'turn', itemId: 'message', delta: 'early' } })

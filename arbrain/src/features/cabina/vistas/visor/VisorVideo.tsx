@@ -307,7 +307,27 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
     if (modoRef.current === 'ventana') salirVentana()
     else if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined)
   }
+  // El navegador emite dos click antes de dblclick. Si pausamos en el primero,
+  // el botón central puede quedarse con el segundo y cortar el gesto.
+  const clicPendiente = useRef<number | null>(null)
+  const cancelarClic = useCallback(() => {
+    if (clicPendiente.current != null) window.clearTimeout(clicPendiente.current)
+    clicPendiente.current = null
+  }, [])
+  useEffect(() => cancelarClic, [a, clave, cancelarClic])
+  const clicVideo = (e: React.MouseEvent<HTMLVideoElement>, i: number) => {
+    raiz.current?.focus({ preventScroll: true })
+    cancelarClic()
+    if (i !== a || e.detail > 1) return
+    if (e.detail === 0) return alternar()
+    const el = e.currentTarget, pausado = el.paused
+    clicPendiente.current = window.setTimeout(() => {
+      clicPendiente.current = null
+      if (el.isConnected && el === maestro() && el.paused === pausado) alternar()
+    }, 320)
+  }
   const alternarPantalla = async () => {
+    cancelarClic()
     const el = raiz.current, m = maestro() as VideoWebkit | null
     if (!el || !m) return
     if (modoRef.current) return salirPantalla()
@@ -330,12 +350,13 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
   }
   useEffect(() => {
     const al = () => {
+      cancelarClic()
       const dentro = document.fullscreenElement === raiz.current
       setModo(m => dentro ? 'elemento' : m === 'elemento' ? null : m)
       enUso(dentro || modoRef.current === 'ventana')
     }
     document.addEventListener('fullscreenchange', al); return () => document.removeEventListener('fullscreenchange', al)
-  }, [])
+  }, [cancelarClic])
   // La nativa del teléfono avisa en el <video>: al salir, el mismo elemento sigue en su segundo.
   useEffect(() => {
     const m = maestro() as VideoWebkit | null; if (!m) return
@@ -365,6 +386,7 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
 
   // ── Teclado (Espacio lo reparte espacio.ts: es de este visor si es el último que se tocó a la vista) ──
   const alTeclado = (e: React.KeyboardEvent) => {
+    cancelarClic()
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if ((e.target as HTMLElement).closest('textarea, select, input')) return
     if (pantalla) despertar()
@@ -410,7 +432,7 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
     window.addEventListener('keydown', oir, true)
     return () => window.removeEventListener('keydown', oir, true)
   }, [pantalla])
-  const alEspacio = useRef(() => {}); alEspacio.current = () => { if (pantalla) despertar(); alternar() }
+  const alEspacio = useRef(() => {}); alEspacio.current = () => { cancelarClic(); if (pantalla) despertar(); alternar() }
   const espacio = useRef<VisorConEspacio | null>(null)
   useEffect(() => {
     const yo: VisorConEspacio = { raiz: () => raiz.current, alternar: () => alEspacio.current(), tocado: Date.now() }
@@ -454,9 +476,9 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
   const sobre = { onPointerEnter: () => { sobreMando.current = true }, onPointerLeave: () => { sobreMando.current = false } }
   const Reproducir = reproduciendo ? Pause : Play
 
-  return <div ref={raiz} className={v.video} data-grande={grande || undefined} data-llenar={llenar || undefined} data-pantalla={pantalla || undefined} data-quieto={mandoOculto || undefined}
+  return <div ref={raiz} className={v.video} data-visor-video data-grande={grande || undefined} data-llenar={llenar || undefined} data-pantalla={pantalla || undefined} data-quieto={mandoOculto || undefined}
     tabIndex={0} onKeyDown={alTeclado} role="group" aria-label={tr('Video {archivo}', { archivo: actual.archivo })}
-    onPointerMove={pantalla ? despertar : undefined} onFocus={tocar} onPointerDownCapture={e => { tocar(); focoAlTocar(e); if (pantalla) despertar() }}>
+    onPointerMove={pantalla ? despertar : undefined} onFocus={tocar} onPointerDownCapture={e => { tocar(); focoAlTocar(e); cancelarClic(); if (pantalla) despertar() }}>
     {!pantalla && fallidas.map(f => <p key={f.ruta} className={v.aviso}>{f.archivo}: {tr(f.error ?? '')}</p>)}
     {lista.length > 1 && <div className={v.versiones} role="tablist" aria-label={tr('Versiones')} {...sobre}>
       {lista.map((x, i) => <button key={x.ruta} type="button" role="tab" aria-selected={i === a} data-derecha={comparando && i === b || undefined}
@@ -477,7 +499,7 @@ export function VisorVideo({ versiones, tiempoInicial, grande, llenar, clave, al
               onPlaying={() => { if (i === a) alTerminarEspera() }} onCanPlay={() => { if (i === a) alTerminarEspera() }}
               onError={e => { if (i === a) alFallar(e.currentTarget) }}
               onPlay={() => i === a && setReproduciendo(true)} onPause={() => i === a && setReproduciendo(false)} onEnded={() => pausar()}
-              onClick={() => { raiz.current?.focus({ preventScroll: true }); if (i === a) alternar() }} onDoubleClick={() => void alternarPantalla()} />
+              onClick={e => clicVideo(e, i)} onDoubleClick={() => void alternarPantalla()} />
           </div>
         </figure>
       })}

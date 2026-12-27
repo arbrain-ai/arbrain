@@ -22,9 +22,11 @@ import { trNodos } from '@/shared/i18n'
  * - Lo que la abre desde fuera (`abrirSenal`: el aviso «N te esperan», un push) la abre SOLO esta vez: plegarla la deja como estaba y
  *   no se guarda (4 nov 2026, 19:31: el aviso la dejaba abierta para siempre y en el teléfono tapaba la línea del tiempo).
  * - Sin detalle no hay toggle (antes la Semana vacía tenía un chevron que «no muestra nada»): el título se lee entero en su línea.
+ * - Angosta (panel y teléfono, 22 dic 2026, el dueño: «el título debería cubrir todo… separarlo en dos renglones: Hoy y el título, y abajo
+ *   las tareas»): arriba la escala y el título, hasta dos líneas; abajo «0 de 3 · 2 te esperan». Ancha, la cuenta va a la derecha.
  * - La temporada/monk mode vive solo en la vista H (25 oct 2026, 08:10).
  * - `encima` (16 nov 2026, Daniel con el Día fijado junto al chat: «este toggle en lugar de mandar para abajo, que sea como una pestaña
- *   que se sobrepone al dar clic»): la franja es SIEMPRE una línea y su detalle se abre como una pestaña flotante encima de lo que sigue
+ *   que se sobrepone al dar clic»): la franja no crece al abrirse y su detalle se abre como una pestaña flotante encima de lo que sigue
  *   (la línea del día no se mueve). Se cierra con clic fuera o Esc, nace plegada cada vez y no se guarda en el dispositivo.
  */
 export function FranjaPlan({ rotulo, titulo, vacio, cuenta, habitos, detalle, aviso, abrirSenal = 0, clave = 'arbrain.calendario.franja-abierta', abiertaInicial = false, recordar = true, encima = false }: {
@@ -100,8 +102,13 @@ export function FranjaPlan({ rotulo, titulo, vacio, cuenta, habitos, detalle, av
     document.addEventListener('pointerdown', fuera, true); document.addEventListener('keydown', tecla, true)
     return () => { document.removeEventListener('pointerdown', fuera, true); document.removeEventListener('keydown', tecla, true) }
   }, [flotando])
-  const linea = <span className={s.seg} data-objetivo><span className={s.rotulo}>{rotulo}</span>
+  const texto = useRef<HTMLSpanElement>(null)
+  // Dos renglones bastan casi siempre; si el título es más largo, la pestaña flotante lo dice entero (y solo entonces, para no repetirlo).
+  const [cortado, setCortado] = useState(false)
+  useLayoutEffect(() => { const el = texto.current; if (flotando && el) setCortado(el.scrollHeight > el.clientHeight + 1) }, [flotando, titulo])
+  const linea = <span ref={texto} className={s.seg} data-objetivo><span className={s.rotulo}>{rotulo}</span>{' '}
     {titulo ? <span className={s.titulo}>{titulo}</span> : <span className={s.vacio}>{tr(vacio)}</span>}</span>
+  const conCasillas = habitos && habitos.dia <= today
 
   return <section ref={raiz} className={s.franja} data-abierta={(abierta && !encima) || undefined} data-encima={encima || undefined} data-flotando={flotando || undefined}
     data-sin-detalle={(!conDetalle && !encima) || undefined} data-vacio={!titulo || undefined}
@@ -110,13 +117,15 @@ export function FranjaPlan({ rotulo, titulo, vacio, cuenta, habitos, detalle, av
       {conDetalle ? <button className={s.resumen} onClick={alternar} aria-expanded={abierta} aria-haspopup={encima ? 'dialog' : undefined}
         title={abierta ? (encima ? tr('Cerrar (Esc)') : tr('Plegar a una línea')) : encima ? tr('Ver el objetivo y las tareas de hoy') : tr('Ver el objetivo completo')}>{linea}</button>
         : <div className={s.resumen}>{linea}</div>}
-      {cuenta && cuenta.n > 0 && <span className={s.cuenta}>{trNodos('{k} de {n}', { k: <b>{cuenta.k}</b>, n: cuenta.n })}</span>}
-      {aviso}
-      {habitos && habitos.dia <= today && <Casillas {...habitos} />}
+      <div className={s.meta}>
+        {cuenta && cuenta.n > 0 && <span className={s.cuenta}>{trNodos('{k} de {n}', { k: <b>{cuenta.k}</b>, n: cuenta.n })}</span>}
+        {aviso}
+        {conCasillas && <Casillas {...habitos} />}
+      </div>
       {conDetalle && <button className={s.chevron} onClick={alternar} aria-expanded={abierta} aria-label={abierta ? tr('Plegar el objetivo') : tr('Abrir el objetivo')}><ChevronDown size={15} aria-hidden /></button>}
     </div>
     {abierta && (encima ? <div className={s.flotante} role="dialog" aria-label={tr('Objetivo y tareas del día')} data-franja-flotante style={tope ? { maxHeight: tope } : undefined}>
-      {titulo && <p className={s.tituloEntero}>{titulo}</p>}
+      {titulo && cortado && <p className={s.tituloEntero}>{titulo}</p>}
       <div className={s.detalle}>{detalle}</div>
     </div> : <div className={s.detalle}>{detalle}</div>)}
   </section>

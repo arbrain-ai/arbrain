@@ -28,7 +28,9 @@ process.env.ARBRAIN_DOC_SECRET ??= 'arnes-visor-descarga-0123456789abcdef'
 const ESBUILD = process.env.ESBUILD ?? execFileSync('sh', ['-c', 'ls ~/.npm/_npx/*/node_modules/.bin/esbuild | head -1']).toString().trim()
 const PW = process.env.PLAYWRIGHT_CORE ?? execFileSync('sh', ['-c', `for d in ~/.npm/_npx/*/node_modules/playwright-core; do r=$(node -e "console.log(require('$d/browsers.json').browsers.find(b=>b.name==='webkit').revision)"); [ -d ~/Library/Caches/ms-playwright/webkit-$r ] && echo $d && break; done`]).toString().trim()
 const { webkit, devices } = createRequire(import.meta.url)(PW)
-const dist = mkdtempSync(join(tmpdir(), 'visor-descarga-e2e-'))
+// El servidor compilado deja React y los demás paquetes externos. Node debe poder resolverlos.
+const cache = join(raiz, 'node_modules/.cache'); mkdirSync(cache, { recursive: true })
+const dist = mkdtempSync(join(cache, 'visor-descarga-e2e-'))
 const dormir = ms => new Promise(r => setTimeout(r, ms))
 const log = (...a) => console.log('·', ...a)
 const mb = n => `${(n / 1048576).toFixed(1)} MB`
@@ -174,6 +176,17 @@ for (const [nombre, caso] of Object.entries(CASOS)) {
     const boton = page.locator('a[data-descargar]').first()
     await boton.waitFor({ timeout: 30_000 }).catch(async e => { console.log('SIN BOTÓN', tipo, (await page.locator('body').innerText()).slice(0, 600), errores); throw e })
     await dormir(tipo === 'video' || tipo === 'audio' ? 1500 : 600)
+    if (tipo === 'video' && caso.modo === 'panel') {
+      for (const tam of [{ width: 390, height: 610 }, { width: 1280, height: 860 }]) {
+        await page.setViewportSize(tam)
+        await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))))
+        const panel = await page.locator('[data-fijada]').first().boundingBox()
+        const video = await page.locator('[data-visor-video] video').first().boundingBox()
+        const mando = await boton.boundingBox()
+        assert.ok(panel && video && mando && Math.abs(panel.x - video.x) <= 1 && Math.abs(panel.width - video.width) <= 1 && Math.abs(panel.y - video.y) <= 1, 'video a ras del panel ' + JSON.stringify({panel,video}))
+        assert.ok(video.height >= panel.height - 130 && mando.y >= video.y + video.height && mando.y + mando.height <= panel.y + panel.height + 1, 'sin hueco ni controles fuera ' + JSON.stringify({panel,video,mando}))
+      }
+    }
     const caja = await boton.boundingBox()
     assert.ok(caja && caja.width >= 24 && caja.height >= 24, `${nombre}/${tipo}: el botón se ve (${JSON.stringify(caja)})`)
     assert.ok(caja.x >= 0 && caja.x + caja.width <= (caso.ctx.viewport?.width ?? 390) + 1, `${nombre}/${tipo}: cabe en el ancho`)

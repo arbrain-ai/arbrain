@@ -11,18 +11,27 @@
  *
  * Preguntas al coordinador (5 oct 2026, Daniel: «un subagente no debería esperar instrucciones mías sino del
  * agente coordinador»). Cuando un subagente lanzado por Levy se detiene en una pregunta (su caja con «…?»,
- * un AskUserQuestion o un permiso), el aviso va PRIMERO a la conversación que lo lanzó, con la pregunta
- * textual: Levy la contesta con retomar o, si necesita a Daniel, se la pregunta en el chat. «Espera tu
- * decisión» (y la campana) solo se encienden si nadie la atiende en ARBRAIN_PREGUNTA_ESCALA_MIN (10 por
- * defecto) o si su conversación de origen ya no existe.
+ * un AskUserQuestion o un permiso), va a la conversación que lo lanzó, con la pregunta textual: Levy la contesta
+ * con retomar y, si la decisión es de la persona, se la pregunta ahí, en el chat. Nada la sube solo a la persona
+ * (23 dic 2026; antes iba a su campana a los 10 min, o al momento si el encargo no traía a quién volver, y ahí se quedaba
+ * aunque ya estuviera contestada):
+ *   · en silencio (`avisar:false`): el silencio calla el cierre, no lo que lo detiene. La pregunta llega, una vez;
+ *   · sin conversación: se busca quién conduce hoy la de su `origen`. Si no aparece, queda `sinCoordinador`: se ve en el
+ *     Taller, Levy la recibe al abrir su siguiente conversación y quien lo retome se queda con él (`adoptar`);
+ *   · sin contestar: sigue abierta, sin otro aviso; se le recuerda en su siguiente turno (`preguntasPendientes`).
  *
  * Sin pantalla (6 oct 2026): el subagente es un proceso propio (`./sin-pantalla.ts`), no una PTY del motor. Su fin
  * no se adivina por «30 s quieto»: es su proceso saliendo (marca de salida en su bitácora, con su código). Se observa
  * aunque el motor esté apagado, y al terminar un turno con mensajes en cola, la cola se entrega en vez de avisar.
+ *
+ * Codex (23 dic 2026): vuelve igual que en Claude, sin pedirlo. Entre el 20 y el 23 dic el default fue el silencio salvo
+ * `avisar:true`, un campo que el hilo solo ofrecía si había nacido de cierto tipo de turno: nadie lo pedía y nada volvía.
+ * Callar es explícito (`sinAviso`). Lo que quedó marcado en esos días se trata en `Relevos.heredado`. Aquí se decide QUÉ se
+ * avisa; cuándo sale, junto con qué y qué pasa si el motor no lo recibe lo decide `chat-runtime/despertadores.ts`.
  */
 import { DUENO, DUENO_M } from '../dueno.js'
 import { VEREDICTO_EN_PALABRAS, extraerDoD, juezActivo, juzgar, type Juicio } from './juez.js'
-import { anotar, estadoDe, leerRegistro, preguntaPendiente, rescatarHuerfanos, dialogoAbierto, tachar, type PreguntaAbierta, type Subagente, type SubagenteOrigen } from './cuerpo.js'
+import { SIN_PREGUNTA, anotar, estadoDe, leerRegistro, preguntaPendiente, rescatarHuerfanos, dialogoAbierto, tachar, type PreguntaAbierta, type Subagente, type SubagenteOrigen } from './cuerpo.js'
 
 export interface Observacion {
   /** ¿Sigue su terminal en el motor? */
@@ -30,6 +39,7 @@ export interface Observacion {
   trabajando: boolean
   /** ms de la última actividad de su conversación (transcript). */
   ultimaActividad: number | null
+  detenido?: boolean
   ultimaRespuesta: string | null
   pregunta: string | null
   /** Error con el que cerró su último mensaje (API, límite, crash del CLI), si lo hubo. */
@@ -55,6 +65,16 @@ export const QUIETO_MS = () => Number(process.env.ARBRAIN_AVISO_SUBAGENTE_QUIETO
 
 export type Decision = { avisar: false } | { avisar: true; texto: string; cambio: Partial<Subagente> }
 
+/** ¿El cierre de este turno todavía no se le dice a su conversación? */
+const cierrePorAvisar = (sub: Subagente, obs: Observacion) => sub.entrega === 'entregado' && !obs.trabajando && obs.ultimaActividad != null && !!obs.ultimaRespuesta
+  && !(sub.avisadoHasta != null && obs.ultimaActividad <= sub.avisadoHasta)
+
+/** Cómo se contesta una pregunta, igual si viaja con el cierre o sola. */
+const comoContestar = (id: number, dialogo = false) => [
+  dialogo ? `Contéstala con retomar {agenteId:${id}, texto:"<número de la opción>"} (un texto libre cierra el diálogo y le llega como mensaje).` : `Contéstala con retomar {agenteId:${id}, texto:"…"}.`,
+  `Es tuya y nadie más la recibe: sigue abierta hasta que la contestes o lo cierres. Si la decisión es de ${DUENO}, pregúntasela aquí y contesta con retomar cuando responda. Un permiso que ${DUENO} no ha dado no lo des tú.`,
+].join(' ')
+
 /** Regla pura: ¿hay que despertar a la conversación que lanzó a este subagente? */
 export function decidirAviso(sub: Subagente, obs: Observacion, ahora: number, quietoMs = QUIETO_MS()): Decision {
   const no = { avisar: false } as const
@@ -73,23 +93,18 @@ export function decidirAviso(sub: Subagente, obs: Observacion, ahora: number, qu
       'Lee su conversación en disco o mira la vista «trabajos» y ciérralo con cerrar para que no ocupe el tope.',
     ].join('\n') }
   }
-  if (sub.entrega !== 'entregado' || obs.trabajando || obs.ultimaActividad == null || !obs.ultimaRespuesta) return no
-  if (ahora - obs.ultimaActividad < quietoMs) return no
-  if (sub.avisadoHasta != null && obs.ultimaActividad <= sub.avisadoHasta) return no
-  const respuesta = tachar(obs.ultimaRespuesta.trim())
+  if (!cierrePorAvisar(sub, obs) || ahora - obs.ultimaActividad! < quietoMs) return no
+  const respuesta = tachar(obs.ultimaRespuesta!.trim())
   const estado: EstadoFinal = obs.error ? 'falló' : 'terminó'
   const por = obs.error ? `su último turno cerró con error: ${tachar(obs.error).slice(0, 200)}${obs.motivo ? ` (${obs.motivo})` : ''}` : obs.motivo ? `${obs.motivo}${obs.pregunta ? ', con una pregunta' : ''}` : obs.pregunta ? 'quieto en su caja con una pregunta' : 'quieto en su caja tras responder'
-  return { avisar: true, cambio: { avisadoHasta: obs.ultimaActividad }, texto: [
+  return { avisar: true, cambio: { avisadoHasta: obs.ultimaActividad! }, texto: [
     cabecera(estado, por), encargo,
-    obs.pregunta ? `Dejó una pregunta para ti (no para ${DUENO}): «${tachar(obs.pregunta)}». Si puedes decidirlo, respóndela con retomar; si necesitas a ${DUENO}, pregúntaselo aquí en el chat y luego contesta con retomar. Si nadie la atiende en ${Math.round(ESCALA_MS() / 60_000)} min, sube a ${DUENO}.` : null,
+    obs.pregunta ? `Dejó una pregunta para ti (no para ${DUENO}): «${tachar(obs.pregunta)}». ${comoContestar(sub.id)}` : null,
     `Su última respuesta${respuesta.length > 1500 ? ' (recortada)' : ''}:`,
     respuesta.length > 1500 ? respuesta.slice(0, 1500) + '…' : respuesta,
     'Si ya cumplió, ciérralo con cerrar; si falta algo, retomar. Puedes mostrarlo con mostrar {vista:"trabajos", agenteId}.',
   ].filter(Boolean).join('\n') }
 }
-
-/** Minutos que Levy tiene para atender la pregunta de un subagente antes de que suba a Daniel. */
-export const ESCALA_MS = () => (Number(process.env.ARBRAIN_PREGUNTA_ESCALA_MIN) || 10) * 60_000
 
 /** La pregunta abierta que se ve AHORA, o null. Un diálogo manda sobre la última frase con «?». */
 export function preguntaActual(obs: Observacion): Omit<PreguntaAbierta, 'desde'> | null {
@@ -102,54 +117,77 @@ export function preguntaActual(obs: Observacion): Omit<PreguntaAbierta, 'desde'>
   return null
 }
 
-export type DecisionPregunta = { cambio?: Partial<Subagente>; coordinador?: string; dueno?: { motivo: string; texto: string } }
+export interface DecisionPregunta {
+  cambio?: Partial<Subagente>
+  /** Lo que se le dice ahora a su conversación. Sin él, la pregunta viaja en el aviso de cierre o ya la tiene. */
+  aviso?: string
+}
+
+/** La versión anterior no anotaba si ya se la había dicho a Levy: solo subía sin decírselo lo que no traía a quién volver. */
+const sabida = (sub: Subagente, p: PreguntaAbierta) => p.avisada !== undefined ? p.avisada : /^(Se lanzó sin|No se sabe|La conversación)/.test(sub.escaladoPor ?? '') ? null : p.desde
 
 /**
- * Regla pura de la ruta de preguntas. La pregunta de caja («¿uso A o B?») ya viaja en el aviso de fin de turno
- * (decidirAviso); aquí se avisa el DIÁLOGO (el agente no queda «quieto tras responder»: queda detenido) y se
- * decide cuándo sube a Daniel. Una pregunta que desaparece (Levy contestó) borra la marca y la escalada.
+ * Regla pura de la ruta de preguntas. La de caja («¿uso A o B?») viaja en el aviso de fin de turno (decidirAviso) y ese aviso
+ * la da por dicha; aquí se avisa la que no tiene cierre que la lleve: un DIÁLOGO (el agente no queda «quieto tras responder»:
+ * queda detenido), una en silencio, o la de un encargo que acaba de encontrar conversación. Cada pregunta se dice una vez.
  */
-export function decidirPregunta(sub: Subagente, obs: Observacion, ahora: number, o: { origenExiste: boolean; escalaMs?: number }): DecisionPregunta {
+export function decidirPregunta(sub: Subagente, obs: Observacion, ahora: number, o: { sinCoordinador?: string; callado?: boolean } = {}): DecisionPregunta {
   if (!vigilable(sub)) return {}
   const actual = preguntaActual(obs)
-  if (!actual) return sub.pregunta || sub.escalado ? { cambio: { pregunta: undefined, escalado: undefined, escaladoPor: undefined } } : {}
-  const escalaMs = o.escalaMs ?? ESCALA_MS()
-  const escalaMin = escalaMs < 60_000 ? `${Math.round(escalaMs / 1000)} s` : `${Math.round(escalaMs / 60_000)} min`
-  const quien = `Subagente «${sub.nombre}» (agenteId ${sub.id}, ${sub.harness})`
-  const paraDueno = (motivo: string) => ({ motivo, texto: `${quien} pregunta: «${actual.texto}». ${motivo}. Contéstale desde el Taller o pídele a Levy que lo haga.` })
-  if (sub.pregunta?.firma !== actual.firma) {
-    const pregunta: PreguntaAbierta = { ...actual, desde: ahora }
-    const sinCoordinador = !sub.avisarA ? 'No se sabe qué conversación de Levy lo lanzó' : !o.origenExiste ? 'La conversación de Levy que lo lanzó ya no existe' : null
-    if (sinCoordinador) return { cambio: { pregunta, escalado: new Date(ahora).toISOString(), escaladoPor: sinCoordinador }, dueno: paraDueno(sinCoordinador) }
-    // La pregunta de caja viaja en el aviso de fin de turno; solo si ese aviso ya no saldrá (actividad ya avisada,
-    // p. ej. un rescatado) se avisa aquí.
-    const yaAvisada = actual.tipo === 'pregunta' && sub.avisadoHasta != null && obs.ultimaActividad != null && obs.ultimaActividad <= sub.avisadoHasta
-    const coordinador = actual.tipo === 'dialogo' || yaAvisada ? [
-      actual.tipo === 'dialogo' ? `${quien} · estado: DETENIDO EN UN DIÁLOGO · espera una elección para seguir.` : `${quien} · estado: QUIETO CON UNA PREGUNTA PARA TI.`,
-      `Encargo: «${sub.encargo.length > 300 ? sub.encargo.slice(0, 299) + '…' : sub.encargo}» · cwd ${sub.cwd}.`,
-      `Pregunta textual (es para ti, no para ${DUENO}): «${actual.texto}».`,
-      `${actual.tipo === 'dialogo' ? `Si puedes decidirlo, contesta con retomar {agenteId:${sub.id}, texto:"<número de la opción>"} (un texto libre cierra el diálogo y le llega como mensaje).` : `Si puedes decidirlo, contesta con retomar {agenteId:${sub.id}, texto:"…"}.`} Si necesitas a ${DUENO}, pregúntaselo aquí en el chat y luego contesta con retomar. Si nadie la atiende en ${escalaMin}, sube a ${DUENO} como «Espera tu decisión».`,
-    ].join('\n') : undefined
-    return { cambio: { pregunta, escalado: undefined, escaladoPor: undefined }, ...(coordinador ? { coordinador } : {}) }
-  }
-  if (!sub.escalado && ahora - sub.pregunta.desde >= (o.escalaMs ?? ESCALA_MS())) {
-    const motivo = `Levy no la atendió en ${escalaMin}`
-    return { cambio: { escalado: new Date(ahora).toISOString(), escaladoPor: motivo }, dueno: paraDueno(motivo) }
-  }
-  return {}
+  if (!actual) return sub.pregunta || sub.sinCoordinador || sub.escalado ? { cambio: SIN_PREGUNTA } : {}
+  const previa = sub.pregunta?.firma === actual.firma ? sub.pregunta : undefined
+  const pregunta: PreguntaAbierta = { ...actual, desde: previa?.desde ?? ahora, avisada: previa ? sabida(sub, previa) : null }
+  const alDia = previa?.avisada !== undefined && !sub.escalado && sub.sinCoordinador === o.sinCoordinador
+  if (o.sinCoordinador) return alDia ? {} : { cambio: { ...SIN_PREGUNTA, pregunta: { ...pregunta, avisada: null }, sinCoordinador: o.sinCoordinador } }
+  if (pregunta.avisada != null || (actual.tipo === 'pregunta' && !o.callado && cierrePorAvisar(sub, obs))) return alDia ? {} : { cambio: { ...SIN_PREGUNTA, pregunta } }
+  return { cambio: { ...SIN_PREGUNTA, pregunta: { ...pregunta, avisada: ahora } }, aviso: [
+    `Subagente «${sub.nombre}» (agenteId ${sub.id}, ${sub.harness}) · estado: ${actual.tipo === 'dialogo' ? 'DETENIDO EN UN DIÁLOGO · espera una elección para seguir.' : 'QUIETO CON UNA PREGUNTA PARA TI.'}`,
+    `Encargo: «${sub.encargo.length > 300 ? sub.encargo.slice(0, 299) + '…' : sub.encargo}» · cwd ${sub.cwd}.`,
+    `Pregunta textual (es para ti, no para ${DUENO}): «${actual.texto}».`,
+    comoContestar(sub.id, actual.tipo === 'dialogo'),
+    o.callado ? 'Lo lanzaste sin aviso y su cierre sigue sin volver: esto te llega solo porque no puede seguir sin tu respuesta.' : null,
+  ].filter(Boolean).join('\n') }
+}
+
+/** Lo que Levy tuvo tiempo de contestar y sigue abierto. */
+const RECUERDO_MS = 10 * 60_000
+const sinPrefijo = (id: string) => id.replace(/^sdk:/, '')
+
+/**
+ * Las preguntas de subagentes que Levy no ha contestado, para el turno que empieza en esa conversación: las suyas y, si
+ * estrena conversación con el dueño (`huerfanas`), las que no tienen ninguna. Es un recordatorio, no un aviso: viaja en un
+ * turno que ya iba a correr y no despierta a nadie.
+ */
+export const preguntasPendientes = (registro: Subagente[], turno: { owner: string; conversationId: string }, ahora: number, huerfanas = false): Subagente[] =>
+  registro.filter(s => s.pregunta && !s.cerrado && (s.sinCoordinador ? huerfanas
+    : s.avisarA?.owner === turno.owner && sinPrefijo(s.avisarA.conversationId) === sinPrefijo(turno.conversationId) && ahora - s.pregunta.desde >= RECUERDO_MS))
+
+export function bloquePreguntas(l: Subagente[], ahora: number): string | null {
+  if (!l.length) return null
+  const hace = (ms: number) => ms < 3_600_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} días`
+  return [
+    `[PREGUNTAS DE TUS SUBAGENTES SIN CONTESTAR · contexto automático; ${DUENO} no lo pidió]`,
+    ...l.slice(0, 8).map(s => `- «${s.nombre}» (agenteId ${s.id}), hace ${hace(ahora - s.pregunta!.desde)}${s.sinCoordinador ? ', sin conversación que lo atienda' : ''}: «${s.pregunta!.texto.replace(/\s+/g, ' ').slice(0, 400)}»`),
+    ...(l.length > 8 ? [`Y ${l.length - 8} más en el Taller.`] : []),
+    `Son tuyas: atiende primero el mensaje de ${DUENO} y contéstalas con retomar, o cierra el que ya no haga falta. Si ya le preguntaste algo a ${DUENO}, puede que su mensaje sea la respuesta; no se lo repitas. Un permiso que no ha dado no lo des tú.`,
+  ].join('\n')
 }
 
 export interface PuertoAviso {
   registro(): Promise<Subagente[]>
   observar(sub: Subagente): Promise<Observacion | null>
   anotar(sub: Subagente, cambio: Partial<Subagente>): Promise<void>
-  avisar(origen: SubagenteOrigen, texto: string): void
+  /** `clave`: el turno del encargo, para retirar el aviso si alguien lo atiende antes de que salga (solo Codex). */
+  avisar(origen: SubagenteOrigen, texto: string, clave?: string): void
+  relevos?: Pick<import('../chat-runtime/relevo-codex.js').Relevos, 'espera' | 'recibir' | 'reservado' | 'delegando' | 'avisarUnaVez' | 'detener' | 'heredado'>
+  /** Un encargo que no se pudo revisar (registro a medias, disco): se anota y los demás siguen. */
+  alFallar?(sub: Subagente, error: unknown): void
   /** Sin pantalla: entrega los mensajes encolados como un turno nuevo (el proceso ya salió). */
   entregarCola?(sub: Subagente): Promise<boolean>
-  /** ¿Sigue existiendo la conversación que lo lanzó? Sin el dato se asume que sí (no se molesta a Daniel por duda). */
+  /** ¿Sigue existiendo la conversación que lo lanzó? Sin el dato se asume que sí. */
   origenExiste?(origen: SubagenteOrigen): boolean
-  /** Sube la pregunta a Daniel (campana). Sin puerto, solo queda la marca en el registro («Espera tu decisión»). */
-  escalar?(sub: Subagente, texto: string): Promise<void> | void
+  /** Quién conduce hoy la conversación de la que salió, si el encargo no guardó a quién volver. */
+  recuperar?(sub: Subagente): SubagenteOrigen | null
   /** Juez separado (27 oct 2026): veredicto del turno que terminó contra su Definición de Terminado. null = sin juez. */
   juzgar?(sub: Subagente, obs: Observacion): Promise<Juicio | null>
 }
@@ -166,37 +204,83 @@ export function lineaJuicio(j: Juicio): string {
 }
 
 /** Una pasada: devuelve cuántos avisos dejó. El aviso se escribe ANTES de marcar el registro: si
- *  el proceso muere entre medias, se repite un aviso (mejor que perderlo). */
+ *  el proceso muere entre medias, se repite un aviso (mejor que perderlo). Un encargo que falla al
+ *  revisarse no se lleva por delante el retorno de los que siguen: se reintenta en la próxima. */
 export async function revisarSubagentes(p: PuertoAviso, ahora = Date.now()): Promise<number> {
   let n = 0
   for (const sub of await p.registro()) {
     if (!vigilable(sub)) continue
-    const obs = await p.observar(sub).catch(() => null)
-    if (!obs) continue
-    if (sub.modo === 'sin-pantalla') {
-      if (obs.tokens != null && obs.tokens !== sub.tokens) { await p.anotar(sub, { tokens: obs.tokens }); sub.tokens = obs.tokens }
-      // Terminó su turno con mensajes esperando: se le entregan (turno nuevo) en vez de despertar a Levy por un
-      // resultado intermedio; el aviso llegará al terminar ese turno.
-      if (!obs.trabajando && sub.cola?.length && p.entregarCola && await p.entregarCola(sub).catch(() => false)) {
-        if (obs.ultimaActividad != null) await p.anotar(sub, { avisadoHasta: obs.ultimaActividad })
-        continue
-      }
-    }
-    const q = decidirPregunta(sub, obs, ahora, { origenExiste: !sub.avisarA || (p.origenExiste?.(sub.avisarA) ?? true) })
-    if (q.coordinador && sub.avisarA) { p.avisar(sub.avisarA, q.coordinador); n++ }
-    if (q.dueno) await Promise.resolve(p.escalar?.(sub, q.dueno.texto)).catch(() => {})
-    if (q.cambio) { await p.anotar(sub, q.cambio); Object.assign(sub, q.cambio) }
-    if (!sub.avisarA) continue
-    const d = decidirAviso(sub, obs, ahora)
-    if (!d.avisar) continue
-    // El juez nunca bloquea el cierre: si falla o tarda, el aviso sale sin veredicto.
-    const juicio = p.juzgar && pideJuicio(obs) ? await p.juzgar(sub, obs).catch(() => null) : null
-    // Lo que corrió no es lo pedido (29 oct 2026): Levy lo sabe al cerrar el turno, no solo si mira el Taller.
-    const desajuste = obs.desajuste ? `\nOjo: ${obs.desajuste} (lo reportó su CLI).` : ''
-    p.avisar(sub.avisarA, (juicio ? `${d.texto}\n${lineaJuicio(juicio)}` : d.texto) + desajuste)
-    await p.anotar(sub, juicio ? { ...d.cambio, juicio } : d.cambio)
-    n++
+    try { n += await revisarUno(p, sub, ahora) } catch (error) { p.alFallar?.(sub, error) }
   }
+  return n
+}
+
+async function revisarUno(p: PuertoAviso, sub: Subagente, ahora: number): Promise<number> {
+  const obs = await p.observar(sub).catch(() => null)
+  if (!obs) return 0
+  if (sub.modo === 'sin-pantalla') {
+    if (obs.tokens != null && obs.tokens !== sub.tokens) { await p.anotar(sub, { tokens: obs.tokens }); sub.tokens = obs.tokens }
+    // Terminó su turno con mensajes esperando: se le entregan (turno nuevo) en vez de despertar a Levy por un
+    // resultado intermedio; el aviso llegará al terminar ese turno.
+    if (!obs.trabajando && sub.cola?.length && p.entregarCola && await p.entregarCola(sub).catch(() => false)) {
+      if (obs.ultimaActividad != null) await p.anotar(sub, { avisadoHasta: obs.ultimaActividad })
+      return 0
+    }
+  }
+  const marcar = async (cambio: Partial<Subagente>) => { await p.anotar(sub, cambio); Object.assign(sub, cambio) }
+  const pregunta = preguntaActual(obs), coordinado = () => !!sub.avisarA && (p.origenExiste?.(sub.avisarA) ?? true)
+  if (!pregunta) {
+    // La que ya se contestó deja de contar en cuanto se ve, aunque su entrega vaya por otro lado (relevo, detención).
+    const { cambio } = decidirPregunta(sub, obs, ahora)
+    if (cambio) await marcar(cambio)
+  } else if (!coordinado()) {
+    // Igual que un rescatado: lo que ya había terminado no se avisa ahora; la pregunta que sigue abierta, sí.
+    const quien = p.recuperar?.(sub)
+    if (quien) await marcar({ avisarA: quien, origen: quien.conversationId, avisadoHasta: obs.ultimaActividad ?? ahora })
+  }
+  const o = sub.avisarA
+  // Lo que Levy detuvo no lo despierta: ya sabe cómo quedó.
+  if (obs.detenido) {
+    if (o?.hiloCodex) p.relevos?.detener(o,sub)
+    return 0
+  }
+  if (o?.hiloCodex && obs.turno && sub.turno != null && obs.turno !== sub.turno) return 0
+  // Un relevo reservado (compactar y retomar) se queda con esta entrega, también si su aviso ordinario ya estaba anotado y
+  // no alcanzó a salir. Si terminó antes de la reserva, la próxima pasada aún verá el fin en la bitácora.
+  if (o?.hiloCodex && p.relevos?.espera(o, sub)) {
+    const d = decidirAviso({ ...sub, avisadoHasta: undefined, avisadoFin: undefined }, obs, ahora)
+    if (!d.avisar && !obs.dialogo) return 0
+    const estado = obs.error || !obs.vivo ? 'error' : obs.pregunta || obs.dialogo ? 'pregunta' : 'lista'
+    const texto = tachar(obs.dialogo?.pregunta ?? obs.error ?? obs.pregunta ?? obs.ultimaRespuesta ?? 'Sin respuesta')
+    if (!p.relevos.recibir(o, { id: sub.id, creado: sub.creado, turno: sub.turno, actividad: obs.ultimaActividad, estado }, texto)) return 0
+    if (d.avisar) await p.anotar(sub, d.cambio)
+    return 1
+  }
+  if (o?.hiloCodex && (p.relevos?.reservado(o,sub) || p.relevos?.delegando(o))) return 0
+  // Lo que terminó antes de que el retorno fuera el default ya se vio: ni su cierre ni su pregunta se repiten ahora. De una
+  // terminal que ya no está no se sabe cuándo murió: cuenta desde que nació.
+  const cierre = !obs.vivo ? Date.parse(sub.creado) : obs.trabajando ? null : obs.ultimaActividad
+  if (o?.soloOrigen && !p.relevos?.heredado(o, sub, cierre)) return 0
+  let n = 0
+  const avisar = (texto: string, evento: unknown) => {
+    if (!o) return
+    if (o.hiloCodex && p.relevos) { if (p.relevos.avisarUnaVez(o,sub,evento,clave => p.avisar(o,texto,clave))) n++ }
+    else { p.avisar(o,texto); n++ }
+  }
+  const sinCoordinador = !pregunta ? undefined : !o ? 'No se sabe qué conversación de Levy lo lanzó' : coordinado() ? undefined : 'La conversación de Levy que lo lanzó ya no existe'
+  const q = decidirPregunta(sub, obs, ahora, { ...(sinCoordinador ? { sinCoordinador } : {}), ...(o?.sinAviso ? { callado: true } : {}) })
+  if (q.aviso) avisar(q.aviso, ['pregunta',pregunta?.firma])
+  if (q.cambio) await marcar(q.cambio)
+  if (!o || o.sinAviso || sub.sinCoordinador || (o.hiloCodex && obs.dialogo)) return n
+  const d = decidirAviso(sub, obs, ahora)
+  if (!d.avisar) return n
+  if (sub.pregunta) d.cambio.pregunta = { ...sub.pregunta, avisada: ahora }
+  // El juez nunca bloquea el cierre: si falla o tarda, el aviso sale sin veredicto.
+  const juicio = p.juzgar && pideJuicio(obs) ? await p.juzgar(sub, obs).catch(() => null) : null
+  // Lo que corrió no es lo pedido (29 oct 2026): Levy lo sabe al cerrar el turno, no solo si mira el Taller.
+  const desajuste = obs.desajuste ? `\nOjo: ${obs.desajuste} (lo reportó su CLI).` : ''
+  avisar((juicio ? `${d.texto}\n${lineaJuicio(juicio)}` : d.texto) + desajuste, ['fin',obs.ultimaActividad])
+  await p.anotar(sub, juicio ? { ...d.cambio, juicio } : d.cambio)
   return n
 }
 
@@ -204,12 +288,14 @@ export async function revisarSubagentes(p: PuertoAviso, ahora = Date.now()): Pro
 /** Terminales ya revisadas por el rescate en la vida de este proceso (la búsqueda en el diario no se repite). */
 const rescateVisto = new Set<string>()
 
-export async function puertoMotor(avisar: PuertoAviso['avisar'], extra: Pick<PuertoAviso, 'origenExiste' | 'escalar'> & { alRescatar?: (s: Subagente[]) => void } = {}): Promise<PuertoAviso> {
+export async function puertoMotor(avisar: PuertoAviso['avisar'], extra: Pick<PuertoAviso, 'origenExiste' | 'recuperar' | 'relevos' | 'alFallar'> & { alRescatar?: (s: Subagente[]) => void } = {}): Promise<PuertoAviso> {
   const [{ motor }, { leer }] = await Promise.all([import('../motor/cliente.js'), import('../motor/lector.js')])
   let terms: Awaited<ReturnType<typeof motor.info>>['terms'] | null = null
   return {
+    relevos: extra.relevos,
     ...(extra.origenExiste ? { origenExiste: extra.origenExiste } : {}),
-    ...(extra.escalar ? { escalar: extra.escalar } : {}),
+    ...(extra.recuperar ? { recuperar: extra.recuperar } : {}),
+    ...(extra.alFallar ? { alFallar: extra.alFallar } : {}),
     registro: async () => {
       terms = await motor.info().then(r => r.terms, () => null)
       if (terms) {
@@ -254,21 +340,4 @@ export async function puertoMotor(avisar: PuertoAviso['avisar'], extra: Pick<Pue
     anotar: (sub, cambio) => anotar(sub.id, sub.pid, cambio),
     avisar,
   }
-}
-
-/**
- * La pregunta sube a Daniel: «Espera tu decisión» ya se enciende por la marca `escalado` del registro; aquí
- * además queda en su campana (política única de avisos, kind agente, sin sonido salvo ARBRAIN_ESCALADA_PUSH=1).
- * ARBRAIN_ESCALADA_USUARIO = pruebas contra QA, nunca Daniel.
- */
-export async function escalarACampana(sub: Subagente, texto: string): Promise<void> {
-  const { readEnvFile } = await import('../env.js')
-  const env = readEnvFile(['OPENCLAW_GATEWAY_TOKEN', 'MC_URL'])
-  const token = process.env.OPENCLAW_GATEWAY_TOKEN ?? env.OPENCLAW_GATEWAY_TOKEN, mc = process.env.MC_URL ?? env.MC_URL ?? 'http://127.0.0.1:3300'
-  if (!token) return
-  const usuario = process.env.ARBRAIN_ESCALADA_USUARIO
-  await fetch(`${mc}/api/notifications/send`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000),
-    body: JSON.stringify({ title: `Un subagente espera tu decisión · ${sub.nombre}`.slice(0, 120), body: texto.slice(0, 600), url: '/', tag: `subagente-${sub.id}`, source: 'cabina:subagente', kind: 'agente', quiet: process.env.ARBRAIN_ESCALADA_PUSH !== '1', ...(usuario ? { userId: usuario } : {}) }),
-  })
 }

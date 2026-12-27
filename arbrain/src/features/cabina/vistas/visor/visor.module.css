@@ -70,8 +70,9 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .miniatura { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 3px; border: 2px solid transparent; border-radius: 7px; background: none; cursor: pointer; color: var(--muted); font: inherit; font-size: 10.5px; }
 .miniatura canvas { display: block; background: var(--l-gris-16, #fff); box-shadow: 0 1px 4px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.35); }
 .miniatura[data-actual] { border-color: var(--l-borde-morado, var(--brand)); color: var(--foreground); }
-.paginas { flex: 1; min-width: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: color-mix(in srgb, var(--foreground) 14%, var(--card)); outline: 0; scroll-behavior: auto; overscroll-behavior: contain; }
-.paginas > .pagina { margin: 0 auto; }
+.paginas { flex: 1; min-width: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; position: relative; touch-action: pan-x pan-y; overflow-anchor: none; background: color-mix(in srgb, var(--foreground) 14%, var(--card)); outline: 0; scroll-behavior: auto; overscroll-behavior: contain; }
+.hojasPdf { flex: none; display: flex; flex-direction: column; gap: 10px; width: max-content; min-width: 100%; transform-origin: 0 0; }
+.hojasPdf > .pagina { margin: 0 auto; }
 .cargandoPdf { margin: auto; display: grid; gap: 10px; justify-items: center; font-size: 13px; color: var(--muted); }
 .cargandoPdf i { display: block; width: 160px; height: 3px; border-radius: 3px; background: rgba(var(--l-sombra-rgb, 127, 127, 127), 0.25); position: relative; overflow: hidden; }
 .cargandoPdf i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: var(--brand); }
@@ -139,6 +140,15 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .video[data-llenar] { justify-content: center; }
 .video[data-llenar] .escena { flex: 0 1 auto; width: 100%; height: auto; min-height: 0; aspect-ratio: var(--proporcion, 16 / 9); }
 .video[data-llenar] .pantalla { border-radius: 10px; }
+
+/* Pestaña del panel. El alto lo da la zona asignada, que puede ser menor que la ventana.
+   El mínimo deja accesibles el video y los mandos con desplazamiento en una división muy corta. */
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) { flex: 1; gap: 0; }
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) .escena { flex: 1 0 0; min-height: 124px; }
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) .pantalla { border-radius: 0; }
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) .cuadro:not([data-maestro]) .pantalla { box-shadow: none; }
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) .mando { padding: 4px 8px max(6px, env(safe-area-inset-bottom)); }
+:global([data-fijada]) .video[data-grande]:not([data-pantalla]) .versiones { padding: 6px 8px; }
 
 /* Alto de arranque (antes de medir): 55vh es de pantalla y un height se multiplica por el zoom de la interfaz, de ahí el `/ var(--ui-zoom)`. */
 .escena { position: relative; display: flex; gap: 8px; height: clamp(220px, calc(55vh / var(--ui-zoom, 1)), 520px); min-width: 0; }
@@ -271,7 +281,7 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .pieGaleria b { color: var(--foreground); font-weight: 600; }
 .contador { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tira { display: flex; align-items: center; gap: 4px; }
-.miniaturasImg { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 3px 2px; scrollbar-width: thin; }
+.miniaturasImg { position: relative; flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 3px 2px; scrollbar-width: thin; }
 .miniaturasImg button { flex: none; width: 64px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 7px; overflow: hidden; background: var(--card); cursor: pointer; opacity: 0.75; }
 .miniaturasImg button[data-actual] { border-color: var(--l-borde-morado, var(--brand)); opacity: 1; }
 .miniaturasImg img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -283,6 +293,16 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .etiquetaIzq { left: 8px; } .etiquetaDer { right: 8px; }
 .linea { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--l-gris-16, #fff); box-shadow: 0 0 0 1px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.4); outline: 0; }
 .linea i { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: var(--l-gris-16, #fff); box-shadow: 0 2px 8px rgba(var(--l-sombra-rgb, 0, 0, 0), 0.5); }
+
+/* Fijada en el panel: sin marco ni alto fijo. El hueco de la imagen es lo que sobra, y ella va contenida dentro. */
+.galeria[data-llena] { flex: 1; min-height: 0; gap: 0; }
+.galeria[data-llena] > .imagenGrande, .galeria[data-llena] > .deslizador { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; }
+.galeria[data-llena] .imagenGrande img, .galeria[data-llena] .deslizadorMarco { border-radius: 0; }
+.galeria[data-llena] .imagenGrande img { background: transparent; }
+.galeria[data-llena] > .imagenGrande > img { width: 100%; height: 100%; max-height: none; object-fit: scale-down; }
+.galeria[data-llena] .deslizadorMarco { max-height: 100%; }
+.galeria[data-llena] > .pieGaleria { padding: 6px 12px; border-top: 1px solid var(--border); }
+.galeria[data-llena] > .tira { padding: 0 8px max(8px, env(safe-area-inset-bottom)); }
 
 /* ── Carpeta de entrega ── */
 .entrega { display: grid; gap: 16px; }
@@ -313,3 +333,11 @@ a.icono { text-decoration: none; } /* «Descargar» es un enlace (12 nov 2026) c
 .volver { display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--foreground); font-size: 12.5px; font-weight: 550; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; }
 .volver small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; font-weight: 450; color: var(--muted); }
 .volver small::before { content: '·'; margin-right: 6px; }
+
+/* Explorar mantiene el nodo de reproducción y la miniatura elegida. */
+:global([data-vista-amplia]) .galeria { height:100%; padding:8px; }
+:global([data-vista-amplia]) .imagenGrande { flex:1; min-height:0; }
+:global([data-vista-amplia]) .imagenGrande img { width:100%; height:100%; max-height:100%!important; object-fit:contain; }
+:global([data-vista-amplia]) .video:not([data-pantalla]) { height:100%; padding:6px; }
+:global([data-vista-amplia]) .video:not([data-pantalla]) .escena { flex:1; min-height:100px; height:auto!important; }
+:global([data-vista-amplia]) .pdf { height:100%; min-height:250px; }
