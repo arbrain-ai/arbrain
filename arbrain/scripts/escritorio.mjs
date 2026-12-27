@@ -37,8 +37,9 @@ import { accessSync, constants, copyFileSync, cpSync, createReadStream, createWr
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { escribirPrivado } from './servidor/privado.mjs'
 import { dirDatosPorDefecto } from './servidor/rutas.mjs'
-import { abrirOEnfocarApp, avisoAppVieja, buscarAppsViejas, nombreRespaldo, patronProcesoBundle } from './servidor/ventanas.mjs'
+import { abrirOEnfocarApp, argumentosPowershell, avisoAppVieja, buscarAppsViejas, nombreRespaldo, patronProcesoBundle } from './servidor/ventanas.mjs'
 
 const ARBRAIN = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const REPO = resolve(ARBRAIN, '..')
@@ -178,8 +179,7 @@ function instalarMac(armado) {
 
 /** Windows: PowerShell con el script en base64 (sin problemas de comillas). */
 function powershell(script) {
-  const cod = Buffer.from(script, 'utf16le').toString('base64')
-  return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', cod], { encoding: 'utf8', windowsHide: true })
+  return spawnSync('powershell.exe', argumentosPowershell(script), { encoding: 'utf8', windowsHide: true })
 }
 const psTexto = (s) => `'${String(s).replaceAll("'", "''")}'`
 
@@ -312,12 +312,11 @@ function nodeEstable() {
 }
 
 function guardarConfig(app, h) {
-  mkdirSync(dirname(CONFIG), { recursive: true })
   const cfg = {
     repo: REPO, node: nodeEstable(), path: process.env.PATH ?? '', app, plataforma: plat,
     version: h.etiqueta, huella: h.sha256, instalada: new Date().toISOString(),
   }
-  writeFileSync(CONFIG, JSON.stringify(cfg, null, 1) + '\n', { mode: 0o600 })
+  escribirPrivado(CONFIG, JSON.stringify(cfg, null, 1) + '\n')
 }
 
 async function main() {

@@ -4,6 +4,7 @@ import { ArrowLeft, Expand, Minus, PanelLeft, Plus, Scan } from 'lucide-react'
 import { useBarras } from '@/shared/stores/barras-store'
 import { useLayoutStore } from '@/shared/stores/layout-store'
 import { tr } from '@/shared/i18n'
+import { textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
 import { bannerCuenta, useAccountStore } from '../stores/account-store'
 import { cuentaReciente } from '../lib/recientes-cuentas'
 import { esEdicionCliente } from '@/lib/edicion'
@@ -163,8 +164,9 @@ export function CuentaChat() {
 // Al ampliar una pieza desaparece el botón lateral del shell. Mantener el acceso solo entonces.
 export function AccesoConversaciones() {
   const { seleccion, volver } = useExplorador()!
+  const mac = useEsMac()
   if (!seleccion) return null
-  return <button className={s.izquierda} aria-label={tr('Mostrar las conversaciones')} title={tr('Mostrar las conversaciones (⌘⇧B)')} onClick={() => {
+  return <button className={s.izquierda} aria-label={tr('Mostrar las conversaciones')} title={textoConAtajos(tr('Mostrar las conversaciones (⌘⇧B)'), mac)} onClick={() => {
     volver()
     if (!useBarras.getState().conversaciones) useBarras.getState().alternarConversaciones()
   }}><PanelLeft size={18} /></button>

@@ -13,8 +13,9 @@ import path from 'node:path'
 const BINARIOS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
 
 export function entornoHerramientas(base: Record<string, string | undefined> = process.env): NodeJS.ProcessEnv {
-  const actual = (base.PATH ?? '').split(':').filter(Boolean)
-  return { ...base, PATH: [...new Set([...BINARIOS, ...actual])].join(':') } as unknown as NodeJS.ProcessEnv
+  const clave = Object.keys(base).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
+  const actual = (base[clave] ?? '').split(path.delimiter).filter(Boolean)
+  return { ...base, [clave]: [...new Set([...BINARIOS, ...actual])].join(path.delimiter) } as unknown as NodeJS.ProcessEnv
 }
 
 export function python3(): string {

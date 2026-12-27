@@ -15,10 +15,11 @@
  *   NUBE_LLAVE_OK tope=<usd> restante=<usd>   ·   NUBE_LLAVE_FALTA <motivo>   ·   NUBE_LLAVE estado=<falta|tope:<usd>>
  * `NUBE_OPENROUTER_API` cambia la dirección de OpenRouter SOLO hacia http://127.0.0.1 (pruebas con un OpenRouter falso).
  */
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { escribirPrivado } from '../servidor/privado.mjs'
 import { dirDatosPorDefecto, enmascarar, errorDeLlave, limpiarLlave, rutasDe } from '../servidor/rutas.mjs'
 
 export const API_OPENROUTER = 'https://openrouter.ai'
@@ -48,13 +49,6 @@ export function decidirTope(json) {
   return { ok: true, tope: n, restante: Number.isFinite(restante) ? restante : null, libre: !!d.is_free_tier }
 }
 
-function escribirPrivado(ruta, texto) {
-  mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 })
-  const tmp = `${ruta}.${process.pid}.tmp`
-  writeFileSync(tmp, texto, { mode: 0o600 })
-  renameSync(tmp, ruta)
-  chmodSync(ruta, 0o600)
-}
 const leerJson = (ruta) => { try { return JSON.parse(readFileSync(ruta, 'utf8')) } catch { return null } }
 
 async function leerStdin() {

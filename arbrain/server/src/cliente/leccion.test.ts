@@ -32,6 +32,7 @@ beforeAll(async () => {
 })
 afterAll(() => {
   for (const [k, v] of Object.entries(previo)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+  db.getDb().close()
   rmSync(raiz, { recursive: true, force: true })
 })
 beforeEach(() => { for (const r of reglas.reglasSiempre()) reglas.quitarRegla(r.id) })

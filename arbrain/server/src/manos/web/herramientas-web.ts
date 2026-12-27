@@ -192,7 +192,7 @@ export class SesionWeb {
   /** La que queda al frente de su ventana al entregar. */
   seleccionada: number | null = null
   /** Lo que la entrega prometió del monitor (se vuelve a comprobar tras limpiar). */
-  monitorEntrega: { pedido: Monitor; pantalla: Pantalla | null; motivo?: string } | null = null
+  monitorEntrega: { pedido: Monitor; pantalla: Pantalla | null; motivo?: string; sinSoporte?: boolean } | null = null
   /** Avance en palabras hacia el encargo («2 de 3 cargadas»): la voz y el chat lo dicen ya. */
   avance?: (mensaje: string) => void
   /** Corte del encargo (Detener, turno interrumpido): las cargas que faltan no se piden. */
@@ -672,11 +672,11 @@ async function abrirGrupo(a: any, s: SesionWeb, anotar: (p: any) => void): Promi
   }
   if (s.senal?.aborted) return { text: 'cancelado: el encargo se detuvo antes de abrir', error: true }
   const monitor: Monitor | null = a.monitor === 'izquierda' || a.monitor === 'derecha' || a.monitor === 'principal' ? a.monitor : null
-  let pantalla: Pantalla | null = null, motivoMonitor: string | undefined
+  let pantalla: Pantalla | null = null, motivoMonitor: string | undefined, sinSoporte = false
   if (monitor) {
     const e = elegirPantalla(await s.pantallas().catch(() => null), monitor)
-    if ('pantalla' in e) pantalla = e.pantalla; else motivoMonitor = e.motivo
-    s.monitorEntrega = { pedido: monitor, pantalla, ...(motivoMonitor ? { motivo: motivoMonitor } : {}) }
+    if ('pantalla' in e) pantalla = e.pantalla; else { motivoMonitor = e.motivo; sinSoporte = !!e.sinSoporte }
+    s.monitorEntrega = { pedido: monitor, pantalla, ...(motivoMonitor ? { motivo: motivoMonitor } : {}), ...(sinSoporte ? { sinSoporte } : {}) }
   }
   const n = urls.length
   const sel = Math.max(1, Math.min(n, Number(a.seleccionada) || 1)) - 1
@@ -732,7 +732,7 @@ async function abrirGrupo(a: any, s: SesionWeb, anotar: (p: any) => void): Promi
   }
   // Fuera de un encargo (herramienta suelta del MCP) nadie cierra después: se entrega ya y se recuenta.
   const despues = !s.enEncargo && okCargas ? await entregarSesion(s, { solo: cargas.filter(c => c.cargada).map(c => c.pestana), cerrarTemporales: false }) : null
-  const ok = okCargas === n && condiciones.seleccionada === 'sí' && (condiciones.monitor === 'no pedido' || condiciones.monitor === 'sí') && (!despues || despues.ok)
+  const ok = okCargas === n && condiciones.seleccionada === 'sí' && (condiciones.monitor === 'no pedido' || condiciones.monitor === 'sí' || sinSoporte) && (!despues || despues.ok)
   const ms = Math.round(performance.now() - t0)
   anotar({ accion: 'abrir_grupo', resultado: okCargas ? 'ok' : 'fallo', detalle: `${okCargas}/${n} cargadas · seleccionada ${condiciones.seleccionada} · monitor ${condiciones.monitor}`, ms })
   s.avance?.(`${okCargas} de ${n} abiertas${monitor ? ` · monitor ${monitor}: ${condiciones.monitor}` : ''}`)
@@ -764,11 +764,11 @@ async function abrirEnSerie(urls: string[], sel: number, monitor: Monitor | null
   if (elegida > 0) await s.canal.llamar('observar', { pestana: elegida }).catch(() => null)
   for (const c of cargas) if (c.cargada) { s.entregadas.add(c.pestana); if (c.url) s.urlsEntregadas.set(c.pestana, c.url) }
   if (elegida > 0) { s.seleccionada = elegida; s.ultimaPestana = elegida }
-  if (monitor) s.monitorEntrega = { pedido: monitor, pantalla: null, motivo: 'esta versión de la extensión no sabe colocar ventanas: recárgala (web/recargar.ts)' }
+  if (monitor && !s.monitorEntrega?.sinSoporte) s.monitorEntrega = { pedido: monitor, pantalla: null, motivo: 'esta versión de la extensión no sabe colocar ventanas: recárgala (web/recargar.ts)' }
   if (!s.enEncargo) await entregarSesion(s, { solo: cargas.filter(c => c.cargada).map(c => c.pestana), cerrarTemporales: false })
   const ok = cargas.length === urls.length && cargas.every(c => c.cargada)
   anotar({ accion: 'abrir_grupo', resultado: ok ? 'ok' : 'fallo', detalle: `${cargas.filter(c => c.cargada).length}/${urls.length} en serie (extensión anterior)` })
-  return { text: JSON.stringify({ ok: ok && !monitor, ms: Math.round(performance.now() - t0), via: 'en serie: la extensión no tiene grupo_nuevo (recárgala para la ventana nueva, el monitor y la carga en paralelo)', seleccionada: elegida, condiciones: { abiertas: `${cargas.filter(c => c.cargada).length} de ${urls.length}`, monitor: monitor ? 'no' : 'no pedido' }, pestanas: cargas.map((c, k) => ({ n: k + 1, pestana: c.pestana, url_pedida: urls[k], url: c.url, cargada: !!c.cargada, ...(c.error ? { error: c.error } : {}) })) }), ...(ok ? {} : { error: true }) }
+  return { text: JSON.stringify({ ok: ok && (!monitor || !!s.monitorEntrega?.sinSoporte), ms: Math.round(performance.now() - t0), via: 'en serie: la extensión no tiene grupo_nuevo (recárgala para la ventana nueva, el monitor y la carga en paralelo)', seleccionada: elegida, condiciones: { abiertas: `${cargas.filter(c => c.cargada).length} de ${urls.length}`, monitor: monitor ? 'no' : 'no pedido' }, pestanas: cargas.map((c, k) => ({ n: k + 1, pestana: c.pestana, url_pedida: urls[k], url: c.url, cargada: !!c.cargada, ...(c.error ? { error: c.error } : {}) })) }), ...(ok ? {} : { error: true }) }
 }
 
 export interface ResultadoEntrega {

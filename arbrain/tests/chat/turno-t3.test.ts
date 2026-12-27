@@ -156,6 +156,8 @@ test('íconos: un tipo de acción por llamada y por grupo (mapa de T3)', () => {
     [l('Bash', { command: 'npm test' }), 'comando'],
     [l('Bash', { command: 'cd x && cat a.md' }), 'leer'],
     [l('Bash', { command: 'rg -n foo src' }), 'buscar'],
+    [l('PowerShell', { command: 'npm test' }), 'comando'],
+    [l('PowerShell', { command: 'rg -n foo src' }), 'buscar'],
     [l('Read', { file_path: 'a.ts' }), 'leer'],
     [l('Grep', { pattern: 'x' }), 'buscar'],
     [l('Glob', { pattern: '*.ts' }), 'buscar'],

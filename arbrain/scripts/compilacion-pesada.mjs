@@ -183,7 +183,8 @@ export async function correrPesado(cmd, args, { etiqueta = path.basename(cmd), c
   const soltarTurno = await tomarTurno(etiqueta, { log });
   try {
     guardiaDisco(`correr ${etiqueta}`); // de nuevo: mientras esperaba, otro pudo comerse el disco
-    if (!activa()) return spawnSync(cmd, args, { cwd, env, stdio: 'inherit', shell: process.platform === 'win32' }).status ?? 1;
+    // Un .exe se lanza sin shell: con shell, cmd.exe parte C:\Program Files\nodejs\node.exe en el espacio.
+    if (!activa()) return spawnSync(cmd, args, { cwd, env, stdio: 'inherit', shell: process.platform === 'win32' && !/\.exe$/i.test(cmd) }).status ?? 1;
     const hijo = spawn(cmd, args, { cwd, env: { ...env, [ENV_TURNO]: process.env[ENV_TURNO] ?? '' }, stdio, detached: true });
     const grupo = (senal) => { try { process.kill(-hijo.pid, senal); } catch { /* ya salió */ } };
     let apagando = false;

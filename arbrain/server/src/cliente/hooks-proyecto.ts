@@ -28,10 +28,11 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 
 /** Extensiones de archivos que un gancho puede ejecutar o importar. */
 export const EXT_EJECUTABLE = /\.(py|pyw|sh|bash|zsh|fish|ts|mts|cts|tsx|js|mjs|cjs|jsx|rb|pl|php|lua|command|ps1|psm1|bat|cmd|swift)$/i
@@ -198,8 +199,9 @@ export function ganchosDeVersionFirmada(raiz: string, env: NodeJS.ProcessEnv = p
   if (!existsSync(ancla)) return { motivo: 'no hay ancla de firmas en ~/.config/arbrain' }
   const rutas = rutasDeLaHuella(raiz)
   if (!rutas) return { motivo: 'sin ganchos' }
-  const rels = rutas.map(r => relative(raiz, r).replace(/\\/g, '/'))
-  if (rels.some(r => r === '..' || r.startsWith('../') || isAbsolute(r))) return { motivo: 'un gancho apunta fuera del cerebro' }
+  const crudas = rutas.map(r => relative(raiz, r))
+  if (crudas.some(r => r === '..' || r.startsWith('..' + sep) || isAbsolute(r))) return { motivo: 'un gancho apunta fuera del cerebro' }
+  const rels = crudas.map(r => r.replace(/\\/g, '/'))
   const d = git(raiz, ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD'])
   const etiqueta = d.status === 0 ? (d.stdout ?? '').trim() : ''
   if (!etiqueta) return { motivo: 'la copia no tiene etiquetas de versión (o no es un repositorio git)' }
@@ -229,7 +231,7 @@ function aceptadasGuardadas(): string[] {
 export function aceptarHuella(huella: string): void {
   const previas = aceptadasGuardadas()
   if (previas.includes(huella)) return
-  mkdirSync(dirname(RUTA_ACEPTADAS()), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(RUTA_ACEPTADAS()))
   writeFileSync(RUTA_ACEPTADAS(), JSON.stringify({ huellas: [...previas, huella].slice(-8) }, null, 1) + '\n', { mode: 0o600 })
 }
 

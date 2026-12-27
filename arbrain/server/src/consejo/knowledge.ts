@@ -1,6 +1,6 @@
 import { DUENO } from '../dueno.js'
 import { readFileSync,realpathSync,statSync } from 'node:fs'
-import { join,resolve,relative } from 'node:path'
+import { join,resolve,relative,sep } from 'node:path'
 const sensitive=/(?:credencial|credential|secret|\.env|auth\.json|private[-_. ]?key|token)/i
 const noise=new Set(['quiero','puedes','sobre','para','como','cómo','esto','esta','tengo','hacer','ahora',...DUENO.toLowerCase().split(' '),'levy','dime','pregunta','negocio'])
 /** Deterministic shared retrieval. No model receives broader filesystem access. */
@@ -21,10 +21,10 @@ export function relevantKnowledge(root:string,message:string):Array<{path:string
   selected.add(candidate.path)
   try{
    const absolute=realpathSync(resolve(memoryRoot,candidate.path))
-   if(!absolute.startsWith(memoryRoot+'/')||sensitive.test(absolute))continue
+   if(!absolute.startsWith(memoryRoot+sep)||sensitive.test(absolute))continue
    const size=statSync(absolute).size
    if(size>100000||budget+size>160000)continue
-   output.push({path:relative(realpathSync(root),absolute),text:readFileSync(absolute,'utf8')});budget+=size
+   output.push({path:relative(realpathSync(root),absolute).split(sep).join('/'),text:readFileSync(absolute,'utf8')});budget+=size
    if(output.length>=6)break
   }catch{ /* Missing pointers are not invented context. */ }
  }

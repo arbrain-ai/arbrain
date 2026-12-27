@@ -20,9 +20,10 @@
  */
 import { DUENO, DUENO_M, perfilesChrome } from '../../dueno.js'
 import { DIR_ARBRAIN } from '../../edicion.js'
+import { escribirPrivado } from '../../privado.js'
 import { createServer, type IncomingMessage } from 'node:http'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, appendFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,10 +44,8 @@ export function token(dir = dirWeb()): string {
     const t = readFileSync(ruta, 'utf8').trim()
     if (t.length >= 32) return t
   }
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
   const t = randomBytes(32).toString('base64url')
-  writeFileSync(ruta, t + '\n', { mode: 0o600 })
-  chmodSync(ruta, 0o600)
+  escribirPrivado(ruta, t + '\n')
   return t
 }
 
@@ -55,7 +54,7 @@ export function publicarTokenExtension(t: string, puerto: number, dir = dirExten
   if (!existsSync(join(dir, 'manifest.json'))) return null
   const ruta = join(dir, 'token.json')
   const contenido = JSON.stringify({ token: t, puerto }) + '\n'
-  if (!existsSync(ruta) || readFileSync(ruta, 'utf8') !== contenido) writeFileSync(ruta, contenido, { mode: 0o600 })
+  if (!existsSync(ruta) || readFileSync(ruta, 'utf8') !== contenido) escribirPrivado(ruta, contenido)
   return ruta
 }
 

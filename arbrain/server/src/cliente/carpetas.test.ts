@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { esPrivado } from '../privado.js'
 import { abrirCarpeta, carpetasAbiertas, cerrarCarpeta, validarCarpeta, type ValidarOpciones } from './carpetas.js'
 import { contextoPolitica, decidirHerramienta, motivoRutaSecreta, type ContextoPolitica } from './politica-agentes.js'
 import { rutaSoloApp } from './cofre.js'
@@ -36,6 +37,7 @@ describe('carpetas abiertas', () => {
     expect(decidirHerramienta('Write', { file_path: join(proyecto, 'x.md'), content: 'x' }, base).tipo).toBe('negar')
     expect(abrirCarpeta('~/Documents/tienda', op).ok).toBe(true)
     expect(carpetasAbiertas().map(c => c.ruta)).toEqual([proyecto])
+    expect(esPrivado(join(datos, 'config', 'carpetas-abiertas.json'), 0o600)).toBe(true)
     // Modo «Preguntar siempre»; en «Automático en mi carpeta» escribir en una carpeta abierta no pide clic (modo-permisos.test.ts).
     const ctx = contextoPolitica({ sandbox: true, modo: 'preguntar' }, { HOME: usuario, ARBRAIN_HOME: home, ARBRAIN_DATA_DIR: datos, ARBRAIN_CONFIG_DIR: join(datos, 'config') })
     expect(ctx.abiertas).toEqual([proyecto])

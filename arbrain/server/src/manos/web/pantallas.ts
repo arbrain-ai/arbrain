@@ -54,8 +54,8 @@ export function monitorDelPedido(texto: string): Monitor | null {
 }
 
 /** La pantalla para un monitor pedido, o por qué no se puede prometer. */
-export function elegirPantalla(ps: Pantalla[] | null, m: Monitor): { pantalla: Pantalla } | { motivo: string } {
-  if (!ps) return { motivo: 'no pude leer la disposición de pantallas de la Mac' }
+export function elegirPantalla(ps: Pantalla[] | null, m: Monitor, plataforma: NodeJS.Platform = process.platform): { pantalla: Pantalla } | { motivo: string; sinSoporte?: true } {
+  if (!ps) return plataforma === 'darwin' ? { motivo: 'no pude leer la disposición de pantallas de la Mac' } : { motivo: 'en este equipo no puedo elegir monitor', sinSoporte: true }
   if (!ps.length) return { motivo: 'la Mac no reporta pantallas' }
   if (m === 'principal') return { pantalla: ps.find(p => p.principal) ?? ps[0] }
   if (ps.length < 2) return { motivo: `hay un solo monitor: no hay uno a la ${m}` }

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { DUENO, DUENO_M, PERSONA_DUENO, carpetaOriginal } from '../dueno.js'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { decidirAviso, revisarSubagentes, type Observacion, type PuertoAviso } from './aviso-subagentes.js'
 import type { Subagente } from './cuerpo.js'
@@ -16,12 +16,31 @@ import { PASTOR } from './sin-pantalla.js'
  */
 const dir = mkdtempSync(join(tmpdir(), 'arbrain-sin-pantalla-'))
 const bin = join(dir, 'bin')
-const cwd = join('/tmp', `arbrain-sp-prueba-${process.pid}`)
+const WIN = process.platform === 'win32'
+const cwd = join(WIN ? tmpdir() : '/tmp', `arbrain-sp-prueba-${process.pid}`)
 const env0 = { ...process.env }
+/** Segundos que «trabaja» el CLI falso para poder retomarlo a mitad de turno; en Windows cada estaVivo (PowerShell) tarda ~1 s, y más con la máquina cargada. */
+const TURNO_LENTO = WIN ? '6' : '2'
+
+/** El mismo CLI falso para Windows: node lo corre como script (el shebang de /bin/sh no existe ahí). */
+const FALSO_NODE = `const a = process.argv.slice(2)
+const reanuda = a[0] === '--resume'
+const S = reanuda ? a[1] : 's-falsa-1'
+const P = (reanuda ? a[2] : a[0]).split('\\n')[0]
+console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: S }))
+setTimeout(() => {
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write' }] } }))
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id: S, result: 'eco: ' + P, usage: { input_tokens: 10, output_tokens: 5 } }))
+  process.exit(P === 'falla' ? 3 : 0)
+}, Number(process.env.FALSO_SLEEP ?? 0) * 1000)
+`
 
 beforeAll(() => {
   mkdirSync(bin, { recursive: true })
-  writeFileSync(join(bin, 'cli-falso-arbrain'), `#!/bin/sh
+  const falsoJs = join(bin, 'cli-falso-arbrain.mjs')
+  if (WIN) writeFileSync(falsoJs, FALSO_NODE)
+  else {
+    writeFileSync(join(bin, 'cli-falso-arbrain'), `#!/bin/sh
 if [ "$1" = "--resume" ]; then S="$2"; shift 2; else S="s-falsa-1"; fi
 echo '{"type":"system","subtype":"init","session_id":"'"$S"'"}'
 P=$(printf '%s' "$1" | head -1)
@@ -31,16 +50,17 @@ printf '{"type":"result","subtype":"success","session_id":"%s","result":"eco: %s
 [ "$P" = "falla" ] && exit 3
 exit 0
 `)
-  chmodSync(join(bin, 'cli-falso-arbrain'), 0o755)
+    chmodSync(join(bin, 'cli-falso-arbrain'), 0o755)
+  }
   ADAPTADORES.falso = {
-    nombre: 'falso', binario: 'cli-falso-arbrain', modeloDefault: () => null, modeloOk: () => true, sesionPropia: false,
-    lanzar: p => [p.encargo], reanudar: p => ['--resume', p.sesion, p.texto],
+    nombre: 'falso', binario: WIN ? 'node' : 'cli-falso-arbrain', modeloDefault: () => null, modeloOk: () => true, sesionPropia: false,
+    lanzar: p => [...(WIN ? [falsoJs] : []), p.encargo], reanudar: p => [...(WIN ? [falsoJs] : []), '--resume', p.sesion, p.texto],
     leerEvento: l => leerEstiloClaude(l, u => num(u.input_tokens) + num(u.output_tokens)),
     entorno: { FALSO_SLEEP: { fuentes: ['FALSO_SLEEP_PRUEBA'], valor: '0' } },
     interactivo: s => ['--resume', s],
   }
   Object.assign(process.env, {
-    PATH: `${bin}:${process.env.PATH}`, ARBRAIN_CONFIG_DIR: join(dir, 'config'), ARBRAIN_MOTOR_SOCK: join(dir, 'no-hay-motor.sock'),
+    PATH: `${bin}${delimiter}${process.env.PATH}`, ARBRAIN_CONFIG_DIR: join(dir, 'config'), ARBRAIN_MOTOR_SOCK: join(dir, 'no-hay-motor.sock'),
     ARBRAIN_REPO: join(dir, 'sin-repo'), CABINA_MAX_SUBAGENTES: '3', CABINA_TOPE_TOKENS_DIA: '1000000', CABINA_DELEGAR_MODO: 'sin-pantalla',
   })
 })
@@ -64,7 +84,7 @@ describe('delegar sin pantalla: proceso desacoplado de punta a punta (CLI falso)
     expect(obs.motivo).toMatch(/salió con código 0/)
 
     // segundo turno lento: retomar mientras trabaja ENCOLA
-    process.env.FALSO_SLEEP_PRUEBA = '2'
+    process.env.FALSO_SLEEP_PRUEBA = TURNO_LENTO
     expect(await sp.retomarSinPantalla(sub.id, 'segunda')).toEqual({ encolado: false, confirmado: true })
     delete process.env.FALSO_SLEEP_PRUEBA
     expect((await sp.observarSinPantalla((await leerRegistro()).find(s => s.id === sub.id)!)).trabajando).toBe(true)
@@ -180,10 +200,44 @@ while True:
     out({"type": "result", "subtype": "success", "session_id": sid, "result": "eco: " + " + ".join(textos), "usage": {"input_tokens": 10, "output_tokens": 5}})
 `
 
+/** El mismo CLI falso para Windows, en node (no hay python3 ni shebang): el .cmd de npm apunta a este script. */
+const FALSO_VIVO_NODE = `const a = process.argv.slice(2)
+const i = a.indexOf('--resume'), j = a.indexOf('--session-id')
+const sid = i >= 0 ? a[i + 1] : j >= 0 ? a[j + 1] : 's-viva'
+const out = o => console.log(JSON.stringify(o))
+out({ type: 'system', subtype: 'init', session_id: sid })
+const q = []
+let despertar = null, corte = null, fin = false
+const avisar = () => { const f = despertar; despertar = null; if (f) f() }
+require('node:readline').createInterface({ input: process.stdin }).on('line', l => {
+  const d = JSON.parse(l)
+  if (d.type === 'control_request') { if (corte) corte(); out({ type: 'control_response', response: { subtype: 'success' } }) }
+  else { q.push(d.message.content.split('\\n')[0]); avisar() }
+}).on('close', () => { fin = true; avisar() })
+;(async () => {
+  for (;;) {
+    while (!q.length && !fin) await new Promise(r => { despertar = r })
+    if (!q.length) break
+    const m = q.shift()
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash' }] } })
+    const interrumpido = await new Promise(r => { const t = setTimeout(() => r(false), Number(process.env.FALSO_SLEEP ?? 0) * 1000); corte = () => { clearTimeout(t); r(true) } })
+    corte = null
+    if (interrumpido) { out({ type: 'result', subtype: 'error_during_execution', is_error: true, session_id: sid, usage: { input_tokens: 1, output_tokens: 1 } }); continue }
+    const textos = [m, ...q.splice(0)]
+    out({ type: 'result', subtype: 'success', session_id: sid, result: 'eco: ' + textos.join(' + '), usage: { input_tokens: 10, output_tokens: 5 } })
+  }
+})()
+`
+
 describe.skipIf(!existsSync(PASTOR()))('entrada en vivo: pastor con stdin abierto (CLI falso stream-json)', () => {
   beforeAll(() => {
-    writeFileSync(join(bin, 'cli-falso-vivo'), FALSO_VIVO)
-    chmodSync(join(bin, 'cli-falso-vivo'), 0o755)
+    if (WIN) {
+      writeFileSync(join(bin, 'cli-falso-vivo.cjs'), FALSO_VIVO_NODE)
+      writeFileSync(join(bin, 'cli-falso-vivo.cmd'), '@ECHO off\r\n"%_prog%"  "%dp0%\\cli-falso-vivo.cjs" %*\r\n')
+    } else {
+      writeFileSync(join(bin, 'cli-falso-vivo'), FALSO_VIVO)
+      chmodSync(join(bin, 'cli-falso-vivo'), 0o755)
+    }
     ADAPTADORES.falsovivo = {
       ...ADAPTADORES.falso, nombre: 'falsovivo', binario: 'cli-falso-vivo', sesionPropia: true,
       vivo: { protocolo: 'claude-stream', argv: p => p.sesion ? [p.reanudar ? '--resume' : '--session-id', p.sesion] : [] },
@@ -195,7 +249,7 @@ describe.skipIf(!existsSync(PASTOR()))('entrada en vivo: pastor con stdin abiert
   it('retomar mientras trabaja entra al MISMO turno; el proceso sale al quedar ocioso; retomar después reanuda', async () => {
     const sp = await import('./sin-pantalla.js')
     const { leerRegistro, cerrar } = await import('./cuerpo.js')
-    process.env.FALSO_SLEEP_PRUEBA = '2'
+    process.env.FALSO_SLEEP_PRUEBA = TURNO_LENTO
     const sub = await sp.delegarSinPantalla({ nombre: 'vivo', harness: 'falsovivo', encargo: 'uno', cwd })
     expect(await sp.estaVivo(sub.pid)).toBe(true)
     const r = await sp.retomarSinPantalla(sub.id, 'dos')
@@ -247,7 +301,7 @@ describe('entorno del subagente', () => {
     expect(env.ARBRAIN_CABINA_SCOPE).toBeUndefined()
     expect(env.NODE_ENV).toBeUndefined()
     expect(env.ANTHROPIC_API_KEY).toBeUndefined()
-    expect(env.PATH.split(':')).toContain('/opt/homebrew/bin')
+    expect(env.PATH.split(delimiter)).toContain(WIN ? join(homedir(), '.local', 'bin') : '/opt/homebrew/bin')
     const q = entornoPara(ADAPTADORES.qwen, { OPENAI_API_KEY: 'de-otro-lado' }, { OPENROUTER_API_KEY: 'or' })
     expect(q).toMatchObject({ OPENAI_API_KEY: 'or', OPENAI_BASE_URL: 'https://openrouter.ai/api/v1' })
     // la terminal interactiva lee el secreto del .env en el momento (con-entorno.sh): el comando no lo contiene,
@@ -256,6 +310,17 @@ describe('entorno del subagente', () => {
     expect(cmd).not.toContain('secreto-xyz')
     expect(cmd).toBe('/s/con-entorno.sh /r/.env OPENAI_API_KEY=OPENROUTER_API_KEY -- env OPENAI_BASE_URL=https://openrouter.ai/api/v1 QWEN_CODE_SUPPRESS_YOLO_WARNING=1 /opt/homebrew/bin/qwen --auth-type openai -r ses-1 -m qwen/qwen3-coder --yolo')
     expect(comandoInteractivo(ADAPTADORES.claude, '/opt/homebrew/bin/claude', 'u-1', null, {})).toBe('/opt/homebrew/bin/claude --resume u-1 --permission-mode bypassPermissions')
+  })
+})
+
+describe('destinoDeShim: el .cmd de npm se lanza sin cmd.exe', () => {
+  it('claude.cmd apunta a su claude.exe; uno de node, a node con el script; otro, a nada', async () => {
+    const { destinoDeShim } = await import('./sin-pantalla.js')
+    const exe = '@ECHO off\r\nSETLOCAL\r\nCALL :find_dp0\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n'
+    expect(destinoDeShim(exe, 'C:\\npm')).toEqual({ exe: 'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe', antes: [] })
+    const js = '"%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*'
+    expect(destinoDeShim(js, 'C:\\npm', 'C:\\node.exe')).toEqual({ exe: 'C:\\node.exe', antes: ['C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js'] })
+    expect(destinoDeShim('echo hola', 'C:\\npm')).toBeNull()
   })
 })
 

@@ -28,6 +28,7 @@ beforeAll(async () => {
 afterAll(() => {
   if (previo.store === undefined) delete process.env.CLAUDECLAW_STORE_DIR; else process.env.CLAUDECLAW_STORE_DIR = previo.store
   if (previo.loops === undefined) delete process.env.ARBRAIN_LOOPS; else process.env.ARBRAIN_LOOPS = previo.loops
+  db.getDb().close()
   rmSync(store, { recursive: true, force: true })
 })
 beforeEach(() => {

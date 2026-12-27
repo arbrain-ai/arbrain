@@ -22,10 +22,10 @@
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { expandirHome } from './rutas-so.js'
 
 export const UMBRAL_CAUTELA = 90
 export const UMBRAL_AGOTADA = 100
@@ -276,7 +276,7 @@ export async function lecturasDeBitacoras(registro: SubagenteCuota[], o: { legad
   const ruta = o.ruta ?? ((id: number) => join(DIR_ARBRAIN(), 'subagentes', `${id}.jsonl`))
   const recientes = registro.filter(s => s.harness === 'claude' && (!s.cerrado || ahora - Date.parse(s.cerrado) <= semana))
   const conMtime = await Promise.all(recientes.map(async s => {
-    const r = s.bitacora ? s.bitacora.replace(/^~(?=\/)/, homedir()) : ruta(s.id)
+    const r = s.bitacora ? expandirHome(s.bitacora) : ruta(s.id)
     try { return { ruta: r, cuenta: s.cuenta ?? o.legado ?? 'default', mtime: (await stat(r)).mtimeMs } } catch { return null }
   }))
   const porCuenta = new Map<string, { ruta: string; mtime: number }[]>()

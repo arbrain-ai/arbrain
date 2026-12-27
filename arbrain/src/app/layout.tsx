@@ -18,6 +18,7 @@ import { ModoDirecto } from '@/features/modo-directo/ModoDirecto'
 import { cubrirDirectoScript } from '@/lib/modo-directo/cubrir'
 import { connection } from 'next/server'
 import { idiomaActual, tr } from '@/shared/i18n/tr'
+import { leerPreferenciaVoz } from '@/features/asistente-voz/lib/preferencia-servidor'
 
 const inter = Inter({
   subsets: ['latin'],
@@ -124,8 +125,9 @@ export default async function RootLayout({
   // `lang`; el navegador lo toma de ahí para `tr()`, así servidor y cliente pintan lo mismo. Cambiarlo recarga la página.
   await connection()
   const idioma = idiomaActual()
+  const voz = CLIENTE ? leerPreferenciaVoz()?.idiomas.join(',') : undefined
   return (
-    <html lang={idioma} className={`${inter.variable} ${jetbrainsMono.variable} ${robotoSlab.variable} ${montserrat.variable}`} suppressHydrationWarning>
+    <html lang={idioma} data-voz={voz} className={`${inter.variable} ${jetbrainsMono.variable} ${robotoSlab.variable} ${montserrat.variable}`} suppressHydrationWarning>
       <head>
         {/* Modo directo: si este equipo transmite, la página nace cubierta hasta que el velo esté puesto (cero cuadros sin tapar).
             Solo en la instalación original: en la edición cliente no existe /api/modo-directo y no se podría apagar (v0.2.24). */}

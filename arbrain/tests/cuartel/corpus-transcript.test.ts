@@ -30,7 +30,7 @@ test('encuentra el transcript sin rg aunque el PATH no tenga Homebrew', async ()
   try {
     const { R, cuartel } = corpusDePrueba()
     const ruta = await rutaTranscript(R, 'nQwJVHCtDDY', cuartel)
-    assert.ok(ruta?.endsWith('canal-uno/transcripts/20260618_nQwJVHCtDDY.md'))
+    assert.ok(ruta?.endsWith(path.join('canal-uno', 'transcripts', '20260618_nQwJVHCtDDY.md')))
     assert.ok((await rutaTranscript(R, 'abcdefghijk', cuartel))?.endsWith('abcdefghijk.en.md'))
     assert.equal(await rutaTranscript(R, 'noexisteeee', cuartel), null)
   } finally { process.env.PATH = antes }
@@ -43,8 +43,8 @@ test('el índice reconoce los nombres del corpus y no confunde otros .md', async
 })
 
 test('los hijos (python, yt-dlp) reciben Homebrew en el PATH', () => {
-  const env = entornoHerramientas({ PATH: '/usr/bin:/bin' })
-  const partes = env.PATH!.split(':')
+  const env = entornoHerramientas({ PATH: ['/usr/bin', '/bin'].join(path.delimiter) })
+  const partes = env.PATH!.split(path.delimiter)
   assert.equal(partes[0], '/opt/homebrew/bin')
   assert.equal(new Set(partes).size, partes.length)
 })

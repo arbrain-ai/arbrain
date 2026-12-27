@@ -33,8 +33,9 @@ import { colaDelDaemon, ESPERA_SUBAGENTE_MS, turnoSubagente } from './cliente/co
 import { SUBAGENTES_SDK_CLIENTE } from './cliente/subagentes-sdk.js'
 import { enLeccion, textoAGuardar } from './cliente/leccion.js'
 import { tr, trMarca } from './i18n/tr.js'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { carpetaPrivada } from './privado.js'
 
 /** Motivo para negar la herramienta, o null si no se niega (puede pedir confirmación). Pura salvo el disco. */
 export function motivoGuardia(herramienta: string, input: unknown, ctx: ContextoPolitica = contextoGuardia()): string | null {
@@ -261,7 +262,7 @@ function guardarContaminadas(): void {
   const a = archivoContaminadas()
   if (!a) return
   try {
-    mkdirSync(dirname(a), { recursive: true, mode: 0o700 })
+    carpetaPrivada(dirname(a))
     writeFileSync(`${a}.tmp`, JSON.stringify(Object.fromEntries(contaminadas)) + '\n', { mode: 0o600 })
     renameSync(`${a}.tmp`, a)
   } catch { /* la marca en memoria sigue valiendo */ }

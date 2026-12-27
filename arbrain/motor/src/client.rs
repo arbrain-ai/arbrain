@@ -1,14 +1,13 @@
 //! Cliente mínimo (síncrono) del motor: lo usan el escritorio (asegurar que el motor
 //! viva, desacoplado de la app) y las pruebas.
 
+use crate::canal::Stream;
 use crate::proto::*;
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub struct Conn {
-    s: UnixStream,
+    s: Stream,
     next: u32,
     pub hello: (u32, usize),
     /// El motor confirmó el token de esta apertura (`Res::Hello.auth`).
@@ -21,7 +20,7 @@ impl Conn {
     }
     /// Como `open`, con el token por apertura (edición cliente). `hello.2` = el motor confirmó el token.
     pub fn open_con(sock: &Path, who: &str, token: Option<&str>) -> Result<Conn, String> {
-        let s = UnixStream::connect(sock)
+        let s = Stream::connect(sock)
             .map_err(|e| format!("motor no disponible en {}: {e}", sock.display()))?;
         s.set_read_timeout(Some(Duration::from_secs(5))).ok();
         let mut c = Conn {
@@ -90,12 +89,7 @@ pub fn ensure(
     for (k, v) in envs {
         cmd.env(k, v);
     }
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
+    desacoplar(&mut cmd);
     cmd.spawn()
         .map_err(|e| format!("no pude lanzar el motor: {e}"))?;
     let t0 = Instant::now();
@@ -112,6 +106,64 @@ pub fn default_sock() -> PathBuf {
     crate::default_sock()
 }
 
+/// Unix: sesión propia (`setsid`). Windows: sin ventana de consola y en su propio grupo de consola.
+fn desacoplar(cmd: &mut std::process::Command) {
+    #[cfg(unix)]
+    unsafe {
+        use std::os::unix::process::CommandExt;
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+    }
+}
+
+/// El comando de un motor que exige token (ver `ensure_con_token`), sin lanzarlo: la app de Windows lo lanza dentro de
+/// su Job Object (`src-tauri/src/hijos.rs`) y luego llama a `dar_token`.
+pub fn comando_con_token(sock: &Path, exe: &Path, args: &[&str]) -> std::process::Command {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args)
+        .env("ARBRAIN_MOTOR_SOCK", sock)
+        .env(crate::ENV_SECRETOS_MOTOR, "stdin")
+        .env_remove(crate::ENV_TOKEN_MOTOR)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    desacoplar(&mut cmd);
+    cmd
+}
+
+/// Escribe el token en la primera línea del stdin del motor y espera hasta 5 s a que salude con `auth`. Devuelve su pid.
+pub fn dar_token(
+    stdin: &mut std::process::ChildStdin,
+    sock: &Path,
+    token: &str,
+) -> Result<u32, String> {
+    use std::io::Write;
+    let linea = format!("{}\n", serde_json::json!({ (crate::ENV_TOKEN_MOTOR): token }));
+    stdin
+        .write_all(linea.as_bytes())
+        .and_then(|_| stdin.flush())
+        .map_err(|e| format!("no pude darle su token al motor: {e}"))?;
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(5) {
+        if let Ok(c) = Conn::open_con(sock, "arbrain-escritorio", Some(token)) {
+            if c.auth {
+                return Ok(c.hello.0);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("el motor no abrió su socket en 5 s".into())
+}
+
 /// Edición cliente (red team 4 M4-3): levanta un motor que EXIGE `token` en el saludo. El token viaja en la primera
 /// línea de su stdin (`{"ARBRAIN_MOTOR_TOKEN":"…"}`, nunca por entorno: `ps eww` lo vería) y el stdin queda abierto
 /// como vigía: cuando la app muere y el extremo se cierra, el motor mata sus terminales y sale. Devuelve el pid y ese
@@ -122,38 +174,10 @@ pub fn ensure_con_token(
     args: &[&str],
     token: &str,
 ) -> Result<(u32, std::process::ChildStdin), String> {
-    use std::io::Write;
-    let mut cmd = std::process::Command::new(exe);
-    cmd.args(args)
-        .env("ARBRAIN_MOTOR_SOCK", sock)
-        .env(crate::ENV_SECRETOS_MOTOR, "stdin")
-        .env_remove(crate::ENV_TOKEN_MOTOR)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    let mut hijo = cmd
+    let mut hijo = comando_con_token(sock, exe, args)
         .spawn()
         .map_err(|e| format!("no pude lanzar el motor: {e}"))?;
     let mut stdin = hijo.stdin.take().ok_or("el motor no tiene stdin")?;
-    let linea = format!("{}\n", serde_json::json!({ (crate::ENV_TOKEN_MOTOR): token }));
-    stdin
-        .write_all(linea.as_bytes())
-        .and_then(|_| stdin.flush())
-        .map_err(|e| format!("no pude darle su token al motor: {e}"))?;
-    let t0 = Instant::now();
-    while t0.elapsed() < Duration::from_secs(5) {
-        if let Ok(c) = Conn::open_con(sock, "arbrain-escritorio", Some(token)) {
-            if c.auth {
-                return Ok((c.hello.0, stdin));
-            }
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    Err("el motor no abrió su socket en 5 s".into())
+    let pid = dar_token(&mut stdin, sock, token)?;
+    Ok((pid, stdin))
 }

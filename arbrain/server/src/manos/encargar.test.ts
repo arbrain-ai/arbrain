@@ -10,6 +10,7 @@ import { DUENO, DUENO_M, PERSONA_DUENO, carpetaOriginal } from '../dueno.js'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../privado.js'
 import type { Adaptador } from './contrato.js'
 
 // ---------- Modelo de guion (sustituye al SDK) ----------
@@ -159,6 +160,8 @@ describe('encargar: resultado completo, avance y tope', () => {
     const estado = JSON.parse(readFileSync(join(process.env.MANOS_ENCARGOS_DIR!, `${j.encargo}.json`), 'utf8'))
     expect(estado).toMatchObject({ estado: 'hecho', ok: true, tiempo_s: j.tiempo_s })
     expect(JSON.stringify(estado)).not.toMatch(/Mensaje»|AXTextArea «/)
+    expect(esPrivado(join(process.env.MANOS_ENCARGOS_DIR!, `${j.encargo}.json`), 0o600)).toBe(true)
+    expect(esPrivado(process.env.MANOS_ENCARGOS_DIR!, 0o700)).toBe(true)
   })
 
   it('sin cita no corre: el freno necesita a quién obedecer', async () => {

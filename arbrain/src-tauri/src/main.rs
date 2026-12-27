@@ -6,8 +6,7 @@ fn main() {
     // segundo binario obligaría a empaquetar un externalBin y a mantener dos artefactos
     // en sincronía. Con el flag no inicia Tauri ni AppKit (no aparece en el Dock), y un
     // bundle reemplazado en disco no molesta al motor que ya lo tiene mapeado.
-    // Solo en Unix: en Windows no hay motor (ver src/motor.rs).
-    #[cfg(unix)]
+    // En Windows no hay relevo: `--relevo` devuelve error.
     if std::env::args().any(|a| a == "--motor") {
         let cfg = arbrain_motor::config_from_env();
         if std::env::args().any(|a| a == "--relevo") {

@@ -118,7 +118,26 @@ di "Python $("$PY" -c 'import platform; print(platform.python_version())')"
 if ! command -v claude >/dev/null 2>&1; then
   di "Instalando Claude Code para la terminal (instalador oficial de claude.ai, sin administrador)…"
   if [ "$SO" = win ]; then
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex" >/dev/null 2>&1
+    # El instalador de Windows no trae hash publicado: misma lista que HUELLAS_INSTALADOR_PS1 (server/src/cliente/suscripcion.ts)
+    # y que requisitos.ps1; si no coincide, solo corre con firma Authenticode válida de Anthropic. Nunca se ejecuta sin verificar.
+    HUELLAS_INSTALADOR="cd17c6b555f761d60373659824bf805e1510538226e4c7028e19d7494937a333"
+    instalador_dir="$(mktemp -d)"; instalador="$instalador_dir/install.ps1"
+    instalador_url="$(curl -fsSL --proto '=https' --max-time 60 --max-filesize 262144 -o "$instalador" -w '%{url_effective}' https://claude.ai/install.ps1 2>/dev/null)"
+    verificado=no
+    case "$instalador_url" in
+      https://claude.ai/*|https://*.claude.ai/*)
+        if [ -s "$instalador" ]; then
+          if [ "$(sha256 "$instalador")" = "$HUELLAS_INSTALADOR" ]; then verificado=si
+          elif ARBRAIN_VERIFICAR="$(win "$instalador")" powershell.exe -NoProfile -NonInteractive -Command "\$s = Get-AuthenticodeSignature -LiteralPath \$env:ARBRAIN_VERIFICAR; if (\$s.Status -eq 'Valid' -and \$s.SignerCertificate -and \$s.SignerCertificate.Subject -match '(^|,\\s*)O=Anthropic(,|\$)') { exit 0 } else { exit 1 }" >/dev/null 2>&1; then verificado=si
+          fi
+        fi ;;
+    esac
+    if [ "$verificado" != si ]; then
+      rm -rf "$instalador_dir"
+      falta "no pude comprobar que el instalador de Claude Code sea el oficial, así que no lo ejecuté. Sigue https://code.claude.com/docs/en/setup y vuelve a correr este script"
+    fi
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$(win "$instalador")" >/dev/null 2>&1
+    rm -rf "$instalador_dir"
   else
     curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1
   fi

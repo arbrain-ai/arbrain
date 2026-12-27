@@ -2,9 +2,10 @@
 // lienzo, sobre filas locales. Las consultas son las mismas que escriben las rutas (chat/sessions, chat/complete…).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../../src/lib/archivo-privado'
 import { almacenMemoria, clienteLocal, predicadoOr } from '../../src/lib/base-local/consulta'
 import { almacenArchivos } from '../../src/lib/base-local/archivos'
 
@@ -110,10 +111,8 @@ test('almacén de archivos: carpeta 0700, archivo 0600, relee lo que escribió o
   assert.equal((leido.data as unknown[]).length, 1)
   await dos.from('chat_messages').insert({ id: 'm2', session_id: 's', content: 'otra' })
   assert.equal(((await uno.from('chat_messages').select('id')).data as unknown[]).length, 2)
-  if (process.platform !== 'win32') {
-    assert.equal(statSync(carpeta).mode & 0o777, 0o700)
-    assert.equal(statSync(join(carpeta, 'chat_messages.json')).mode & 0o777, 0o600)
-  }
+  assert.equal(esPrivado(carpeta, 0o700), true)
+  assert.equal(esPrivado(join(carpeta, 'chat_messages.json'), 0o600), true)
   assert.equal(JSON.parse(readFileSync(join(carpeta, 'chat_messages.json'), 'utf8')).length, 2)
 })
 
@@ -152,7 +151,7 @@ test('esquema local: draw nace con page_id y defaults (lo que esperan las rutas 
   assert.equal((s.data as { is_favorite: boolean }).is_favorite, false)
 })
 
-test('red team 2 (I9): <datos>/web y base/ quedan 0700 y las tablas 0600 aunque ya existieran abiertas', { skip: process.platform === 'win32' && 'sin modos POSIX' }, async () => {
+test('red team 2 (I9): <datos>/web y base/ quedan 0700 y las tablas 0600 aunque ya existieran abiertas', async () => {
   const { chmodSync, mkdirSync, writeFileSync } = await import('node:fs')
   const web = join(mkdtempSync(join(tmpdir(), 'base-local-web-')), 'web')
   const base = join(web, 'base')
@@ -161,24 +160,26 @@ test('red team 2 (I9): <datos>/web y base/ quedan 0700 y las tablas 0600 aunque 
   chmodSync(base, 0o755)
   writeFileSync(join(base, 'vieja.json'), '[]', { mode: 0o644 })
   chmodSync(join(base, 'vieja.json'), 0o644)
+  assert.equal(esPrivado(web, 0o700), false, 'control: antes de usar el almacén la carpeta está abierta')
+  assert.equal(esPrivado(join(base, 'vieja.json'), 0o600), false, 'control: la tabla vieja está abierta')
   const previo = process.env.ARBRAIN_DATA_DIR
   process.env.ARBRAIN_DATA_DIR = web
   try {
     const almacen = almacenArchivos()
     // Solo leer ya cierra lo que estaba abierto.
     assert.deepEqual(almacen.leer('vieja'), [])
-    assert.equal(statSync(web).mode & 0o777, 0o700)
-    assert.equal(statSync(base).mode & 0o777, 0o700)
-    assert.equal(statSync(join(base, 'vieja.json')).mode & 0o777, 0o600)
+    assert.equal(esPrivado(web, 0o700), true)
+    assert.equal(esPrivado(base, 0o700), true)
+    assert.equal(esPrivado(join(base, 'vieja.json'), 0o600), true)
     await clienteLocal(almacen).from('chat_sessions').insert({ id: 's1' })
-    assert.equal(statSync(join(base, 'chat_sessions.json')).mode & 0o777, 0o600)
+    assert.equal(esPrivado(join(base, 'chat_sessions.json'), 0o600), true)
   } finally {
     if (previo === undefined) delete process.env.ARBRAIN_DATA_DIR
     else process.env.ARBRAIN_DATA_DIR = previo
   }
 })
 
-test('red team 2 (I9): sin base previa, <datos>/web nace 0700 al primer escrito', { skip: process.platform === 'win32' && 'sin modos POSIX' }, async () => {
+test('red team 2 (I9): sin base previa, <datos>/web nace 0700 al primer escrito', async () => {
   const { mkdirSync, chmodSync } = await import('node:fs')
   const web = join(mkdtempSync(join(tmpdir(), 'base-local-web-')), 'web')
   mkdirSync(web)
@@ -187,9 +188,9 @@ test('red team 2 (I9): sin base previa, <datos>/web nace 0700 al primer escrito'
   process.env.ARBRAIN_DATA_DIR = web
   try {
     await clienteLocal(almacenArchivos()).from('draw').insert({ id: 'd1' })
-    assert.equal(statSync(web).mode & 0o777, 0o700)
-    assert.equal(statSync(join(web, 'base')).mode & 0o777, 0o700)
-    assert.equal(statSync(join(web, 'base', 'draw.json')).mode & 0o777, 0o600)
+    assert.equal(esPrivado(web, 0o700), true)
+    assert.equal(esPrivado(join(web, 'base'), 0o700), true)
+    assert.equal(esPrivado(join(web, 'base', 'draw.json'), 0o600), true)
   } finally {
     if (previo === undefined) delete process.env.ARBRAIN_DATA_DIR
     else process.env.ARBRAIN_DATA_DIR = previo

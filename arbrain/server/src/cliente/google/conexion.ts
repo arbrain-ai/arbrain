@@ -16,11 +16,12 @@
  *   - Secretos: refresh tokens en `<ARBRAIN_CONFIG_DIR>/google/concesiones.json` (0600, carpeta 0700, carpeta
  *     protegida que ningún agente lee); access tokens solo en memoria. Ninguna vista pública los incluye.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { tr } from '../../i18n/tr.js'
+import { carpetaPrivada, escribirPrivado } from '../../privado.js'
 import { FalloGoogle, falloApi, identidadDe, intercambiar, nuevoEstado, nuevoPkce, refrescar, revocar, urlAutorizar, type Fetch, type RespuestaToken } from './oauth.js'
 import { PERMISOS, SERVICIOS, alcancesDe, alcancesDelServicio, esIdPermiso, permiso, permisosCumplidos, type IdPermiso, type Servicio } from './permisos.js'
 import { HERRAMIENTAS_GOOGLE, detalleParaAgente, herramientaGoogle, leer, type ResultadoAgente } from './lectura.js'
@@ -135,17 +136,12 @@ export class ConexionGoogle {
   private asegurarDir(): string {
     const dir = this.dir()
     if (!dir) throw new FalloGoogle('google', { motivo: 'sin_carpeta' })
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
-    try { chmodSync(dir, 0o700) } catch { /* Windows */ }
+    carpetaPrivada(dir)
     return dir
   }
 
   private escribirPrivado(nombre: string, datos: unknown): void {
-    const ruta = join(this.asegurarDir(), nombre)
-    const tmp = `${ruta}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify(datos), { mode: 0o600 })
-    try { chmodSync(tmp, 0o600) } catch { /* Windows */ }
-    renameSync(tmp, ruta)
+    escribirPrivado(join(this.asegurarDir(), nombre), JSON.stringify(datos))
   }
 
   private leer(): Almacen {

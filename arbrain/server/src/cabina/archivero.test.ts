@@ -5,10 +5,12 @@ import path from 'node:path'
 import { accionArchivero, buscar, guardar, leer, marcarAbierta, pedirAbrir, sacar, sinAbrir } from './archivero.js'
 import { ejecutarCabina } from './tools.js'
 
+const TMP = process.platform === 'win32' ? tmpdir() : '/tmp'
+
 describe('archivero del panel', () => {
   let dir: string, archivo: string, repo: string
   beforeEach(() => {
-    dir = mkdtempSync(path.join('/tmp', 'archivero-'))
+    dir = mkdtempSync(path.join(TMP, 'archivero-'))
     archivo = path.join(dir, 'archivero.json')
     repo = mkdtempSync(path.join(tmpdir(), 'repo-'))
     process.env.ARBRAIN_ARCHIVERO = archivo
@@ -40,7 +42,7 @@ describe('archivero del panel', () => {
     expect(otra.id).toBe(e.id)
     expect(leer(archivo).entradas).toHaveLength(1)
     // Mismo nombre con otro contenido: copia nueva, sin pisar la anterior.
-    const doc2 = path.join(mkdtempSync(path.join('/tmp', 'otro-')), 'formatos.md')
+    const doc2 = path.join(mkdtempSync(path.join(TMP, 'otro-')), 'formatos.md')
     writeFileSync(doc2, 'otro')
     expect(guardar({ vista: 'documento', ruta: doc2 }, { archivo, repo }).input.ruta).toBe('docs/guardados/formatos-2.md')
   })

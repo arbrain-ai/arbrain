@@ -12,14 +12,22 @@
  */
 import { DUENO, DUENO_M } from '../dueno.js'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { createHash } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const KIND_CTL = 1
 const KIND_DATA = 2
+const PREFIJO_TUBERIA = '\\\\.\\pipe\\'
 
 export const motorSock = () => process.env.ARBRAIN_MOTOR_SOCK || join(DIR_ARBRAIN(), 'motor.sock')
+
+/** En Windows el motor escucha en una tubería con nombre derivada de la ruta del socket (`motor/src/tuberia.rs › nombre`). */
+export function rutaConexion(sock: string, plataforma: string = process.platform): string {
+  if (plataforma !== 'win32' || sock.startsWith(PREFIJO_TUBERIA)) return sock
+  return `${PREFIJO_TUBERIA}arbrain-motor-${createHash('sha256').update(sock, 'utf8').digest('hex').slice(0, 16)}`
+}
 
 export interface ProcInfo { pid: number; name: string; argv: string[]; cwd: string | null; start_s: number; config_dir: string | null }
 export interface TermDetail { id: number; pid: number; cwd: string; cols: number; rows: number; born_ms: number; origin: 'motor' | 'sfterm-ptyd'; readonly: boolean; fg: ProcInfo | null }
@@ -58,7 +66,7 @@ class Conexion {
 
   private abrir(): Promise<{ pid: number }> {
     return new Promise((resolve, reject) => {
-      const s = connect(this.path)
+      const s = connect(rutaConexion(this.path))
       const fallo = (e: Error) => { this.cerrar(e); reject(new MotorError(`motor no disponible en ${this.path}: ${e.message}`)) }
       s.once('error', fallo)
       s.on('data', d => this.recibir(d))

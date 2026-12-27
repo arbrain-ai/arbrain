@@ -165,7 +165,8 @@ describe('§4.6 pantallas: monitor por disposición, sin permisos nuevos', () =>
     expect(elegirPantalla([STUDIO[0]], 'izquierda')).toMatchObject({ motivo: expect.stringMatching(/un solo monitor/) })
     const apiladas = aCoordenadasChrome([{ f: [0, 0, 1000, 800], v: [0, 0, 1000, 800] }, { f: [0, 800, 1000, 600], v: [0, 800, 1000, 600] }])
     expect(elegirPantalla(apiladas, 'izquierda')).toMatchObject({ motivo: expect.stringMatching(/empatan/) })
-    expect(elegirPantalla(null, 'izquierda')).toMatchObject({ motivo: expect.stringMatching(/no pude leer/) })
+    expect(elegirPantalla(null, 'izquierda', 'darwin')).toMatchObject({ motivo: expect.stringMatching(/no pude leer/) })
+    expect(elegirPantalla(null, 'izquierda', 'win32')).toEqual({ motivo: 'en este equipo no puedo elegir monitor', sinSoporte: true })
   })
   it('el pedido nombra el monitor', () => {
     expect(monitorDelPedido('abre tres juegos en el monitor izquierdo')).toBe('izquierda')
@@ -332,6 +333,18 @@ describe('revisión del crítico (17 dic): herramientas sueltas, selección, rec
     expect(r.estado).toBe('hecho')
     expect(s.entregadas.has(999)).toBe(false)
     expect(s.enEncargo).toBe(false)
+  })
+  it('fuera de macOS, pedir un monitor no vuelve «aclaracion» un encargo hecho', async () => {
+    const { pedir } = await import('./cerebro.js')
+    const manos: any = { ventanas: async () => [], apps: async () => [], cerrar: async () => {} }
+    const s = new SesionWeb(extension().canal); s.pantallas = async () => null
+    const plataforma = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      const r = await pedir(`abre ${URLS.join(', ')} en el monitor izquierdo`, { web: () => s, manos, decisor: (() => ({})) as any, silencio: true, maxIntentos: 0, sinAprender: true, entregarWeb: true })
+      expect(r.estado).toBe('hecho')
+      expect(r.detalle).toContain('En este equipo no puedo elegir monitor; las páginas quedaron abiertas.')
+    } finally { Object.defineProperty(process, 'platform', plataforma) }
   })
   it('sin entregarWeb, una sesión inyectada queda como antes (la demo sigue operando su pestaña)', async () => {
     const { pedir } = await import('./cerebro.js')

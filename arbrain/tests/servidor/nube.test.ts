@@ -4,11 +4,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { comandoArranque, unidadSystemdSistema } from '../../scripts/servidor/arranque-auto.mjs'
 import { baseOpenRouter, decidirTope } from '../../scripts/instalar/nube-llave.mjs'
+import { esPrivado } from '../../scripts/servidor/privado.mjs'
 
 const LLAVE = join(import.meta.dirname, '..', '..', 'scripts', 'instalar', 'nube-llave.mjs')
 
@@ -79,8 +80,11 @@ test('nube: guardar la llave contra un OpenRouter falso; nunca se imprime', asyn
     assert.doesNotMatch(con, /abcdefghijklmnop/, 'la llave nunca sale a la pantalla')
     const llaves = join(datos, 'daemon', 'config', 'llaves.json')
     assert.equal(JSON.parse(readFileSync(llaves, 'utf8')).OPENROUTER_API_KEY, 'sk-or-v1-contope-abcdefghijklmnop1234')
-    if (process.platform !== 'win32') assert.equal(statSync(llaves).mode & 0o777, 0o600)
-    assert.doesNotMatch(readFileSync(join(datos, 'daemon', 'config', 'nube-llave.json'), 'utf8'), /abcdefghijklmnop/)
+    const marca = join(datos, 'daemon', 'config', 'nube-llave.json')
+    assert.equal(esPrivado(llaves, 0o600), true, 'llaves.json con la llave de OpenRouter debe quedar privado (en Windows, por ACL)')
+    assert.equal(esPrivado(marca, 0o600), true)
+    assert.equal(esPrivado(join(datos, 'daemon', 'config'), 0o700), true)
+    assert.doesNotMatch(readFileSync(marca, 'utf8'), /abcdefghijklmnop/)
     assert.match(await correr(['estado', '--datos', datos], '', env), /^NUBE_LLAVE estado=tope:10$/m)
     assert.match(await correr(['guardar', '--datos', datos], 'sk-or-v1-x\n', { NUBE_OPENROUTER_API: 'https://otro.example' }), /^NUBE_LLAVE_FALTA .*127\.0\.0\.1/m)
   } finally {

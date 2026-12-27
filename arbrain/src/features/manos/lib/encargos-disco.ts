@@ -8,8 +8,9 @@
  * Lectura barata (se sondea cada ~1.5 s mientras un encargo corre): solo los `.json` con nombre de encargo, tocados en
  * los últimos 10 min por mtime. Nunca se arma una ruta con texto libre: el id pasa antes por `ID_ENCARGO`.
  */
-import { readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { escribirPrivado } from '@/lib/archivo-privado'
 import { dirConfigArbrain } from '@/lib/rutas-instalacion'
 import { ID_ENCARGO, ORDENES, porReciente, resumirEncargo, VENTANA_LECTURA_MS, visible, type EncargoVivo, type OrdenEncargo } from './encargos'
 
@@ -60,6 +61,5 @@ export function escribirOrden(dir: string, id: string, orden: OrdenEncargo): voi
   if (!ID_ENCARGO.test(id)) throw new Error('Encargo inválido.')
   if (!(ORDENES as readonly string[]).includes(orden)) throw new Error('Orden inválida.')
   const ruta = join(dir, `${id}.detener`)
-  writeFileSync(`${ruta}.tmp`, orden, { mode: 0o600 })
-  renameSync(`${ruta}.tmp`, ruta)
+  escribirPrivado(ruta, orden)
 }

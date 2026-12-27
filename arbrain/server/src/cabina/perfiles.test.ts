@@ -1,10 +1,10 @@
 // Perfiles por subagente y lista negra que le gana al bypass (29 oct 2026, idea 1 del reporte de Warp).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, execSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { decidirPerfil, pushForzado, rutasEscritas, type Perfil } from './perfiles.js'
 import { responderGuardia } from './guardia-perfil.js'
 import { claude } from './harness/claude.js'
@@ -173,9 +173,11 @@ describe('adaptadores: la guardia viaja en el argv', () => {
     expect(() => perfilPara(claude, 'admin')).toThrow(/Perfil desconocido/)
   })
   it('comandoGuardia: node + la guardia + perfil, carpeta y bitácora citados', () => {
-    const c = comandoGuardia('lectura', '/tmp/mi carpeta', '/tmp/b.jsonl', 'file:///x/dist/cabina/sin-pantalla.js')
-    expect(c).toContain("/x/dist/cabina/guardia-perfil.js lectura '/tmp/mi carpeta' /tmp/b.jsonl")
-    expect(c.startsWith(process.execPath.includes(' ') ? "'" : process.execPath)).toBe(true)
+    const q = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s}'`
+    const entrada = resolve('/x/dist/cabina/guardia-perfil.js'), carpeta = join(tmpdir(), 'mi carpeta'), bitacora = join(tmpdir(), 'b.jsonl')
+    const c = comandoGuardia('lectura', carpeta, bitacora, pathToFileURL(resolve('/x/dist/cabina/sin-pantalla.js')).href)
+    expect(c).toContain(`${q(entrada)} lectura ${q(carpeta)} ${q(bitacora)}`)
+    expect(c.startsWith(q(process.execPath))).toBe(true)
   })
 })
 
@@ -185,12 +187,11 @@ describe('un subagente «lectura» no puede hacer push (repo real)', () => {
   let base: string, remoto: string, repo: string
   const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
   const GUARDIA = fileURLToPath(new URL('./guardia-perfil.ts', import.meta.url))
-  const TSX = fileURLToPath(new URL('../../node_modules/.bin/tsx', import.meta.url))
   /** Lo que haría el CLI: pasarle la herramienta por stdin a la guardia y, si no la niega, ejecutarla. */
   const intentar = (perfil: Perfil, command: string) => {
-    const g = spawnSync(TSX, [GUARDIA, perfil, repo], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: repo }), encoding: 'utf8' })
+    const g = spawnSync(process.execPath, ['--import', 'tsx', GUARDIA, perfil, repo], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: repo }), encoding: 'utf8' })
     const negado = g.stdout.trim() ? JSON.parse(g.stdout).hookSpecificOutput?.permissionDecision === 'deny' : false
-    if (!negado) execFileSync('/bin/sh', ['-c', command], { cwd: repo, stdio: 'ignore' })
+    if (!negado) execSync(command, { cwd: repo, stdio: 'ignore' })
     return { negado, motivo: g.stdout.trim() ? JSON.parse(g.stdout).hookSpecificOutput.permissionDecisionReason as string : null }
   }
   beforeAll(() => {

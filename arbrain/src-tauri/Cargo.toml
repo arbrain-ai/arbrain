@@ -34,6 +34,8 @@ tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-opener = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 tauri-plugin-window-state = "=2.4.1"
+# Motor de terminales: socket Unix en Mac y Linux, tubería con nombre y ConPTY en Windows (sin relevo allí).
+arbrain-motor = { path = "../motor" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Centro de permisos (src/permisos.rs): ya vienen con Tauri; aquí solo se nombran.
@@ -44,13 +46,10 @@ keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 # Hijos sin ventana de consola y muertos con la app (Job Object con KILL_ON_JOB_CLOSE).
-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
-# El motor de terminales inmortales usa sockets Unix, paso de fds y grupos de procesos: solo existe en Unix.
-# En Windows la app compila sin él (motor.rs devuelve un estado vacío).
 [target.'cfg(unix)'.dependencies]
-arbrain-motor = { path = "../motor" }
 libc = "0.2"

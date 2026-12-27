@@ -7,6 +7,7 @@ import { describe, it, expect, afterEach, beforeEach } from 'vitest'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../privado.js'
 import { escribirNow, esNuestro, eventosEntre, generarNow, hitosDe, iniciarNowAlumno, metaDe, RUTA_NOW } from './now-alumno.js'
 import { leerFuentes, leerTokenTodoist, rutaFuentes, SIN_FUENTES, sincronizarFuentes, type Dependencias, type Respuesta, type Salida } from './now-fuentes.js'
 
@@ -309,7 +310,7 @@ describe('now.md con Google Calendar y Todoist', () => {
     expect(rutaFuentes(raiz).startsWith(process.env.ARBRAIN_CONFIG_DIR!)).toBe(true)
     expect(cache).not.toContain(TOKEN)
     expect(cache).not.toContain('clave de la puerta')
-    if (process.platform !== 'win32') expect(statSync(rutaFuentes(raiz)).mode & 0o077).toBe(0)
+    expect(esPrivado(rutaFuentes(raiz), 0o600)).toBe(true)
     // escribirNow sin fuentes usa lo guardado: el archivo del cerebro tampoco lleva el token.
     expect(escribirNow(raiz, { ahora: A_LAS('09:40'), tz: TZ })).toBe('escrito')
     const now = readFileSync(join(raiz, RUTA_NOW), 'utf8')

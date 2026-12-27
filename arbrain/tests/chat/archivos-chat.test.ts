@@ -149,7 +149,7 @@ test('firma: vale para ese archivo y vence; alterada o de la vista documento, no
   const [cuerpo, firma] = t.split('.')
   const otro = Buffer.from(JSON.stringify({ d: `archivo-chat:${join(fuera, 'secreto.pdf')}`, e: 9e15 })).toString('base64url')
   assert.equal(verificarArchivo(`${otro}.${firma}`), null, 'cuerpo cambiado')
-  assert.equal(verificarArchivo(`${cuerpo}.x${firma.slice(1)}`, 1_000), null, 'firma cambiada')
+  assert.equal(verificarArchivo(`${cuerpo}.${firma[0] === 'x' ? 'y' : 'x'}${firma.slice(1)}`, 1_000), null, 'firma cambiada')
   assert.equal(verificarArchivo(''), null)
 })
 

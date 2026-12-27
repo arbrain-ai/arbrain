@@ -279,7 +279,7 @@ function intencionDe(tool: ToolCall, crudo: string | undefined): Intencion {
   const campo = (c: string) => str(input, c) ?? new RegExp(`"${c}"\\s*:\\s*"([^"]*)`, 's').exec(crudo ?? '')?.[1] ?? null
   const n = tool.toolName
 
-  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command') return intencionBash(input, crudo)
+  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command' || n === 'PowerShell') return intencionBash(input, crudo)
 
   if (n === 'Read' || n === 'Grep' || n === 'Glob' || n === 'LS' || n === 'NotebookRead') {
     const ruta = campo('file_path') ?? campo('path') ?? ''
@@ -498,7 +498,7 @@ function accionPublica(tool: ToolCall, intencion: Intencion): string {
   if (n === 'Grep') return tr('Buscando en el código')
   if (n === 'Glob') return tr('Buscando archivos')
   if (n === 'Read') return tr('Leyendo archivos')
-  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command') {
+  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command' || n === 'PowerShell') {
     const clave = intencion.clave
     const familia = FAMILIAS_BASH.find(f => clave === 'bash:' + f.clave)
     if (familia) return tr(familia.presente)
@@ -742,7 +742,7 @@ const NOMBRES_AGENTE = /^(Agent|Task|Workflow|SendMessage|TaskStop|TaskOutput)$/
 /** Qué tipo de acción es una llamada (sin mirar si falló). */
 export function tipoDeLlamada(l: Pick<LlamadaRastro, 'tool' | 'input'>): TipoAccion {
   const n = l.tool.toolName
-  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command') {
+  if (n === 'Bash' || n === 'BashOutput' || n === 'shell' || n === 'exec_command' || n === 'PowerShell') {
     let input: Record<string, unknown> | null = null
     try { const v = l.input ? JSON.parse(l.input) : null; input = v && typeof v === 'object' ? v : null } catch { /* parcial */ }
     const cmd = typeof input?.command === 'string' ? input.command : (/"command"\s*:\s*"([^"]*)/.exec(l.input ?? '')?.[1] ?? '')

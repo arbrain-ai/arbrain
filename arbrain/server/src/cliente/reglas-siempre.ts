@@ -33,9 +33,10 @@
  * Instalación de Daniel: no se usa.
  */
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { hostDe, parsearUrl } from './url.js'
 import { tr } from '../i18n/tr.js'
 
@@ -281,7 +282,7 @@ function leer(): ReglaSiempre[] {
 
 function escribir(reglas: ReglaSiempre[]): void {
   const p = archivo()
-  mkdirSync(dirname(p), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(p))
   writeFileSync(p, JSON.stringify({ reglas: reglas.slice(0, MAX_REGLAS) }, null, 1) + '\n', { mode: 0o600 })
   cache = null
 }

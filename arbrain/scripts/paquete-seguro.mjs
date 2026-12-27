@@ -12,7 +12,7 @@
  *
  * Uso suelto: `node scripts/paquete-seguro.mjs <carpeta-o-.app> [--estricto]` (sale con 1 si hay fugas).
  */
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,8 +30,21 @@ const PROHIBIDO = [
   { re: /^\.npmrc$/i, motivo: 'credenciales de npm' },
 ]
 
-export function archivoProhibido(nombre) {
-  for (const p of PROHIBIDO) if (p.re.test(nombre) && !(p.salvo && p.salvo.test(nombre))) return p.motivo
+/** NTFS descarta el flujo alterno y los puntos y espacios finales: `.env.`, `.env ` y `.env::$DATA` son `.env`. */
+const nombreNtfs = (n) => n.replace(/:.*$/, '').replace(/[. ]+$/, '')
+const NOMBRE_CORTO = /^[^.]{1,6}~\d{1,6}(\.[^.]{0,3})?$/
+
+/** El nombre tal cual, su forma NTFS y, en Windows, el nombre largo de un alias 8.3 (`ENV~1`) cuando se conoce la ruta. */
+function nombresEfectivos(nombre, ruta) {
+  const nombres = new Set([nombre, nombreNtfs(nombre)])
+  if (ruta && process.platform === 'win32' && NOMBRE_CORTO.test(nombreNtfs(nombre))) {
+    try { const largo = basename(realpathSync.native(ruta)); nombres.add(largo); nombres.add(nombreNtfs(largo)) } catch { /* no existe: solo el nombre dado */ }
+  }
+  return [...nombres]
+}
+
+export function archivoProhibido(nombre, ruta) {
+  for (const n of nombresEfectivos(nombre, ruta)) for (const p of PROHIBIDO) if (p.re.test(n) && !(p.salvo && p.salvo.test(n))) return p.motivo
   return undefined
 }
 
@@ -64,13 +77,20 @@ function jwtServiceRole(texto) {
 const NOMBRE_SECRETO = /(KEY|TOKEN|SECRET|PASSWORD|PASS|PAT|PRIVATE|CREDENTIAL|AUTH)/i
 const NOMBRE_PUBLICO = /(^NEXT_PUBLIC_|PUBLISHABLE|ANON|PUBLIC_KEY$|_URL$|_EMAIL$)/i
 
+/** Windows guarda `.env` con BOM, en UTF-16LE (PowerShell 5.1 `>`) y con CRLF: decodificarlo mal deja la lista de secretos vacía en silencio. */
+function textoDeEntorno(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le')
+  if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.subarray(3).toString('utf8')
+  return buf.includes(0) ? buf.toString('utf16le') : buf.toString('utf8')
+}
+
 /** Lee los valores secretos de unos `.env` (para buscarlos dentro del paquete). Devuelve [nombre, valor]. */
 export function secretosDe(rutas) {
   const vistos = new Map()
   for (const ruta of rutas) {
     let crudo
-    try { crudo = readFileSync(ruta, 'utf8') } catch { continue }
-    for (const linea of crudo.split('\n')) {
+    try { crudo = textoDeEntorno(readFileSync(ruta)) } catch { continue }
+    for (const linea of crudo.split(/\r\n|\n|\r/)) {
       const m = linea.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
       if (!m) continue
       const [, nombre, bruto] = m
@@ -91,7 +111,7 @@ export function envDelRepo(raizArbrain) {
   for (const r of raices) {
     let nombres = []
     try { nombres = readdirSync(r) } catch { continue }
-    for (const n of nombres) if (/^\.env(\..+)?$/i.test(n) && !/\.example$/i.test(n)) rutas.push(join(r, n))
+    for (const n of nombres) if (/^\.env(\..+)?$/i.test(nombreNtfs(n)) && !/\.example$/i.test(nombreNtfs(n))) rutas.push(join(r, n))
   }
   return rutas
 }
@@ -121,7 +141,7 @@ export function buscarFugas(dir, { secretos = [], correos = [] } = {}) {
   const agujas = secretos.map(s => ({ nombre: s.nombre, buf: Buffer.from(s.valor, 'utf8') }))
   for (const { ruta, nombre, enlace } of recorrer(dir)) {
     const archivo = relative(dir, ruta) || basename(ruta)
-    const prohibido = archivoProhibido(nombre)
+    const prohibido = archivoProhibido(nombre, ruta)
     if (prohibido) { fugas.push({ archivo, motivo: prohibido }); continue }
     if (enlace) continue
     let tam = 0
@@ -144,7 +164,7 @@ export function buscarFugas(dir, { secretos = [], correos = [] } = {}) {
 export function limpiarSecretos(dir) {
   const quitados = []
   for (const { ruta, nombre } of recorrer(dir)) {
-    if (!archivoProhibido(nombre)) continue
+    if (!archivoProhibido(nombre, ruta)) continue
     rmSync(ruta, { force: true })
     quitados.push(relative(dir, ruta))
   }

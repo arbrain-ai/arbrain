@@ -3,18 +3,24 @@
 //! - `server`: hostea PTYs, espejo VT sin cabeza, relevo sin matar.
 //! - `proto`: el cable de `sfterm-ptyd` PROTO 1 + operaciones aditivas.
 //! - `client`: saber si hay motor y levantarlo desacoplado (lo usa el escritorio).
+//! - `canal`: socket Unix o, en Windows, tubería con nombre (`tuberia`). El relevo (`fdpass`) es solo de Unix.
 
+pub mod canal;
 pub mod client;
+#[cfg(unix)]
 pub mod fdpass;
 pub mod procinfo;
 pub mod proto;
 pub mod responder;
 pub mod server;
+#[cfg(windows)]
+pub mod tuberia;
 
 use std::path::PathBuf;
 
 fn home() -> PathBuf {
     std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("/"))
 }

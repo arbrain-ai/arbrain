@@ -4,7 +4,8 @@
  * capacidad de mandarle un mensaje a un subagente mientras trabaja»).
  *
  * Corre desacoplado del agent-server (lo lanza `sin-pantalla.ts` con setsid) y es dueño de UN turno de trabajo:
- *  - Abre su FIFO (`<id>.in`) en r+: nunca ve EOF y quien escribe sin lector recibe ENXIO («ya no vive»).
+ *  - Abre su FIFO (`<id>.in`) en r+: nunca ve EOF y quien escribe sin lector recibe ENXIO («ya no vive»). En Windows
+ *    sirve una tubería con nombre y quien escribe sin pastor recibe ENOENT.
  *  - Lanza el CLI con stdin por tubo y le pasa el encargo; cada línea de la FIFO es un puntero a un mensaje
  *    ({tipo:'mensaje', id, archivo}) o una orden ({tipo:'detener'}):
  *      claude-stream    → `{"type":"user",…}` en stdin de `claude -p --input-format stream-json`; detener =
@@ -26,11 +27,18 @@ const bit = fs.openSync(c.bitacora, 'a')
 const anota = o => fs.writeSync(bit, JSON.stringify({ arbrain: o.arbrain, ...o, en: Date.now() }) + '\n')
 const crudo = l => fs.writeSync(bit, l + '\n')
 
-try { fs.unlinkSync(c.fifo) } catch { /* no había */ }
-execFileSync('/usr/bin/mkfifo', ['-m', '600', c.fifo])
-const fifo = fs.openSync(c.fifo, 'r+')
+// Windows no tiene FIFO: `c.fifo` es una tubería con nombre (\\.\pipe\…) y el pastor es su servidor; quien escribe sin pastor recibe ENOENT.
+const WIN = process.platform === 'win32'
+let fifo
+if (WIN) {
+  net.createServer(s => { s.on('error', () => {}); lineas(s, entrada) }).on('error', e => anota({ arbrain: 'error', mensaje: `entrada en vivo: ${e.message}` })).listen(c.fifo)
+} else {
+  try { fs.unlinkSync(c.fifo) } catch { /* no había */ }
+  execFileSync('/usr/bin/mkfifo', ['-m', '600', c.fifo])
+  fifo = fs.openSync(c.fifo, 'r+')
+}
 
-const hijo = spawn(c.bin, c.argv, { cwd: c.cwd, stdio: ['pipe', 'pipe', fs.openSync(c.err, 'a')] })
+const hijo = spawn(c.bin, c.argv, { cwd: c.cwd, stdio: ['pipe', 'pipe', fs.openSync(c.err, 'a')], windowsHide: true })
 let ocupado = true, cerrado = false, detenido = false, ocio = null
 const cerrarEntrada = () => { if (cerrado) return; cerrado = true; hijo.stdin.end() }
 const programarCierre = () => { clearTimeout(ocio); ocio = setTimeout(() => { if (!ocupado) cerrarEntrada() }, c.ocioMs ?? 1500) }
@@ -105,7 +113,9 @@ const proto = c.protocolo === 'codex-appserver' ? codex() : claude()
 
 // net.Socket (no fs.createReadStream): un read() bloqueante sobre la FIFO deja un hilo del pool colgado y process.exit
 // no termina nunca (6 oct, el pastor quedaba vivo tras escribir su salida).
-lineas(new net.Socket({ fd: fifo, readable: true, writable: false }), l => {
+if (!WIN) lineas(new net.Socket({ fd: fifo, readable: true, writable: false }), entrada)
+
+function entrada(l) {
   let p; try { p = JSON.parse(l) } catch { return }
   if (p.tipo === 'mensaje') {
     const texto = leerMensaje(p)
@@ -117,12 +127,12 @@ lineas(new net.Socket({ fd: fifo, readable: true, writable: false }), l => {
     anota({ arbrain: 'detener', ok: true })
     proto.detener()
   }
-})
+}
 
 hijo.on('exit', (code, signal) => {
   clearTimeout(ocio)
   anota({ arbrain: 'salida', codigo: code ?? 128 + (signal === 'SIGKILL' ? 9 : signal === 'SIGINT' ? 2 : 15), ...(detenido ? { detenido: true } : {}) })
-  try { fs.unlinkSync(c.fifo) } catch { /* ya no está */ }
+  if (!WIN) try { fs.unlinkSync(c.fifo) } catch { /* ya no está */ }
   process.exit(code ?? 1)
 })
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { if (hijo.exitCode != null || hijo.signalCode) process.exit(1); try { hijo.kill(s) } catch { process.exit(1) } })

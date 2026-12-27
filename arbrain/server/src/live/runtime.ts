@@ -1,15 +1,16 @@
 import { relevantKnowledge } from '../consejo/knowledge.js'
 import { PROJECT_ROOT } from '../config.js'
 import { readEnvFile } from '../env.js'
-import { mkdirSync, chmodSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { STORE_DIR } from '../config.js'
+import { protegerRuta } from '../privado.js'
 import { handleSales } from '../sales-http.js'
 import { LiveStore, type LiveScope } from './store.js'
 import { LiveToolbox, type LiveReader } from './tools.js'
 let store:LiveStore|undefined
 export function liveStore(){
- if(!store){mkdirSync(STORE_DIR,{recursive:true});const file=join(STORE_DIR,'live-workspaces.db');store=new LiveStore(file);for(const path of [file,file+'-wal',file+'-shm']){try{chmodSync(path,0o600)}catch{}}}
+ if(!store){mkdirSync(STORE_DIR,{recursive:true});const file=join(STORE_DIR,'live-workspaces.db');store=new LiveStore(file);for(const path of [file,file+'-wal',file+'-shm'])protegerRuta(path)}
  return store
 }
 export const liveReaders:Record<string,LiveReader>={

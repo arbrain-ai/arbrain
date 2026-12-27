@@ -21,3 +21,7 @@ libc = "0.2"
 vt100 = "0.15"
 sysinfo = "0.36"
 base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+sha2 = "0.10"
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }

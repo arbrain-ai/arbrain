@@ -85,8 +85,8 @@ test('3 · errores del splash: qué pasó y qué hacer, con el texto técnico in
 
 test('4 · el monitoreo ya no es paso: queda apagado y «Listo» lo nombra solo si el build tiene a dónde enviar', () => {
   // 24 nov 2026 (firmado: «recorta la bienvenida a 3 pasos»): antes era un paso con destino configurado; ahora nunca.
-  assert.deepEqual(pasosVisibles(false), ['bienvenida', 'legal', 'llaves', 'listo'])
-  assert.deepEqual(pasosVisibles(true), ['bienvenida', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(false), ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'])
+  assert.deepEqual(pasosVisibles(true), ['bienvenida', 'idioma', 'legal', 'llaves', 'listo'])
   assert.deepEqual(pasosVisibles(true, true), [...PASOS], 'con computer use (macOS y Windows, 0.1.2) la lista no cambia')
   const c = fuente('src/features/primer-arranque/components/PrimerArranque.tsx')
   assert.match(c, /endpoint_configurado === true/)

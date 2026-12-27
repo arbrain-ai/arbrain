@@ -21,8 +21,9 @@
 import http from 'node:http'
 import { createHash } from 'node:crypto'
 import { hostname } from 'node:os'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { escribirPrivado } from './privado.mjs'
 import {
   DIR_PETICION, DIR_RESPUESTA, METODOS, RUTA_TUNEL, SILENCIO_MS, VERSION_PROTOCOLO, baseValida, cabecerasHaciaLaWeb, etiquetaAgente, handleValido,
   hostDe, leerMarco, marcoDatos, pares, rutaValida, secretoNuevo, secretoValido,
@@ -58,10 +59,8 @@ export function leerEstado(R) {
 
 export function guardarEstado(R, o) {
   const ruta = rutaEstado(R)
-  const tmp = `${ruta}.${process.pid}.tmp`
   const { inscrita: _i, ...limpio } = o
-  writeFileSync(tmp, JSON.stringify(limpio, null, 1) + '\n', { mode: 0o600 })
-  renameSync(tmp, ruta)
+  escribirPrivado(ruta, JSON.stringify(limpio, null, 1) + '\n')
 }
 
 export const hostPublico = (e) => (e.inscrita ? hostDe(e.handle, e.base) : null)

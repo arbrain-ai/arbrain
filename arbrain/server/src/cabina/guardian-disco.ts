@@ -16,6 +16,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DUENO, instalacionOriginal } from '../dueno.js'
 import { repoPrincipal } from './aislamiento.js'
+import { carpetasTemporales, dentroDe, tmpPrincipal } from './rutas-so.js'
 
 export const GUARDIAN_NOMBRE = 'Guardián de disco del VPS'
 export const REFERENCIA = '.claude/skills/agentic-server/references/limpieza-disco-vps.md'
@@ -39,8 +40,7 @@ export function pedidoGuardian(p: Record<string, unknown>, dir = dirVigia()): Pe
   const id = typeof p.id === 'string' ? p.id : ''
   if (!/^[a-z0-9-]{4,40}$/.test(id)) return { error: 'Falta el id de la corrida.' }
   const r = typeof p.resultado === 'string' ? resolve(p.resultado) : ''
-  const dentro = (base: string) => r.startsWith(resolve(base) + '/')
-  if (!r.endsWith('.json') || !(dentro(dir) || dentro('/tmp') || dentro('/private/tmp'))) return { error: 'La ruta del resultado debe ir en la carpeta del vigía o en /tmp.' }
+  if (!r.endsWith('.json') || ![dir, ...carpetasTemporales()].some(base => dentroDe(r, resolve(base)))) return { error: 'La ruta del resultado debe ir en la carpeta del vigía o en /tmp.' }
   return { fase, pct: Math.round(pct * 10) / 10, id, resultado: r, simulacro: p.simulacro === true }
 }
 
@@ -103,7 +103,7 @@ export async function lanzarGuardian(p: PedidoGuardian, puerto: PuertoGuardian =
     const sub = await puerto.delegar({
       // Trabaja en su carpeta de /tmp: el motor no deja a un subagente en el checkout principal, y el guardián no
       // escribe código. Lee el oficio y el script por ruta absoluta del repo.
-      nombre: GUARDIAN_NOMBRE, harness: 'claude', encargo: encargoGuardian(p, puerto.repo()), cwd: `/tmp/guardian-disco-${p.id}`,
+      nombre: GUARDIAN_NOMBRE, harness: 'claude', encargo: encargoGuardian(p, puerto.repo()), cwd: join(tmpPrincipal(), `guardian-disco-${p.id}`),
       aislamiento: 'carpeta', perfil: 'total', esfuerzo: 'high',
     })
     return { ok: true, agente: sub.id }

@@ -10,10 +10,11 @@
  *
  * La lista vive en `<ARBRAIN_CONFIG_DIR>/carpetas-abiertas.json` (carpeta protegida). Instalación de Daniel: no se usa.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { tr } from '../i18n/tr.js'
 
 export interface CarpetaAbierta { ruta: string; abierta: number }
@@ -36,7 +37,7 @@ export function carpetasAbiertas(): CarpetaAbierta[] {
 
 function guardar(lista: CarpetaAbierta[]): void {
   const p = archivo()
-  mkdirSync(dirname(p), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(p))
   writeFileSync(p, JSON.stringify({ carpetas: lista }, null, 1) + '\n', { mode: 0o600 })
   cache = null
 }

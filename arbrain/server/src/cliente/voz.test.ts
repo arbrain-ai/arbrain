@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { entornoClaude, guardarSecretos, llaveVoz, NUNCA_EN_ENTORNO, parsearSecretos, rutaSoloApp, vaciarCofreParaPruebas, vistaConLlaves } from './cofre.js'
 import { estadoLlaves } from './llaves.js'
-import { hablarLemonfox, proveedoresVoz, probarLlaveVoz, VOZ_LEMONFOX, VOZ_LEMONFOX_EN } from './voz.js'
+import { hablarLemonfox, idiomaDeLaVoz, proveedoresVoz, probarLlaveVoz, VOZ_LEMONFOX, VOZ_LEMONFOX_EN } from './voz.js'
 import { transcribe } from '../live/transcribe.js'
 
 const GROQ = 'gsk_' + 'p'.repeat(40)
@@ -114,6 +114,12 @@ describe('leer en voz alta con LemonFox (v0.2.10)', () => {
     expect(cuerpo.voice).toBe(VOZ_LEMONFOX)
     await hablarLemonfox('Hello', 1, LF, t, { voz: 'dora', idioma: 'en' })
     expect(cuerpo.voice).toBe(VOZ_LEMONFOX_EN)
+  })
+  it('sin idioma explícito, LemonFox habla en el idioma de voz preferido (español o inglés), no en el de la app', () => {
+    expect(idiomaDeLaVoz(['en-US', 'es-MX'], 'es')).toBe('en')
+    expect(idiomaDeLaVoz(['es-ES'], 'en')).toBe('es')
+    expect(idiomaDeLaVoz(['pt-BR'], 'en')).toBe('en')
+    expect(idiomaDeLaVoz([], 'es')).toBe('es')
   })
   it('sin llave no llama a nadie (la web usa la voz del sistema); errores sin la llave ni el cuerpo del proveedor', async () => {
     let llamado = false

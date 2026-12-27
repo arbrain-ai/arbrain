@@ -17,9 +17,10 @@ import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
 import { readFileSync } from 'node:fs'
 import { access, mkdir, readdir, readFile, realpath, open, stat, writeFile, rename } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, sep } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { cierresRecientes, type Cierres } from './internos-cierre.js'
 import { carpetasClaude } from '../cuentas-alternas.js'
+import { carpetasTemporales, dentroDe } from './rutas-so.js'
 import { tr, trMarca } from '../i18n/tr.js'
 
 export type TipoInterna = 'subagente' | 'comando' | 'workflow' | 'otra'
@@ -63,7 +64,7 @@ const recorta = (s: unknown, n: number) => typeof s === 'string' ? s.slice(0, n)
 /** Claude Code anuncia dónde escribe la salida de lo que mandó a segundo plano. */
 export function rutaDeSalida(texto: unknown): string | undefined {
   if (typeof texto !== 'string') return undefined
-  return /(\/[^\s'"`]+\/tasks\/[A-Za-z0-9_.-]+\.output)\b/.exec(texto)?.[1]
+  return /((?:[A-Za-z]:)?[\\/][^\s'"`]+[\\/]tasks[\\/][A-Za-z0-9_.-]+\.output)\b/.exec(texto)?.[1]
 }
 
 // ── Estado en memoria del proceso que observa + escritura diferida al archivo ──
@@ -281,7 +282,7 @@ export function analizarTranscripcion(jsonl: string, cabeza = jsonl): DetalleSub
   return d
 }
 
-const permitida = (real: string) => raicesPermitidas().some(r => real.startsWith(r))
+const permitida = (real: string) => raicesPermitidas().some(r => dentroDe(real, r))
 
 /** Dónde vive la transcripción de un subagente que no trae su archivo de salida: los proyectos de este
  *  repo en `~/.claude` y en la carpeta de la cuenta alterna. El id se valida: nunca arma una ruta con lo que no sea un id. */
@@ -420,8 +421,7 @@ export async function cerrarLoNotificado(l: TareaInterna[], leer: (desdeMs: numb
 
 /** Raíces donde el CLI deja salidas de tareas; nada fuera de ellas se lee. */
 function raicesPermitidas(): string[] {
-  // `sep` y no '/': en Windows `realpath` devuelve `C:\\...` y una raíz con '/' al final no casaba con nada.
-  return [tmpdir(), '/tmp', '/private/tmp', '/private/var/folders', ...dirsClaude()].map(r => r.endsWith(sep) || r.endsWith('/') ? r : r + sep)
+  return [tmpdir(), ...carpetasTemporales(), '/private/var/folders', ...dirsClaude()]
 }
 
 /**

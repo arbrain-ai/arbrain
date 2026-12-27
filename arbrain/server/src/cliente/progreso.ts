@@ -19,7 +19,7 @@
  * arbrain.ai todavía no tiene la ruta (404), la app vuelve a la vía de pegar el token. Contrato del servidor:
  * docs/builds/puente-un-clic-2026-11-01/CONTRATO.md (en el repo del autor).
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type Database from 'better-sqlite3'
@@ -28,6 +28,7 @@ import { diaLocal } from './cohorte.js'
 import { adoptarLegado, existeCerebro, sembrarExpediente, urlExpediente, validarRemoto, type Siembra } from './expediente.js'
 import { escribirCamino, enlace, urlCamino, validarCamino, type Resultado as ResultadoCamino } from './camino.js'
 import { sembrarRetrato } from './retrato.js'
+import { escribirPrivado as guardarPrivado } from '../privado.js'
 import { tr } from '../i18n/tr.js'
 import type { Resultado as ResultadoSiembra } from './expediente.js'
 
@@ -90,9 +91,7 @@ const entre = (v: unknown, r: { min: number; omision: number; max: number }) => 
 const sinRuta = (r: Response, j: unknown) => r.status === 404 && !(j && typeof j === 'object' && typeof (j as { error?: unknown }).error === 'string')
 
 function escribirPrivado(ruta: string, datos: unknown): void {
-  mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 })
-  writeFileSync(`${ruta}.tmp`, JSON.stringify(datos, null, 1), { mode: 0o600 })
-  renameSync(`${ruta}.tmp`, ruta)
+  guardarPrivado(ruta, JSON.stringify(datos, null, 1))
 }
 function leerJson<T>(ruta: string): T | null { try { return JSON.parse(readFileSync(ruta, 'utf8')) as T } catch { return null } }
 

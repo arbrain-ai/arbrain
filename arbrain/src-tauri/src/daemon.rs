@@ -133,7 +133,9 @@ fn privada(dir: &Path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let _ = crate::acl_windows::solo_usuario(dir);
+    #[cfg(not(any(unix, windows)))]
     let _ = dir;
 }
 
@@ -399,7 +401,7 @@ fn registro(r: &Rutas) -> PathBuf {
 fn apagar_huerfano(r: &Rutas, daemon_js: &Path) {
     let Ok(raw) = fs::read_to_string(registro(r)) else { return };
     let Ok(reg) = serde_json::from_str::<Registro>(&raw) else { return };
-    if es_nuestro_daemon(reg.pid, daemon_js) {
+    if es_nuestro_daemon(reg.pid, daemon_js, &crate::resolve_node_binary()) {
         eprintln!("[arbrain] daemon huérfano de la apertura anterior (pid {}): se apaga", reg.pid);
         hijos::terminar_pid(reg.pid);
     }
@@ -407,7 +409,7 @@ fn apagar_huerfano(r: &Rutas, daemon_js: &Path) {
 }
 
 #[cfg(unix)]
-fn es_nuestro_daemon(pid: u32, daemon_js: &Path) -> bool {
+fn es_nuestro_daemon(pid: u32, daemon_js: &Path, _node: &Path) -> bool {
     // `ps -o command=` (sin `e`): solo la línea de comando, nunca el entorno de nadie.
     Command::new("ps")
         .args(["-o", "command=", "-p", &pid.to_string()])
@@ -417,8 +419,25 @@ fn es_nuestro_daemon(pid: u32, daemon_js: &Path) -> bool {
         .is_some_and(|o| String::from_utf8_lossy(&o.stdout).contains(&*daemon_js.to_string_lossy()))
 }
 
-#[cfg(not(unix))]
-fn es_nuestro_daemon(_pid: u32, _daemon_js: &Path) -> bool {
+/// Windows no da la línea de comando de otro proceso sin tocar su memoria: se reconoce por el ejecutable en disco, el
+/// Node con el que se lanzó el daemon. Un pid reciclado por cualquier otro programa no coincide.
+#[cfg(windows)]
+fn es_nuestro_daemon(pid: u32, _daemon_js: &Path, node: &Path) -> bool {
+    hijos::ruta_imagen(pid).is_some_and(|imagen| mismo_ejecutable(&imagen, node))
+}
+
+/// Rutas de Windows sin distinguir mayúsculas ni `/` de `\`, y sin el prefijo `\\?\`.
+#[cfg(windows)]
+fn mismo_ejecutable(a: &Path, b: &Path) -> bool {
+    fn clave(p: &Path) -> String {
+        let s = p.to_string_lossy().replace('/', "\\");
+        s.strip_prefix(r"\\?\").unwrap_or(&s).trim_end_matches('\\').to_lowercase()
+    }
+    clave(a) == clave(b)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn es_nuestro_daemon(_pid: u32, _daemon_js: &Path, _node: &Path) -> bool {
     false
 }
 
@@ -961,11 +980,48 @@ mod tests {
     #[test]
     fn huerfano_se_reconoce_por_su_linea_de_comando() {
         // El propio proceso de la prueba no es «nuestro daemon»: un pid reciclado nunca se mata.
-        assert!(!es_nuestro_daemon(std::process::id(), Path::new("/nada/daemon/dist/index.js")));
+        let node = Path::new("/nada/node");
+        assert!(!es_nuestro_daemon(std::process::id(), Path::new("/nada/daemon/dist/index.js"), node));
         let mut hijo = Command::new("sleep").arg("30").spawn().unwrap();
-        assert!(es_nuestro_daemon(hijo.id(), Path::new("sleep 30")));
+        assert!(es_nuestro_daemon(hijo.id(), Path::new("sleep 30"), node));
         let _ = hijo.kill();
         let _ = hijo.wait();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn carpetas_de_la_app_quedan_privadas_en_windows() {
+        let datos = std::env::temp_dir().join(format!("arbrain-privadas-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&datos);
+        let r = Rutas::desde(&datos);
+        r.crear().unwrap();
+        for d in [&r.datos, &r.daemon, &r.web, &r.store, &r.cerebro, &r.config, &r.claude, &r.logs] {
+            assert!(crate::acl_windows::es_solo_usuario_y_system(d), "{} no quedó privada", d.display());
+        }
+        let _ = fs::remove_dir_all(&datos);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn huerfano_se_reconoce_por_su_ejecutable() {
+        let js = Path::new(r"C:\nada\daemon\dist\index.js");
+        let yo = std::env::current_exe().unwrap();
+        // Mayúsculas, `/` y prefijo `\\?\`: la misma imagen.
+        let otra_forma = PathBuf::from(format!(r"\\?\{}", yo.to_string_lossy().to_uppercase().replace('\\', "/")));
+        assert!(es_nuestro_daemon(std::process::id(), js, &yo));
+        assert!(es_nuestro_daemon(std::process::id(), js, &otra_forma));
+        // Un pid de otro programa (cmd.exe) no es el daemon: nunca se mata.
+        let cmd = PathBuf::from(std::env::var_os("ComSpec").unwrap());
+        let mut hijo = Command::new(&cmd).args(["/c", "ping -n 30 127.0.0.1 >nul"]).stdout(Stdio::null()).spawn().unwrap();
+        let pid = hijo.id();
+        let (suyo, ajeno) = (es_nuestro_daemon(pid, js, &cmd), es_nuestro_daemon(pid, js, &yo));
+        let _ = hijo.kill();
+        let _ = hijo.wait();
+        assert!(suyo, "su propia imagen debe coincidir");
+        assert!(!ajeno, "cmd.exe no es el Node del daemon");
+        // Pid muerto o inventado: false.
+        assert!(!es_nuestro_daemon(pid, js, &cmd));
+        assert!(!es_nuestro_daemon(0, js, &yo));
     }
 
     #[test]

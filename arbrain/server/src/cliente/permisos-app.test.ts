@@ -3,9 +3,10 @@
  * pase para sus rutas: el MCP de manos pide y consulta; ver, resolver y quitar es solo de la app.
  */
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../privado.js'
 import { PermisosApp, TurnosManos, VIDA_PEDIDO_MS, appObjetivo, claveApp } from './permisos-app.js'
 import { rutaSoloApp } from './cofre.js'
 
@@ -31,7 +32,7 @@ describe('PermisosApp', () => {
     expect(s.resolver(a.id, 'siempre').ok).toBe(true)
     expect(s.pendientes()).toHaveLength(0)
     expect(JSON.parse(readFileSync(ruta, 'utf8')).apps[0]).toMatchObject(WA)
-    expect(statSync(ruta).mode & 0o777).toBe(0o600)
+    expect(esPrivado(ruta, 0o600)).toBe(true)
     expect(new PermisosApp(() => ruta).consultar(WA, 'c-nueva')).toMatchObject({ estado: 'permitida', alcance: 'siempre' })
   })
 

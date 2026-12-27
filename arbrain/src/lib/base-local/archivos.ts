@@ -10,11 +10,13 @@
  *
  * Permisos (red team 2, I9): al primer uso se FUERZAN, no solo al crear. `<datos>/web` y `base/` quedan 0700 y cada
  * tabla 0600 aunque ya existieran más abiertas (una versión anterior, otra herramienta o un umask laxo). En Windows no
- * hay modos POSIX: ahí manda la ACL de la carpeta de datos del usuario.
+ * hay modos POSIX: las dos carpetas quedan con una ACL solo del usuario y SYSTEM, sin herencia, y las tablas (nuevas y
+ * viejas) la heredan.
  */
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
+import { cerrarCarpeta } from '@/lib/archivo-privado'
 import { dirDatosWeb } from '@/lib/rutas-instalacion'
 import type { Almacen, Fila } from './consulta'
 import { alEscribir, alLeer, esTablaDeChat } from '@/lib/espejo-conversaciones/pulso'
@@ -51,7 +53,10 @@ function leerFilas(p: string): { filas: Fila[] } | { falta: true } | { error: st
 
 /** Deja `dir` en 0700 y sus `.json` en 0600 si existen y están más abiertos. Nunca lanza. */
 export function privatizar(dirs: string[], tablas?: string): void {
-  if (!POSIX) return
+  if (!POSIX) {
+    for (const d of dirs) if (existsSync(d)) cerrarCarpeta(d)
+    return
+  }
   for (const d of dirs) {
     try { if ((statSync(d).mode & 0o777) !== 0o700) chmodSync(d, 0o700) } catch { /* no existe todavía */ }
   }

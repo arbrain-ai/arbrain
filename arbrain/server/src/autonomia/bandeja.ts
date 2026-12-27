@@ -15,10 +15,11 @@
  * rutas solo agregan la vista única, la política y la métrica.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { diaCivil, instanteDeHoraCivil, zonaDueno } from '../zona.js'
 import { organoValido, pedidoManos, VIDA_COLA_MS, vistaParaPase, type CategoriaConfirmacion, type Confirmacion, type Confirmaciones, type ConversacionConfirmacion, type OrganoTarjeta } from '../cliente/confirmaciones.js'
 import { lineaCaducada, personaDe, type MotivoCaducidad } from './caducidad.js'
@@ -39,7 +40,7 @@ export function asegurarSecretoDecidir(): string {
   const ruta = RUTA_SECRETO_DECIDIR()
   try { const s = readFileSync(ruta, 'utf8').trim(); if (s.length >= 32) return (secretoCache = s) } catch { /* se crea */ }
   const s = randomBytes(32).toString('hex')
-  mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(ruta))
   writeFileSync(ruta, s + '\n', { mode: 0o600 })
   return (secretoCache = s)
 }

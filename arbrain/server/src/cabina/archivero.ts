@@ -17,6 +17,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { REPO, validarDocumento } from './documento.js'
+import { enTemporal } from './rutas-so.js'
 import { tr, trMarca } from '../i18n/tr.js'
 
 export const ARCHIVO = () => process.env.ARBRAIN_ARCHIVERO || path.join(DIR_ARBRAIN(), 'archivero.json')
@@ -76,8 +77,6 @@ function escribir(libro: Libro, archivo = ARCHIVO()) {
   renameSync(tmp, archivo)
 }
 
-const enTmp = (abs: string) => abs === '/tmp' || abs.startsWith('/tmp/') || abs.startsWith('/private/tmp/')
-
 /** Copia un documento de /tmp a docs/guardados/ del repo. Devuelve la ruta relativa al repo de la copia.
  *  Mismo nombre y mismo contenido = la misma copia; mismo nombre con otro contenido = sufijo -2, -3… */
 export function copiarDeTmp(abs: string, repo = REPO): string {
@@ -90,7 +89,7 @@ export function copiarDeTmp(abs: string, repo = REPO): string {
     const destino = path.join(dir, nombre)
     if (existsSync(destino) && !readFileSync(destino).equals(original)) continue
     if (!existsSync(destino)) copyFileSync(abs, destino)
-    return path.relative(repo, destino)
+    return path.relative(repo, destino).split(path.sep).join('/')
   }
   throw new Error(tr('Demasiadas copias con ese nombre en docs/guardados/.'))
 }
@@ -106,7 +105,7 @@ export function guardar(raw: Record<string, unknown>, o: GuardarOpciones = {}): 
     const doc = validarDocumento(input.ruta)
     if ('error' in doc) throw new Error(doc.error)
     const real = (() => { try { return realpathSync(doc.abs) } catch { return doc.abs } })()
-    if (enTmp(doc.abs) || enTmp(real)) { rutaOriginal = input.ruta; input.ruta = copiarDeTmp(real, o.repo) }
+    if (enTemporal(doc.abs) || enTemporal(real)) { rutaOriginal = input.ruta; input.ruta = copiarDeTmp(real, o.repo) }
   }
   const libro = leer(o.archivo)
   const clave = claveDe(input)

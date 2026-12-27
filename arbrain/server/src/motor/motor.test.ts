@@ -2,11 +2,12 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:net'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { frame, parseFrames, motor, MotorError } from './cliente.js'
+import { frame, parseFrames, motor, MotorError, rutaConexion } from './cliente.js'
 import { claudeSlug, harnessDe, leer, tokensDe } from './lector.js'
+import { comandoConMarca, leerFin } from '../cliente/correlo.js'
 import { calcularTopes, comando, enSuPrompt, herramientaLegible, resumirConversacion, type Subagente } from '../cabina/cuerpo.js'
 
 describe('cable del motor (PROTO 1 de ptyd)', () => {
@@ -17,6 +18,12 @@ describe('cable del motor (PROTO 1 de ptyd)', () => {
     expect(frames).toHaveLength(1)
     expect(frames[0]).toMatchObject({ kind: 1, id: 7 })
     expect(parseFrames(Buffer.concat([rest, b.subarray(5)])).frames[0].payload.toString()).toBe('hola\n{"op":"kill"}')
+  })
+
+  it('en Windows llega a la tubería con el mismo nombre que calcula el motor (tuberia.rs)', () => {
+    expect(rutaConexion('C:\\x\\config\\motor.sock', 'win32')).toBe('\\\\.\\pipe\\arbrain-motor-e5e58cf456963bbd')
+    expect(rutaConexion('\\\\.\\pipe\\propia', 'win32')).toBe('\\\\.\\pipe\\propia')
+    expect(rutaConexion('/Users/a/config/motor.sock', 'darwin')).toBe('/Users/a/config/motor.sock')
   })
 })
 
@@ -95,7 +102,8 @@ describe('candado de cierre', () => {
   let server: Server
   const kills: Record<string, unknown>[] = []
   const dir = mkdtempSync(join(tmpdir(), 'motor-candado-'))
-  const sock = join(dir, 'm.sock')
+  // Windows no abre sockets Unix en una ruta de archivo: el cliente se prueba por una tubería con nombre (el motor real).
+  const sock = process.platform === 'win32' ? `\\\\.\\pipe\\${basename(dir)}` : join(dir, 'm.sock')
   const term = (id: number, origin: string) => ({ id, pid: id + 1, cwd: '/tmp', cols: 80, rows: 24, born_ms: 0, origin, readonly: false, fg: null })
   beforeAll(async () => {
     server = createServer(c => {
@@ -135,8 +143,9 @@ describe('candado de cierre', () => {
   })
 })
 
-// Integración con el binario real (si está compilado): socket aislado en /tmp.
-const BIN = fileURLToPath(new URL('../../../motor/target/debug/arbrain-motor', import.meta.url))
+// Integración con el binario real (si está compilado): socket aislado en el temporal (en Windows, su tubería).
+const WIN = process.platform === 'win32'
+const BIN = process.env.ARBRAIN_MOTOR_BIN || fileURLToPath(new URL(`../../../motor/target/debug/arbrain-motor${WIN ? '.exe' : ''}`, import.meta.url))
 describe.skipIf(!existsSync(BIN))('motor real', () => {
   let proc: ChildProcess
   const dir = mkdtempSync(join(tmpdir(), 'motor-node-'))
@@ -144,12 +153,12 @@ describe.skipIf(!existsSync(BIN))('motor real', () => {
   beforeAll(async () => {
     proc = spawn(BIN, [], { env: { ...process.env, ARBRAIN_MOTOR_SOCK: sock, ARBRAIN_MOTOR_LEGACY: 'off' }, stdio: 'ignore' })
     process.env.ARBRAIN_MOTOR_SOCK = sock
-    for (let i = 0; i < 100 && !existsSync(sock); i++) await new Promise(r => setTimeout(r, 50))
+    for (let i = 0; i < 100; i++) { try { await motor.info(); break } catch { await new Promise(r => setTimeout(r, 50)) } }
   })
   afterAll(() => { proc?.kill(); delete process.env.ARBRAIN_MOTOR_SOCK })
 
   it('lanza, lee la pantalla sin GUI, escribe y cierra', async () => {
-    const { id, pid } = await motor.spawn({ cwd: '/tmp', command: "printf 'NODO-%s\\n' MOTOR" })
+    const { id, pid } = await motor.spawn(WIN ? { cwd: dir, command: "Write-Output ('NODO-' + 'MOTOR')" } : { cwd: '/tmp', command: "printf 'NODO-%s\\n' MOTOR" })
     expect(id).toBeGreaterThanOrEqual(100000)
     let texto = ''
     for (let i = 0; i < 100 && !texto.includes('NODO-MOTOR'); i++) { texto = await motor.screen(id); await new Promise(r => setTimeout(r, 100)) }
@@ -157,11 +166,26 @@ describe.skipIf(!existsSync(BIN))('motor real', () => {
     const { terms, motor: m } = await motor.info()
     expect(terms.find(t => t.id === id)).toMatchObject({ pid, origin: 'motor' })
     expect(m.relevos).toBe(0)
-    await motor.write(id, 'echo ESCRITO-$((6*7))\r')
+    await motor.write(id, WIN ? 'echo ESCRITO-$(6*7)\r' : 'echo ESCRITO-$((6*7))\r')
     for (let i = 0; i < 100 && !texto.includes('ESCRITO-42'); i++) { texto = await motor.screen(id); await new Promise(r => setTimeout(r, 100)) }
     expect(texto).toContain('ESCRITO-42')
     await motor.kill(id)
     for (let i = 0; i < 50 && (await motor.info()).terms.some(t => t.id === id); i++) await new Promise(r => setTimeout(r, 100))
     expect((await motor.info()).terms.some(t => t.id === id)).toBe(false)
   }, 30_000)
+
+  it('la marca de fin de una corrida trae el código de salida del shell del motor', async () => {
+    const casos: Array<[string, number]> = WIN
+      ? [["Write-Output 'CORRIDA-OK'", 0], ['cmd /c exit 3', 3], ['Get-Item C:\\no-existe-arbrain', 1]]
+      : [["printf 'CORRIDA-OK\\n'", 0], ['sh -c "exit 3"', 3]]
+    for (const [literal, codigo] of casos) {
+      const nonce = `n${codigo}${literal.length}`
+      const { id } = await motor.spawn({ cwd: WIN ? dir : '/tmp', command: comandoConMarca(literal, nonce), cols: 100, rows: 24 })
+      let fin: ReturnType<typeof leerFin> = null
+      for (let i = 0; i < 150 && !fin; i++) { fin = leerFin(await motor.screen(id, 400), nonce); if (!fin) await new Promise(r => setTimeout(r, 100)) }
+      await motor.kill(id)
+      expect(fin?.codigo, literal).toBe(codigo)
+      if (codigo === 0) expect(fin?.salida).toContain('CORRIDA-OK')
+    }
+  }, 60_000)
 })

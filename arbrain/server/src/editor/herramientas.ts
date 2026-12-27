@@ -107,9 +107,9 @@ export async function ejecutarEditor(nombre: string, raw: unknown, ctx: Contexto
         return { text: `Proyecto activo: «${nombre}» (${p}). Las herramientas del editor ya trabajan sobre él.` }
       }
       case 'crear_desde_toma': {
-        const carpeta = typeof o.carpeta === 'string' ? o.carpeta.trim().replace(/^~(?=\/)/, process.env.HOME ?? '~') : ''
+        const carpeta = typeof o.carpeta === 'string' ? o.carpeta.trim().replace(/^~(?=[\\/])/, process.env.HOME ?? process.env.USERPROFILE ?? '~') : ''
         if (!carpeta || !path.isAbsolute(carpeta)) throw new Error('carpeta debe ser la ruta absoluta de la toma (~/Movies/OBS/tomas/<fecha>).')
-        if (carpeta.split(path.sep).includes('abortadas')) throw new Error('Esa toma la apartó la guarda de cámara (abortadas): no se ingiere.')
+        if (carpeta.split(/[\\/]/).includes('abortadas')) throw new Error('Esa toma la apartó la guarda de cámara (abortadas): no se ingiere.')
         if (!existsSync(path.join(carpeta, 'camara.mp4'))) throw new Error(`${carpeta} no tiene camara.mp4: no es una toma de OBS.`)
         const r = ctx.lanzarIngesta(carpeta, o.pase !== false)
         return { text: `Ingesta lanzada${r.pid ? ` (pid ${r.pid})` : ''}: proyecto en el motor${o.pase !== false ? ` y pase ${SKILL_ESTILO}` : ''}. Tarda ~5 min el proyecto y ~20 el pase; el estado vive en ${path.join(carpeta, 'datos/estado.json')} › editor y el registro en ${r.log}.${o.pase !== false ? ` Al terminar le llega a ${DUENO} un solo aviso con sus dudas.` : ''} Consulta con proyectos.` }

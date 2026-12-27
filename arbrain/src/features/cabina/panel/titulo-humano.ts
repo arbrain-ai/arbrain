@@ -14,7 +14,7 @@ export function nombreDeJuez(nombre: string, rol: string): string {
 /** Un título que es un comando (`/model gpt…`, `/goal …`) o una ruta no nombra nada para una persona. */
 export function esTituloTecnico(texto: string) {
   const t = texto.trim()
-  return !t || /^[/\\]/.test(t) || /^[a-z]+:\/\//i.test(t) || /^[\w.-]+\/[\w./-]+$/.test(t)
+  return !t || /^[/\\]/.test(t) || /^[a-z]+:\/\//i.test(t) || /^[a-z]:[\\/]/i.test(t) || /^[\w.-]+[\\/][\w.\\/-]+$/.test(t)
 }
 
 /** El título a pintar: el respaldo si es técnico o vacío; si no, sus primeras palabras, con «…» solo si se cortó. */

@@ -33,9 +33,10 @@
  *    agente sin root no puede crear) computer use EXISTE con el adaptador `linux`. Mismas reglas: nace apagado y solo la
  *    persona lo enciende. Linux de escritorio sin ese marcador sigue sin computer use.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
+import { escribirPrivado as guardarPrivado } from '../privado.js'
 import { CITA_MIN_CLIENTE, nombraAccion } from './cubre.js'
 import { pantallaVirtualInstalada } from './adaptadores/linux.js'
 import { politicaVigente, registrarPoliticaRemota } from '../autonomia/politica.js'
@@ -127,9 +128,7 @@ export function computerUseEncendido(): boolean {
 }
 
 function escribirPrivado(ruta: string, datos: unknown): void {
-  mkdirSync(join(ruta, '..'), { recursive: true, mode: 0o700 })
-  writeFileSync(`${ruta}.tmp`, JSON.stringify(datos, null, 1), { mode: 0o600 })
-  renameSync(`${ruta}.tmp`, ruta)
+  guardarPrivado(ruta, JSON.stringify(datos, null, 1))
 }
 
 /** Fija el interruptor. En la edición cliente solo el daemon (fuente) lo cambia de verdad: ruta de la app. */

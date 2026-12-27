@@ -17,8 +17,9 @@
  * espera ahí). Un archivo con contenido nunca se toca: ese es de la persona. next.config.ts además fija la raíz del
  * rastreo en arbrain/ (outputFileTracingRoot).
  */
-import { existsSync, lstatSync, mkdirSync, renameSync, rmdirSync } from 'node:fs'
+import { existsSync, lstatSync, renameSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { carpetaPrivada } from './privado.mjs'
 
 /** Los que Next o webpack leen al compilar: manifiestos y bloqueos de paquetes de la raíz. */
 export const MARCADORES = ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']
@@ -34,7 +35,7 @@ export function apartarMarcadoresVacios(raiz, aparte) {
     let st = null
     try { st = lstatSync(ruta) } catch { continue }
     if (!st.isFile() || st.size !== 0) continue
-    mkdirSync(aparte, { recursive: true, mode: 0o700 })
+    carpetaPrivada(aparte)
     renameSync(ruta, join(aparte, nombre))
     apartados.push(nombre)
   }

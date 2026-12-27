@@ -18,9 +18,12 @@ const identidad = (s: BigIntStats) => [s.dev,s.ino,s.birthtimeNs].join('-')
 const huella = (s: BigIntStats) => s.isFile() && s.nlink === 1n && s.size <= BigInt(MAX)
   ? [identidad(s),s.size,s.mtimeNs,s.ctimeNs].join('-') : null
 
+const conBarra = (nombre: string) => nombre.replace(/\\/g, '/')
+
 /** En la reserva se fija la raíz y, si ya existe, el archivo. Al aviso se
  * fija la versión final. Un archivo ausente al aviso no se busca más tarde. */
-export function sellar(cwd: string, nombre: string, previo?: Sello): Sello {
+export function sellar(cwd: string, pedido: string, previo?: Sello): Sello {
+  const nombre = conBarra(pedido)
   if (!isAbsolute(cwd) || nombre !== nombre.normalize('NFKC') || nombre.includes('..') ||
       !/^[\p{L}\d_ -][\p{L}\d_. -]*(?:\/[\p{L}\d_ -][\p{L}\d_. -]*)*\.(txt|md|srt|vtt)$/iu.test(nombre))
     throw Error('Se requiere un archivo de texto relativo.')
@@ -52,7 +55,7 @@ export function leerEntrega(cwd: string, nombre: string, sello?: Sello) {
   let fd: number | undefined
   try {
     sellar(cwd,nombre,sello)
-    fd = openSync(join(cwd,nombre), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    fd = openSync(join(cwd,conBarra(nombre)),constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const verificar = () => {
       if (huella(fstatSync(fd!,{bigint:true})) !== sello.archivo) throw Error('Entrega sustituida.')
     }

@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { validarLlave } from '../../src/features/primer-arranque/lib/llaves'
 import { mensajeBienvenida, NOMBRE_SIN_DAR, nombreVisible, PEDIDOS_BIENVENIDA } from '../../src/features/primer-arranque/textos/bienvenida'
 
@@ -39,7 +40,7 @@ test('2 · los errores de formato nombran la disposición actual (Conectar con O
   for (const t of ['API key de Anthropic', 'Pegar una llave de OpenRouter', 'Conectar con OpenRouter', 'Otras formas']) assert.ok(panel.includes(t), t)
   // Ningún texto de la carpeta del primer arranque habla de la disposición vieja.
   const viejo = /Pégala (arriba|abajo)|campo opcional|inicia sesión con Claude|Hablas con Claude|Paso 5 de 5/i
-  const raiz = new URL('../../src/features/primer-arranque/', import.meta.url).pathname
+  const raiz = fileURLToPath(new URL('../../src/features/primer-arranque/', import.meta.url))
   const recorrer = (d: string): string[] => readdirSync(d).flatMap(f => { const r = join(d, f); return statSync(r).isDirectory() ? recorrer(r) : [r] })
   for (const f of recorrer(raiz)) assert.ok(!viejo.test(readFileSync(f, 'utf8')), f)
   assert.ok(!viejo.test(fuente('public/splash.html')))

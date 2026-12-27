@@ -1,1 +1,2 @@
+* text=auto eol=lf
 .claude/daily/*.md merge=union

@@ -27,22 +27,24 @@ export type JuicioArchivo =
   | { ok: true; ruta: string; real: string; nombre: string; bytes: number; host: string }
   | { ok: false; motivo: string }
 
-const expandir = (r: string, home: string) => r === '~' ? home : r.startsWith('~/') ? join(home, r.slice(2)) : r
+const expandir = (r: string, home: string) => r === '~' ? home : /^~[\\/]/.test(r) ? join(home, r.slice(2)) : r
 const contraer = (r: string, home: string) => r === home ? '~' : r.startsWith(home + sep) ? `~${r.slice(home.length)}` : r
+// En Windows el pedido puede escribir la misma ruta con barras normales o invertidas.
+const conBarras = (r: string) => sep === '\\' ? r.replace(/\\/g, '/') : r
 
 /** ¿`aguja` aparece en `texto` como ruta completa (no como prefijo de otra)? */
 function apareceEntera(texto: string, aguja: string): boolean {
   for (let i = texto.indexOf(aguja); i >= 0; i = texto.indexOf(aguja, i + 1)) {
     const sig = texto[i + aguja.length]
-    if (sig === undefined || !/[\w\-/.]/.test(sig)) return true
+    if (sig === undefined || !/[\w\-/\\.]/.test(sig)) return true
     // Un punto final de oración («…banner.png.») no alarga la ruta.
-    if (sig === '.' && !/[\w\-/]/.test(texto[i + aguja.length + 1] ?? '')) return true
+    if (sig === '.' && !/[\w\-/\\]/.test(texto[i + aguja.length + 1] ?? '')) return true
   }
   return false
 }
 
 /** Rutas absolutas que el texto nombra (para decirle al modelo cuál sí vale). */
-const rutasNombradas = (textos: string[]) => [...new Set(textos.join('\n').match(/(?:~|\/)[^\s«»"'`,;()]+/g) ?? [])].filter(r => r.length > 2).map(r => r.replace(/[.:]$/, '')).slice(0, 4)
+const rutasNombradas = (textos: string[]) => [...new Set(textos.join('\n').match(/(?:~|\/|[A-Za-z]:[\\/])[^\s«»"'`,;()]+/g) ?? [])].filter(r => r.length > 2).map(r => r.replace(/[.:]$/, '')).slice(0, 4)
 
 /** ¿El texto nombra el sitio de esta URL? Por host, por dominio registrable o por su marca como palabra. */
 export function sitioNombrado(textos: string[], url: string | undefined): { ok: boolean; host: string } {
@@ -75,7 +77,7 @@ export function juzgarArchivo(ruta: string, op: { textos: string[]; url?: string
   const resuelta = resolve(absoluta)
 
   // 1. Textual en el pedido o la cita (como la dio el modelo, completa o con ~).
-  const formas = [...new Set([dada, absoluta, resuelta, contraer(resuelta, home)])]
+  const formas = [...new Set([dada, absoluta, resuelta, contraer(resuelta, home)].flatMap(f => [f, conBarras(f)]))]
   if (!textos.some(t => formas.some(f => apareceEntera(t, f)))) {
     const hay = rutasNombradas(textos)
     return { ok: false, motivo: `la ruta ${dada} no aparece textual en el pedido ni en la cita: solo se sube un archivo que el encargo nombra con su ruta. ${hay.length ? `El encargo nombra: ${hay.join(' · ')}. Usa esa, copiada tal cual.` : 'El encargo no nombra ninguna ruta: pídela.'}` }
@@ -86,7 +88,7 @@ export function juzgarArchivo(ruta: string, op: { textos: string[]; url?: string
   try { real = realpathSync(resuelta) } catch { /* no existe: lo dice la guarda 4 */ }
   for (const r of [resuelta, real]) {
     const segmentos = r.split(sep)
-    const carpeta = segmentos.slice(0, -1).find(s => CARPETAS_DE_LLAVES.includes(s))
+    const carpeta = segmentos.slice(0, -1).find(s => CARPETAS_DE_LLAVES.some(k => k.toLowerCase() === s.toLowerCase()))
     if (carpeta) return { ok: false, motivo: `${dada} vive en una carpeta de llaves (${carpeta}): esos archivos nunca se suben a una web` }
     if (ARCHIVO_DE_LLAVE.test(basename(r))) return { ok: false, motivo: `${basename(r)} es un archivo de llaves o secretos: nunca se sube a una web` }
   }

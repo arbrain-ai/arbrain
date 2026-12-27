@@ -23,8 +23,11 @@ test('la config que viaja es la app del alumno; la instalación original se supe
     assert.equal(original.bundle.resources['resources/daemon'], null)
   }
   const s = leer('package.json').scripts
-  for (const k of ['desktop:dev', 'desktop:build', 'desktop:app', 'desktop:bundle', 'desktop:info']) {
+  for (const k of ['desktop:build', 'desktop:bundle', 'desktop:info']) {
     assert.match(s[k], /node scripts\/tauri\.mjs /, `${k} pasa por scripts/tauri.mjs`)
+  }
+  for (const k of ['desktop:dev', 'desktop:app']) {
+    assert.match(s[k], /node scripts\/escritorio-dev\.mjs /, `${k} pasa por scripts/escritorio-dev.mjs, que llama a scripts/tauri.mjs`)
   }
 })
 

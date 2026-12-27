@@ -32,9 +32,17 @@ VIGENCIA_CITA_S = 15 * 60
 VAR_CITA = 'CITA_DUENO'
 
 # Filtro barato: corre en cada Bash. Sin estas palabras no hay envío posible por aquí.
-CLAVES = re.compile(r'gog|gmail|googleapis|resend|osascript|CITA_DUENO', re.I)
+CLAVES = re.compile(r'gog|gmail|googleapis|resend|osascript|CITA_DUENO|outlook|send-mailmessage|smtpclient|\bi(?:rm|wr)\b|invoke-(?:rest|web)|-e(?:nc|ncodedcommand|c)\b', re.I)
 
 LISTA_BLANCA: set[str] = set()
+
+# Windows: curl de PowerShell (alias de Invoke-WebRequest) y sus hermanos hablan con las mismas APIs de envío.
+WEB_POWERSHELL = {'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr'}
+PARECE_WINDOWS = re.compile(r'\.exe\b|\b[A-Za-z]:\\|\bpowershell\b|\bpwsh\b|\bcmd\b|send-mailmessage|invoke-restmethod|invoke-webrequest'
+                            r'|\birm\b|\biwr\b|\$env:', re.I)
+RE_OUTLOOK = re.compile(r'Outlook\.Application[\s\S]*\.Send\s*\(|Net\.Mail\.SmtpClient[\s\S]*\.Send\s*\(', re.I)
+RE_CITA_WINDOWS = re.compile(r'\$env:' + VAR_CITA + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s;&|"\']+))'
+                             r'|\bset\s+"' + VAR_CITA + r'=([^"]*)"|\bset\s+' + VAR_CITA + r'=([^\s&|]+)', re.I)
 
 VERBOS_GMAIL = {'send': 'enviar un correo', 'reply': 'responder un correo', 'forward': 'reenviar un correo',
                 'trash': 'mandar correos a la papelera', 'delete': 'borrar correos'}
@@ -87,7 +95,9 @@ def detectar_segmento(seg: list[str]) -> str | None:
                 return 'borrar archivos de Drive'
             if 'share' in tras:
                 return 'compartir un archivo de Drive'
-    if prog == 'curl':
+    if prog.lower() == 'send-mailmessage':
+        return 'un correo por Send-MailMessage'
+    if prog == 'curl' or prog.lower() in WEB_POWERSHELL:
         urls = ' '.join(t for t in args if '://' in t or '.com' in t)
         if 'api.resend.com' in urls:
             return 'un correo por Resend'
@@ -109,7 +119,7 @@ def cita_bash(segs: list[list[str]]) -> str:
 
 
 RE_FALLBACK = re.compile(r'\bgog\b[^\n;|&]*\bgmail\b[^\n;|&]*\b(send|reply|forward|trash|delete)\b'
-                         r'|api\.resend\.com', re.I)
+                         r'|api\.resend\.com|\bsend-mailmessage\b', re.I)
 RE_CITA_CRUDA = re.compile(VAR_CITA + r'=(?:"([^"]*)"|\'([^\']*)\'|(\S+))')
 
 
@@ -140,6 +150,11 @@ def evaluar_bash(payload: dict) -> str | None:
         return None
     try:
         segs = C.segmentos(cmd)
+        if PARECE_WINDOWS.search(cmd):
+            try:
+                segs = segs + C.segmentos_windows(cmd)
+            except ValueError:
+                pass
         hallazgos = [q for q in (detectar_segmento(s) for s in segs) if q]
         cita = cita_bash(segs)
     except ValueError:
@@ -148,6 +163,11 @@ def evaluar_bash(payload: dict) -> str | None:
         hallazgos = [f'«{m.group(0)[:60]}»'] if m else []
         mc = RE_CITA_CRUDA.search(cmd)
         cita = next((g for g in mc.groups() if g), '') if mc else ''
+    if RE_OUTLOOK.search(C.sin_heredocs(cmd)):
+        hallazgos.append('un correo por Outlook o SMTP')
+    if not cita:
+        mw = RE_CITA_WINDOWS.search(cmd)
+        cita = next((g for g in mw.groups() if g), '') if mw else ''
     verificada = bool(cita) and C.cita_en_transcript(cita, C.rutas_transcript(payload))
     if verificada:
         registrar_cita(payload, cita)

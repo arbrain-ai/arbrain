@@ -1,12 +1,13 @@
 /**
- * La terminal de Arbrain por sistema (16 nov 2026). Las terminales viven en el motor (sockets Unix, paso de fds y grupos de
- * procesos), que en Windows no existe (src-tauri/src/motor.rs). Antes la terminal inferior de Windows enseñaba
- * «El motor no responde: connect ENOENT …»; ahora dice en una frase qué pasa y qué sí puede hacer la persona. Puro.
+ * Dónde se conecta la web al motor de terminales, por sistema. En macOS y Linux, al socket Unix de `ARBRAIN_MOTOR_SOCK`.
+ * En Windows el motor escucha en una tubería con nombre derivada de esa misma ruta (`motor/src/tuberia.rs › nombre`):
+ * `\\.\pipe\arbrain-motor-<16 hex del sha256 de la ruta>`. Pura.
  */
-import { tr } from '@/shared/i18n'
+import { createHash } from 'node:crypto'
 
-/** null = este sistema tiene motor de terminales; si no, la frase para la persona. */
-export function avisoSinMotor(plataforma: string): string | null {
-  if (plataforma !== 'win32') return null
-  return tr('La terminal de Arbrain todavía no funciona en Windows. Pídele a Levy en el chat que corra el comando por ti, o abre tu carpeta en el Explorador de Windows (botón de abrir carpeta en Archivos) y ahí PowerShell.')
+const PREFIJO_TUBERIA = '\\\\.\\pipe\\'
+
+export function rutaConexionMotor(sock: string, plataforma: string = process.platform): string {
+  if (plataforma !== 'win32' || sock.startsWith(PREFIJO_TUBERIA)) return sock
+  return `${PREFIJO_TUBERIA}arbrain-motor-${createHash('sha256').update(sock, 'utf8').digest('hex').slice(0, 16)}`
 }

@@ -45,7 +45,12 @@ export interface OpcionesCorrelo {
 // eslint-disable-next-line no-control-regex
 const limpiar = (t: string) => t.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '').replace(/[\x00-\x08\x0B-\x1F\x7F]/g, '')
 
-export function comandoConMarca(literal: string, nonce: string): string {
+export function comandoConMarca(literal: string, nonce: string, plataforma: NodeJS.Platform = process.platform): string {
+  // En Windows el motor corre PowerShell (`-NoExit -Command`): no hay printf y `$?` es booleano; un programa externo
+  // que falla deja su código en $LASTEXITCODE.
+  if (plataforma === 'win32') {
+    return `${literal}\n$__ok=$?;$__c=if($__ok){0}elseif($LASTEXITCODE){$LASTEXITCODE}else{1};[Console]::Write("\`n__ARBRAIN_FIN_${nonce}_"+$__c+"__\`n")`
+  }
   return `${literal}\nprintf '\\n__ARBRAIN_FIN_${nonce}_%s__\\n' "$?"`
 }
 

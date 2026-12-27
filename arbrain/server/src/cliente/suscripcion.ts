@@ -23,11 +23,13 @@
  * Instalación de Daniel: nada de esto corre (solo con la edición cliente).
  */
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { esEdicionCliente } from '../edicion.js'
 import { trMarca } from '../i18n/tr.js'
+import { carpetaPrivada, escribirPrivado } from '../privado.js'
 
 export type MotorClaude = 'suscripcion' | 'llave'
 export const ARCHIVO_MOTOR = 'motor-claude.json'
@@ -54,8 +56,7 @@ export function leerMotorElegido(configDir: string | undefined): MotorClaude | n
 }
 
 export function guardarMotorElegido(configDir: string, motor: MotorClaude, ahora = new Date()): void {
-  mkdirSync(configDir, { recursive: true, mode: 0o700 })
-  writeFileSync(join(configDir, ARCHIVO_MOTOR), JSON.stringify({ motor, elegido: ahora.toISOString() }) + '\n', { mode: 0o600 })
+  escribirPrivado(join(configDir, ARCHIVO_MOTOR), JSON.stringify({ motor, elegido: ahora.toISOString() }) + '\n')
 }
 
 /**
@@ -213,22 +214,29 @@ export function interpretarEstadoAuth(salida: string): Pick<EstadoSuscripcion, '
 
 type Ejecutar = (archivo: string, args: string[], env: Record<string, string>) => Promise<{ stdout: string; code: number; lento?: boolean }>
 
+export interface Invocacion { archivo: string; args: string[]; verbatim: boolean }
+
 /**
- * En Windows un `claude.cmd` (npm global) solo corre por shell; con `shell: true` Node junta archivo y argumentos sin
- * comillas, así que una ruta con espacios («C:\Users\Usuario Ejemplo\…») se partía. Va entre comillas; los argumentos son
- * fijos de Arbrain, nunca texto de la persona.
+ * En Windows un `claude.cmd` (npm global) solo corre por cmd.exe. Sin `shell: true`: se llama a cmd.exe a mano con
+ * `/d /s /v:off /c "<ruta entre comillas> args"` y los argumentos tal cual (`windowsVerbatimArguments`), así una ruta con
+ * espacios no se parte y `& ^ | < >` dentro de las comillas son texto. Lo único que cmd interpreta aun entre comillas es
+ * `%VAR%` y la comilla misma: una ruta con `"`, `%` o saltos de línea no se ejecuta (devuelve null). Los argumentos son
+ * fijos de Arbrain, nunca texto de la persona; uno con caracteres raros tampoco se ejecuta.
  */
-export function comandoParaEjecutar(archivo: string): { archivo: string; shell: boolean } {
-  const cmd = /\.(cmd|bat)$/i.test(archivo)
-  return { archivo: cmd ? `"${archivo}"` : archivo, shell: cmd }
+export function comandoParaEjecutar(archivo: string, args: string[] = []): Invocacion | null {
+  if (!/\.(cmd|bat)$/i.test(archivo)) return { archivo, args, verbatim: false }
+  if (/["%\r\n\0]/.test(archivo) || args.some(a => !/^[\w.:=@/-]+$/.test(a))) return null
+  const cmd = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
+  return { archivo: cmd, args: ['/d', '/s', '/v:off', '/c', `"${[`"${archivo}"`, ...args].join(' ')}"`], verbatim: true }
 }
 
 // La primera vez en Windows el antivirus revisa el binario (200 MB) y `auth status` puede tardar decenas de segundos.
 const PLAZO_ESTADO_MS = 45_000
 
 const ejecutarReal: Ejecutar = (archivo, args, env) => new Promise((resolve) => {
-  const c = comandoParaEjecutar(archivo)
-  execFile(c.archivo, args, { env: comoProcessEnv(env), timeout: PLAZO_ESTADO_MS, maxBuffer: 64 * 1024, windowsHide: true, shell: c.shell }, (err, stdout) => {
+  const c = comandoParaEjecutar(archivo, args)
+  if (!c) { resolve({ stdout: '', code: -1 }); return }
+  execFile(c.archivo, c.args, { env: comoProcessEnv(env), timeout: PLAZO_ESTADO_MS, maxBuffer: 64 * 1024, windowsHide: true, windowsVerbatimArguments: c.verbatim }, (err, stdout) => {
     const e = err as (Error & { code?: unknown; killed?: boolean; signal?: unknown }) | null
     const code = e ? (typeof e.code === 'number' ? e.code : -1) : 0
     resolve({ stdout: String(stdout ?? ''), code, lento: !!e && (e.killed === true || e.signal === 'SIGTERM') && !String(stdout ?? '').trim() })
@@ -286,9 +294,10 @@ const PLAZO_LOGIN_MS = 10 * 60_000
 
 type Lanzar = (archivo: string, args: string[], env: Record<string, string>) => ChildProcess
 const lanzarReal: Lanzar = (archivo, args, env) => {
-  const c = comandoParaEjecutar(archivo)
+  const c = comandoParaEjecutar(archivo, args)
+  if (!c) throw new Error('ruta de claude con caracteres que cmd.exe interpretaría')
   // stdin abierto y sin escribir: el CLI espera el regreso del navegador; stdout/stderr se descartan (nunca se leen).
-  return spawn(c.archivo, args, { env: comoProcessEnv(env), shell: c.shell, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] })
+  return spawn(c.archivo, c.args, { env: comoProcessEnv(env), windowsHide: true, windowsVerbatimArguments: c.verbatim, stdio: ['pipe', 'ignore', 'ignore'] })
 }
 
 let login: { proc: ChildProcess | null; estado: EstadoLogin; plazo?: NodeJS.Timeout } | null = null
@@ -332,23 +341,82 @@ export function iniciarLoginClaude(op: { env?: NodeJS.ProcessEnv; ruta?: string 
  * el botón de Arbrain los corre el daemon, con el usuario de la persona y sin administrador: deja `claude` en
  * `~/.local/bin`, donde `buscarClaude` lo encuentra aunque el PATH del proceso sea viejo.
  */
-export function comandoInstalarClaude(plataforma: NodeJS.Platform = process.platform): { archivo: string; args: string[] } {
+export function comandoInstalarClaude(plataforma: NodeJS.Platform = process.platform, scriptLocal = ''): { archivo: string; args: string[] } {
+  // RemoteSigned y no Bypass: el .ps1 ya se descargó a un archivo local y se verificó antes de llegar aquí.
   return plataforma === 'win32'
-    ? { archivo: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex'] }
+    ? { archivo: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', scriptLocal] }
     : { archivo: '/bin/bash', args: ['-c', 'curl -fsSL https://claude.ai/install.sh | bash'] }
 }
 const PLAZO_INSTALAR_MS = 8 * 60_000
 
+export const URL_INSTALADOR_WINDOWS = 'https://claude.ai/install.ps1'
+// El instalador oficial de Windows no trae firma Authenticode ni hash publicado (revisado el 14 dic 2026). Mientras no
+// los traiga, solo se ejecuta uno cuyo SHA-256 esté aquí; si Anthropic lo cambia, el botón explica el paso manual.
+export const HUELLAS_INSTALADOR_PS1: readonly string[] = ['cd17c6b555f761d60373659824bf805e1510538226e4c7028e19d7494937a333']
+const MAX_INSTALADOR_BYTES = 256 * 1024
+export const MENSAJE_INSTALADOR_SIN_VERIFICAR = trMarca('No pude comprobar que el instalador de Claude Code sea el oficial, así que no lo ejecuté. Instálalo tú siguiendo la guía de Windows en code.claude.com/docs/en/setup y pulsa «Iniciar sesión con Claude» otra vez.')
+let motivoNoInstalo: string | null = null
+
+export type VerificacionInstalador = { ok: true; via: 'firma' | 'huella' } | { ok: false; motivo: string }
+
+/** Firma Authenticode del archivo según PowerShell: `Valid` y emitida a Anthropic. Solo Windows. */
+function firmaDeAnthropic(archivo: string): boolean {
+  try {
+    const salida = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:ARBRAIN_VERIFICAR; $s.Status; if ($s.SignerCertificate) { $s.SignerCertificate.Subject }'], {
+      encoding: 'utf8', timeout: 30_000, windowsHide: true, env: { ...process.env, ARBRAIN_VERIFICAR: archivo }, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const [estado, sujeto = ''] = salida.split(/\r?\n/)
+    return estado.trim() === 'Valid' && /(^|,\s*)O=Anthropic(,|$)/i.test(sujeto)
+  } catch { return false }
+}
+
+/** ¿Se puede ejecutar este .ps1? Firma válida de Anthropic, o su SHA-256 está en la lista revisada. Nunca ejecuta nada. */
+export function verificarInstaladorPs1(archivo: string, op: { huellas?: readonly string[]; firma?: (archivo: string) => boolean } = {}): VerificacionInstalador {
+  let contenido: Buffer
+  try { contenido = readFileSync(archivo) } catch { return { ok: false, motivo: 'no se pudo leer el instalador descargado' } }
+  const huella = createHash('sha256').update(contenido).digest('hex')
+  if ((op.huellas ?? HUELLAS_INSTALADOR_PS1).includes(huella)) return { ok: true, via: 'huella' }
+  if ((op.firma ?? firmaDeAnthropic)(archivo)) return { ok: true, via: 'firma' }
+  return { ok: false, motivo: `sin firma válida de Anthropic y con una huella desconocida (${huella.slice(0, 12)})` }
+}
+
+async function descargarInstaladorWindows(): Promise<Buffer> {
+  const r = await fetch(URL_INSTALADOR_WINDOWS, { signal: AbortSignal.timeout(30_000) })
+  const final = new URL(r.url)
+  if (!r.ok || final.protocol !== 'https:' || !/(^|\.)claude\.ai$/i.test(final.hostname)) throw new Error('el instalador no vino de claude.ai')
+  const datos = Buffer.from(await r.arrayBuffer())
+  if (!datos.length || datos.length > MAX_INSTALADOR_BYTES) throw new Error('el instalador descargado no tiene un tamaño razonable')
+  return datos
+}
+
 /** Instala Claude Code con el instalador oficial. Resuelve con la ruta del binario o null si no quedó. */
-export function instalarClaude(op: { env?: NodeJS.ProcessEnv; plataforma?: NodeJS.Platform } = {}): Promise<string | null> {
+export function instalarClaude(op: { env?: NodeJS.ProcessEnv; plataforma?: NodeJS.Platform; descargar?: () => Promise<Buffer>; verificar?: (archivo: string) => VerificacionInstalador } = {}): Promise<string | null> {
   const env = op.env ?? process.env
-  const c = comandoInstalarClaude(op.plataforma)
-  return new Promise((resolve) => {
+  const plataforma = op.plataforma ?? process.platform
+  motivoNoInstalo = null
+  const correr = (c: { archivo: string; args: string[] }, limpiar?: () => void) => new Promise<string | null>((resolve) => {
     execFile(c.archivo, c.args, { env: comoProcessEnv(entornoSinApi(env)), timeout: PLAZO_INSTALAR_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, () => {
+      limpiar?.()
       cache = null
       resolve(buscarClaude(env))
     })
   })
+  if (plataforma !== 'win32') return correr(comandoInstalarClaude(plataforma))
+  const dir = join(tmpdir(), `arbrain-instalar-${randomBytes(6).toString('hex')}`)
+  const limpiar = () => { try { rmSync(dir, { recursive: true, force: true }) } catch { /* temporal */ } }
+  return (async () => {
+    try {
+      carpetaPrivada(dir)
+      const script = join(dir, 'install.ps1')
+      writeFileSync(script, await (op.descargar ?? descargarInstaladorWindows)())
+      const v = (op.verificar ?? verificarInstaladorPs1)(script)
+      if (!v.ok) { motivoNoInstalo = MENSAJE_INSTALADOR_SIN_VERIFICAR; limpiar(); return null }
+      return await correr(comandoInstalarClaude('win32', script), limpiar)
+    } catch {
+      limpiar()
+      return null
+    }
+  })()
 }
 
 /**
@@ -369,7 +437,7 @@ export function iniciarSesionClaude(op: { env?: NodeJS.ProcessEnv; alTerminar?: 
   login = actual
   void instalarClaude({ env }).then((nueva) => {
     if (login !== actual) return
-    if (!nueva) { actual.estado = { estado: 'fallo', desde: instalando.desde, mensaje: MENSAJE_NO_INSTALO }; return }
+    if (!nueva) { actual.estado = { estado: 'fallo', desde: instalando.desde, mensaje: motivoNoInstalo ?? MENSAJE_NO_INSTALO }; return }
     login = null
     iniciarLoginClaude({ env, ruta: nueva, alTerminar: op.alTerminar })
   })

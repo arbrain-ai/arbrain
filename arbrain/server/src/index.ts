@@ -1,8 +1,9 @@
 // PRIMERO: la edición cliente traduce su contrato al entorno antes de que config.ts lo lea (cliente/arranque.ts).
 import { DUENO, DUENO_M } from './dueno.js'
 import './cliente/arranque.js'
-import { writeFileSync, readFileSync, existsSync, unlinkSync, mkdirSync, chmodSync } from 'fs'
+import { writeFileSync, readFileSync, existsSync, unlinkSync, mkdirSync } from 'fs'
 import { join } from 'path'
+import { protegerRuta } from './privado.js'
 import { fileURLToPath } from 'url'
 import { STORE_DIR, PROJECT_ROOT, CLAUDECLAW_ROLE } from './config.js'
 import { readEnvFile } from './env.js'
@@ -38,7 +39,7 @@ function acquireLock(): void {
     }
   }
   writeFileSync(PID_FILE, String(process.pid))
-  if (esEdicionCliente()) try { chmodSync(PID_FILE, 0o600) } catch { /* best-effort */ }
+  if (esEdicionCliente()) protegerRuta(PID_FILE)
   logger.debug({ pid: process.pid, pidFile: PID_FILE }, 'lock acquired')
 }
 

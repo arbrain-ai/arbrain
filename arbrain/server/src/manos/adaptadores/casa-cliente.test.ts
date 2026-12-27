@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:net'
 import { mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { ClienteCasa, rutaAppCasa, rutaSocketCasa, rutaTokenCasa } from './casa.js'
 
 /**
@@ -11,7 +11,8 @@ import { ClienteCasa, rutaAppCasa, rutaSocketCasa, rutaTokenCasa } from './casa.
  */
 const previo = { ed: process.env.ARBRAIN_EDICION, cfg: process.env.ARBRAIN_CONFIG_DIR }
 const config = mkdtempSync(join(tmpdir(), 'manos-casa-cliente-'))
-const ruta = join(config, 'manos.sock')
+// Windows no abre sockets Unix en una ruta de archivo: el mismo protocolo se prueba por una tubería con nombre.
+const ruta = process.platform === 'win32' ? `\\\\.\\pipe\\${basename(config)}` : join(config, 'manos.sock')
 const app = join(config, 'ArbrainManos.app')
 mkdirSync(app)
 const lineas: any[] = []
@@ -65,7 +66,8 @@ describe('adaptador casa · edición cliente', () => {
     const hola = lineas.find(l => l.op === 'hola')
     expect(hola?.token).toMatch(/^[0-9a-f]{64}$/)
     expect(lineas.find(l => l.op === 'ping')?.token).toBeUndefined()
-    expect(statSync(rutaTokenCasa()).mode & 0o777).toBe(0o600)
+    // Windows no tiene modo 0600: el frente seg lo reemplaza por la comprobación de ACL del helper de archivo privado.
+    if (process.platform !== 'win32') expect(statSync(rutaTokenCasa()).mode & 0o777).toBe(0o600)
   })
 
   it('sin la app empaquetada falla con un mensaje claro y sin abrir nada', async () => {

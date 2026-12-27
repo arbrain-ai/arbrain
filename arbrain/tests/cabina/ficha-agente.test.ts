@@ -79,6 +79,19 @@ test('sinSensibles quita llaves, rutas y deja solo el dominio de una URL', () =>
   assert.equal(sinSensibles(`ver ~/Developer/wt/a.md y https://x.com/p?token=1 con ghp_${'a'.repeat(20)}`), 'ver … y x.com con •••')
 })
 
+test('sinSensibles quita rutas de Windows (unidad y UNC) sin tocar URLs ni «nota: algo»', () => {
+  assert.equal(sinSensibles('Edité C:\\Users\\Ana María\\app\\x.ts y pasan las pruebas'), 'Edité … y pasan las pruebas')
+  assert.equal(sinSensibles('ver d:/trabajo/plan.md o \\\\equipo\\datos\\a.txt'), 'ver … o …')
+  assert.equal(sinSensibles('No encuentro C:\\repo\\x.ts y por eso la prueba login/logout falla'), 'No encuentro … y por eso la prueba login/logout falla')
+  assert.equal(sinSensibles('nota: algo en https://x.com/p'), 'nota: algo en x.com')
+  assert.equal(objetivoBreve('Revisa el informe de C:\\trabajo y resume', 'Resumen').texto, 'Resumen')
+})
+
+test('rastro: PowerShell cuenta como comando, igual que Bash', () => {
+  const a = aplicar(vacia(), lectura([{ k: 'herramienta', id: '1', nombre: 'PowerShell', que: 'Corre', detalle: 'dir' }], false))
+  assert.deepEqual(rastroFicha(a).map(p => p.texto), ['Corrió un comando'])
+})
+
 test('la ficha no expone pensamiento en texto mixto ni acceso incluido en enlaces y diagnósticos', () => {
   const privados = ['<!--thinking-->INTERNO<!--/thinking-->', 'Avance <think>INTERNO', 'Razonamiento privado: INTERNO']
   const act = aplicar(vacia(), lectura([

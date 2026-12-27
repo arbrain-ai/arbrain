@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { protegerRuta } from './privado.js'
 
 /** Atomic ownership; age alone is never evidence that a compiler has stopped. */
 export function acquireCompileLock(file: string): (() => void) | null {
   const owner = JSON.stringify({ pid: process.pid, started: Date.now(), token: randomUUID() })
-  try { writeFileSync(file, owner, { flag: 'wx', mode: 0o600 }) }
+  try { writeFileSync(file, owner, { flag: 'wx', mode: 0o600 }); protegerRuta(file) }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null
     throw error

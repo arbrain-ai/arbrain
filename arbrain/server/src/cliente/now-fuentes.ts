@@ -19,10 +19,11 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { DIR_ARBRAIN } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { tr } from '../i18n/tr.js'
 
 export interface EventoExterno { titulo: string; inicio: string; fin?: string; todoElDia: boolean }
@@ -93,7 +94,7 @@ export function leerFuentes(raiz: string): Fuentes {
 function guardarFuentes(raiz: string, f: Fuentes) {
   const ruta = rutaFuentes(raiz)
   if (!Object.keys(f.google).length && !f.todoist) { try { unlinkSync(ruta) } catch { /* no había */ } return }
-  mkdirSync(join(ruta, '..'), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(ruta))
   const tmp = `${ruta}.${process.pid}.tmp`
   try { writeFileSync(tmp, JSON.stringify(f), { encoding: 'utf8', mode: 0o600 }); renameSync(tmp, ruta) }
   finally { if (existsSync(tmp)) try { unlinkSync(tmp) } catch { /* noop */ } }

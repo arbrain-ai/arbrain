@@ -189,6 +189,7 @@ export const APIS_CLIENTE = [
   '/api/notifications/subscribe', '/api/notifications/prueba', '/api/notifications/send',
   // Ajustes › Idioma (13 nov 2026): Español o English para la interfaz, las fechas, el agente y la voz (lib/idioma-servidor.ts).
   '/api/idioma',
+  '/api/voz-idiomas',
   // Ajustes › Google. El proxy exige sesión y la ruta comprueba método, origen y cuerpo para cada operación.
   '/api/google/estado', '/api/google/conectar', '/api/google/cancelar', '/api/google/probar',
   '/api/google/credencial', '/api/google/desconectar',

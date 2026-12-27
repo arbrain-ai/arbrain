@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { aEspanol, reloj } from './textos.js'
-import { HERRAMIENTAS_EDITOR, SCARLET_VISIBLES, ejecutarEditor, llamadasDe, proyectoMasReciente, type Contexto } from './herramientas.js'
+import { HERRAMIENTAS_EDITOR, SCARLET_VISIBLES, SKILL_ESTILO, ejecutarEditor, llamadasDe, proyectoMasReciente, type Contexto } from './herramientas.js'
 import { editorHabilitado } from './config.js'
 import { emitirEditor, sincronizar } from '../cabina/panel-bus.js'
 
@@ -65,7 +65,7 @@ describe('editor de video', () => {
     const hechas: { method: string; ruta: string; body?: unknown }[] = []
     const ctx = ctxFalso({ 'POST /projects/prj_uno/tasks': { task: { id: 'tsk_9' } }, 'GET /tasks/tsk_9': { task: { id: 'tsk_9', kind: 'edit', state: 'done', instruction: '/daniel-talking-head', summary: 'Removed 61.2 s across 12 cuts.', workedMs: 1_260_000 } } }, hechas)
     expect((await ejecutarEditor('pedir_pase', {}, ctx)).text).toMatch(/tsk_9/)
-    expect(hechas[0].body).toMatchObject({ kind: 'edit', instruction: '/daniel-talking-head', effort: 'high', model: 'opus' })
+    expect(hechas[0].body).toMatchObject({ kind: 'edit', instruction: SKILL_ESTILO, effort: 'high', model: 'opus' })
     const t = await ejecutarEditor('tarea', { tarea: 'tsk_9' }, ctx)
     expect(t.text).toMatch(/terminada, 21 min/)
     expect(t.text).toMatch(/Quité 61,2 s en 12 cortes/)

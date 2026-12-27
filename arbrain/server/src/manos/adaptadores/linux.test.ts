@@ -173,7 +173,7 @@ describe('disponibilidad: Linux solo con la pantalla virtual instalada (marcador
   })
   it('MANOS_ADAPTADOR=linux crea el adaptador de la pantalla virtual con su ayudante en manos-linux/', () => {
     expect(crearAdaptador('linux').nombre).toBe('linux')
-    expect(RUTA_AYUDANTE()).toMatch(/manos-linux\/manos_linux\.py$/)
+    expect(RUTA_AYUDANTE()).toMatch(/manos-linux[\\/]manos_linux\.py$/)
   })
 })
 
@@ -216,7 +216,10 @@ describe('ayudante real (manos_linux.py): el bus de accesibilidad, sin activar o
   const py = (caso: string) => {
     const estado = mkdtempSync(join(tmpdir(), 'manos-linux-estado-'))
     const codigo = `
-import sys, json
+import sys, json, os, types
+if sys.platform == 'win32':
+    sys.modules.setdefault('fcntl', types.ModuleType('fcntl'))
+    os.getuid = lambda: 1000
 sys.path.insert(0, ${JSON.stringify(join(__dirname, '..', '..', '..', 'manos-linux'))})
 import manos_linux as m
 lanzados, esperas, duenos = [], [], ${caso === 'adopta' ? '[1561]' : caso === 'lanza' ? '[0, 0, 777, 777]' : '[]'}

@@ -73,6 +73,7 @@ import { esEdicionCliente, sinRespuestaDelServidor } from '@/lib/edicion'
 import { useSoySegunda } from './segunda'
 import { tr } from '@/shared/i18n'
 import { modPrincipal, textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
+import { isDesktopRuntime } from '@/lib/local-first/runtime'
 
 const CLAVE = 'arbrain.panelDerecho'
 const MIN = 320, CHAT_MIN = 520
@@ -280,6 +281,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
   const { fijadas, orden, taller, activa, activar, cerrar, cargar, reordenar, moverUno, ancladas, enVentana, anclar } = usePanelFijadas()
   const puede = puedeDesprender(useVentanas(st => st.nativo))
   const tiraRef = useRef<HTMLElement>(null)
+  const mac = useEsMac()
   const [menu, setMenu] = useState<{ clave: string; x: number; y: number } | null>(null)
   const [secciones, setSecciones] = useState<{ x: number; y: number; conTeclado?: boolean } | null>(null)
   const conBotones = useIsCoarsePointer()
@@ -363,7 +365,7 @@ export function Contenido({ onCerrar, modo, ventana = PRINCIPAL }: { onCerrar: (
     ventana, alReordenar: i => reordenar(clave, indiceEnOrden(orden, deTira.filter(c => c !== TALLER), clave, i)),
     division: telefono ? undefined : { estado: dividido ? estadoDiv : null, visible: actual, tira: dentro, cortes: division.cortes, aplicar: colocarDivision, claseSombra: s.sombraDivision },
   })
-  const sugerencia = (t: string) => puede ? tr('{titulo} · arrástrala para acomodarla, a otra ventana o fuera para abrirla en una ventana nueva · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t }) : tr('{titulo} · arrástrala para acomodarla, a otra ventana · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t })
+  const sugerencia = (t: string) => textoConAtajos(puede ? tr('{titulo} · arrástrala para acomodarla, a otra ventana o fuera para abrirla en una ventana nueva · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t }) : tr('{titulo} · arrástrala para acomodarla, a otra ventana · clic derecho o ⌥↓: guardar, fijar, cerrar · ⌥← ⌥→', { titulo: t }), mac)
   const sugerenciaTaller = (t: string) => puede ? tr('{titulo} · arrástrala a otra ventana o fuera para abrirla en una ventana nueva', { titulo: t }) : tr('{titulo} · arrástrala a otra ventana', { titulo: t })
   const menuDe = (clave: string) => (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); setSecciones(null); setMenu({ clave, x: e.clientX, y: e.clientY }) }
   // Lo vacío de la barra: ni una pestaña ni un botón.
@@ -577,6 +579,8 @@ function MenuPestana({ clave, x, y, activa, ventana, fijada, anclada, puede, enV
   const [eligiendo, setEligiendo] = useState(false)
   const actualizar = usePanelFijadas(st => st.actualizar)
   const reabrir = useReabrir()
+  const mac = useEsMac()
+  const teclasBarra = mac || isDesktopRuntime()
   const otras = [PRINCIPAL, ...ventanasCon(enVentana)].filter(v => v !== ventana && v !== ventanaDe(enVentana, clave))
   const hacer = (f: () => void) => () => { onListo(); f() }
   const z = zoomUI(), ancho = 268
@@ -588,11 +592,11 @@ function MenuPestana({ clave, x, y, activa, ventana, fijada, anclada, puede, enV
     {clave !== TALLER && <button role="menuitem" onClick={hacer(() => onAnclar(!anclada))}>{anclada ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}{anclada ? tr('Desfijar pestaña') : tr('Fijar pestaña')}</button>}
     {puede && <button role="menuitem" onClick={hacer(() => void sacarAVentanaNueva(clave))}><AppWindow size={14} aria-hidden />{tr('Mover a una ventana nueva')}</button>}
     {otras.map(v => <button key={v} role="menuitem" onClick={hacer(() => llevarA(clave, v))}><AppWindow size={14} aria-hidden />{v === PRINCIPAL ? tr('Mover al panel principal') : tr('Mover a la ventana {n}', { n: v.replace(/^ventana-/, '') })}</button>)}
-    {ventana !== PRINCIPAL && <button role="menuitem" onClick={hacer(() => devolverAlPanel(ventana))} title="⌘⌥B"><PanelRightClose size={14} aria-hidden />{tr('Devolver todas al panel principal')}</button>}
+    {ventana !== PRINCIPAL && <button role="menuitem" onClick={hacer(() => devolverAlPanel(ventana))} title={textoConAtajos('⌘⌥B', mac)}><PanelRightClose size={14} aria-hidden />{tr('Devolver todas al panel principal')}</button>}
     <button role="menuitem" onClick={hacer(onCerrarPestana)}><X size={14} aria-hidden />{tr('Cerrar pestaña')}{activa && <kbd>Ctrl+Q</kbd>}</button>
     <hr />
-    <button role="menuitem" onClick={hacer(onAbrirOtra)} aria-haspopup="menu"><Plus size={14} aria-hidden />{tr('Abrir otra pestaña')}<kbd>Ctrl+T</kbd></button>
-    {reabrir && <button role="menuitem" data-reabrir onClick={hacer(() => { reabrirUltima() })}><RotateCcw size={14} aria-hidden /><span>{reabrir}</span><kbd>Ctrl+⇧+T</kbd></button>}
+    <button role="menuitem" onClick={hacer(onAbrirOtra)} aria-haspopup="menu"><Plus size={14} aria-hidden />{tr('Abrir otra pestaña')}{teclasBarra && <kbd>Ctrl+T</kbd>}</button>
+    {reabrir && <button role="menuitem" data-reabrir onClick={hacer(() => { reabrirUltima() })}><RotateCcw size={14} aria-hidden /><span>{reabrir}</span>{teclasBarra && <kbd>{textoConAtajos('Ctrl+⇧+T', mac)}</kbd>}</button>}
     </>}
   </div>, document.body)
 }

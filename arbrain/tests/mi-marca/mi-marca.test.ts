@@ -33,7 +33,7 @@ async function conCliente<T>(home: string, f: () => Promise<T>): Promise<T> {
 }
 
 test('dirMiMarca: <ARBRAIN_HOME>/mi-marca en cliente; null si la instalación no sabe dónde está su cerebro', () => {
-  assert.equal(dirMiMarca({ ARBRAIN_EDICION: 'cliente', ARBRAIN_HOME: '/x/cerebro' }), '/x/cerebro/mi-marca')
+  assert.equal(dirMiMarca({ ARBRAIN_EDICION: 'cliente', ARBRAIN_HOME: '/x/cerebro' }), join('/x/cerebro', 'mi-marca'))
   assert.equal(dirMiMarca({ ARBRAIN_EDICION: 'cliente' }), null)
 })
 

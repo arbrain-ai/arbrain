@@ -23,7 +23,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { CAMPOS_PRIVADOS, CAMPOS_PUBLICOS, etiqueta, rellenar, type ConfigV2, type Fichas, type Preguntas, type Prompts, type Version } from './datos.js'
 import { jeffreys, normal } from './fase1.js'
 import { entornoCasa, modeloPara, type Lanzador, type Lectura, type ModeloElegido } from './modelo.js'
@@ -568,7 +568,7 @@ function medirV2(dir: string): CorridaV2['medido'] {
     for (const n of readdirSync(d).sort()) {
       const p = join(d, n)
       if (statSync(p).isDirectory()) { andar(p); continue }
-      const rel = relative(dir, p)
+      const rel = relative(dir, p).split(sep).join('/')
       if (!/\/t\d+\/(diplomacia\/|acciones\/|arbitro-[ab]\.json)/.test(rel)) continue
       const r = leerJson<Registro>(p)
       m.llamadas += r.intentos; m.reintentos += r.intentos - 1; m.segundosLlamadas += r.segundos; m.costoListaUsd += r.costoListaUsd ?? 0

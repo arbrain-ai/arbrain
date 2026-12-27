@@ -248,6 +248,8 @@ class Manos {
       case "inactividad": { var li = new W32.LASTINPUTINFO(); li.cbSize = (uint)Marshal.SizeOf(li); W32.GetLastInputInfo(ref li); return new Dictionary<string, object> { { "segundos", (W32.GetTickCount() - li.dwTime) / 1000.0 } }; }
       case "frente": { var h = W32.GetForegroundWindow(); return new Dictionary<string, object> { { "ventana", (long)h }, { "titulo", W32.Texto(h) }, { "pid", (long)W32.Pid(h) } }; }
       case "captura": return Captura(p);
+      case "ojos": return Ojos(p);
+      case "ocr_archivo": return OcrArchivo(p);
       case "soltar": Halo.Esconder(); return new Dictionary<string, object>();
       default: throw new Exception("op desconocida: " + op);
     }
@@ -528,7 +530,15 @@ class Manos {
     var avisos = new List<string>();
     if (truncado) avisos.Add("árbol truncado a " + max + " elementos: usa consulta o sube max_elementos");
     if (total > max * 4) avisos.Add("recorrido cortado en " + (max * 4) + " nodos");
-    if (B(p, "ocr")) avisos.Add("OCR local aún no existe en Windows: usa captura");
+    if (B(p, "ocr")) {
+      try {
+        Dictionary<string, object> leido;
+        using (var bmp = BitmapDeVentana(h)) leido = OcrWin.Leer(bmp, S(p, "idioma"), null);
+        r2["ocr"] = leido["textos"];
+        string resumen = OcrWin.Resumen(leido["textos"]);
+        r2["texto"] = r2["texto"] + "\nOCR (" + ((List<object>)leido["textos"]).Count + "):\n" + (resumen.Length > 0 ? resumen : "(nada)");
+      } catch (Exception e) { avisos.Add("OCR local falló: " + e.Message); }
+    }
     if (avisos.Count > 0) r2["aviso"] = string.Join(" · ", avisos);
     if (EsNavegador(pid)) { var u2 = UrlDe(raiz); if (u2 != null) r2["url"] = u2; }
     if (B(p, "captura")) { string ruta = S(p, "captura_ruta") ?? Path.Combine(Path.GetTempPath(), "manos-windows-" + DateTime.Now.Ticks + ".png"); CapturarVentana(h, ruta); r2["captura"] = ruta; }
@@ -1098,13 +1108,40 @@ class Manos {
   static void Mostrar(Dictionary<string, object> p) { Traer(Resolver(p)); }
 
   // ---------- Capturas ----------
-  static void CapturarVentana(IntPtr h, string ruta) {
+  static Bitmap BitmapDeVentana(IntPtr h) {
     W32.RECT r; W32.GetWindowRect(h, out r);
     int w = Math.Max(1, r.Right - r.Left), hh = Math.Max(1, r.Bottom - r.Top);
-    using (var bmp = new Bitmap(w, hh, PixelFormat.Format32bppArgb)) {
-      using (var g = Graphics.FromImage(bmp)) { IntPtr dc = g.GetHdc(); bool ok = W32.PrintWindow(h, dc, 2 /*PW_RENDERFULLCONTENT*/); g.ReleaseHdc(dc); if (!ok) g.CopyFromScreen(r.Left, r.Top, 0, 0, bmp.Size); }
+    var bmp = new Bitmap(w, hh, PixelFormat.Format32bppArgb);
+    using (var g = Graphics.FromImage(bmp)) { IntPtr dc = g.GetHdc(); bool ok = W32.PrintWindow(h, dc, 2 /*PW_RENDERFULLCONTENT*/); g.ReleaseHdc(dc); if (!ok) g.CopyFromScreen(r.Left, r.Top, 0, 0, bmp.Size); }
+    return bmp;
+  }
+
+  static void CapturarVentana(IntPtr h, string ruta) {
+    using (var bmp = BitmapDeVentana(h)) bmp.Save(ruta, ImageFormat.Png);
+  }
+
+  // Misma forma que `ojos` de macOS. En Windows el helper es DPI-aware: píxeles y puntos de ventana coinciden (escala 1).
+  static Dictionary<string, object> Ojos(Dictionary<string, object> p) {
+    IntPtr h = Resolver(p);
+    string ruta = S(p, "ruta") ?? Path.Combine(Path.GetTempPath(), "manos-windows-" + DateTime.Now.Ticks + ".png");
+    W32.RECT r; W32.GetWindowRect(h, out r);
+    var res = new Dictionary<string, object> {
+      { "ventana", (long)h }, { "escala", 1 }, { "ruta", ruta },
+      { "marco", new Dictionary<string, object> { { "x", r.Left }, { "y", r.Top }, { "w", r.Right - r.Left }, { "h", r.Bottom - r.Top } } },
+    };
+    using (var bmp = BitmapDeVentana(h)) {
       bmp.Save(ruta, ImageFormat.Png);
+      bool ocr = !(p.ContainsKey("ocr") && p["ocr"] is bool && !(bool)p["ocr"]);
+      var leido = ocr ? OcrWin.Leer(bmp, S(p, "idioma"), S(p, "buscar")) : null;
+      res["textos"] = leido != null ? leido["textos"] : new List<object>();
     }
+    return res;
+  }
+
+  static Dictionary<string, object> OcrArchivo(Dictionary<string, object> p) {
+    string ruta = S(p, "ruta");
+    if (ruta == null || !File.Exists(ruta)) throw new Exception("ocr_archivo: falta `ruta` de una imagen que exista.");
+    return OcrWin.LeerArchivo(ruta, S(p, "idioma"), S(p, "buscar"));
   }
 
   static Dictionary<string, object> Captura(Dictionary<string, object> p) {

@@ -4,7 +4,7 @@
  * aflojan: el freno (enviar, borrar, publicar, pagar), los secretos, escribir fuera del cerebro y de las carpetas
  * abiertas, los ajustes y ganchos del cerebro, y una conversación que leyó contenido de afuera.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -44,6 +44,18 @@ describe('el modo vive en la carpeta de la app', () => {
     writeFileSync(join(datos, 'config', 'permisos.json'), '{"modo":"todo"}')
     expect(modoPermisos()).toBe('carpeta')
     fijarModoPermisos('preguntar')
+    expect(modoPermisos()).toBe('preguntar')
+  })
+  it('una reescritura que conserva el mtime (reloj de Windows a saltos de ~15 ms) se lee igual', () => {
+    const p = join(datos, 'config', 'permisos.json')
+    expect(cambiarModoPermisos('autonomo', { acepto: ACEPTO, via: 'ajustes' }).ok).toBe(true)
+    expect(modoPermisos()).toBe('autonomo')
+    utimesSync(p, 1_700_000_000, 1_700_000_000)
+    expect(modoPermisos()).toBe('autonomo')
+    const antes = statSync(p).mtimeMs
+    writeFileSync(p, '{"modo":"preguntar"}')
+    utimesSync(p, 1_700_000_000, 1_700_000_000)
+    expect(statSync(p).mtimeMs).toBe(antes)
     expect(modoPermisos()).toBe('preguntar')
   })
   it('el agente no puede escribir el archivo del modo, ni con clic, en ningún modo', () => {

@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import {
   contrasenaNueva, dirDatosPorDefecto, entornoLimpio, errorDeLlave, estadoLlaves, lineaSecretos, puertoValido, rutasDe, sockMotor,
 } from '../../scripts/servidor/rutas.mjs'
@@ -25,19 +25,19 @@ test('el preludio de la web es el mismo texto que el de la app (secretos.rs)', (
 })
 
 test('carpeta de datos por sistema, nunca la de la app ni ~/.config/arbrain', () => {
-  assert.equal(dirDatosPorDefecto('darwin', {}, '/Users/alumno'), '/Users/alumno/Library/Application Support/ai.arbrain.servidor')
-  assert.equal(dirDatosPorDefecto('linux', {}, '/home/a'), '/home/a/.local/share/ai.arbrain.servidor')
-  assert.equal(dirDatosPorDefecto('linux', { XDG_DATA_HOME: '/x' }, '/home/a'), '/x/ai.arbrain.servidor')
+  assert.equal(dirDatosPorDefecto('darwin', {}, '/Users/alumno'), join('/Users/alumno', 'Library', 'Application Support', 'ai.arbrain.servidor'))
+  assert.equal(dirDatosPorDefecto('linux', {}, '/home/a'), join('/home/a', '.local', 'share', 'ai.arbrain.servidor'))
+  assert.equal(dirDatosPorDefecto('linux', { XDG_DATA_HOME: '/x' }, '/home/a'), join('/x', 'ai.arbrain.servidor'))
   assert.match(dirDatosPorDefecto('win32', { APPDATA: 'C:\\Users\\a\\AppData\\Roaming' }, 'C:\\Users\\a'), /ai\.arbrain\.servidor$/)
-  assert.equal(dirDatosPorDefecto('darwin', { ARBRAIN_SERVIDOR_DATOS: '/tmp/d' }, '/Users/alumno'), '/tmp/d')
+  assert.equal(dirDatosPorDefecto('darwin', { ARBRAIN_SERVIDOR_DATOS: '/tmp/d' }, '/Users/alumno'), resolve('/tmp/d'))
 })
 
 test('rutas: lo privado vive en la carpeta de configuración del daemon (negada a los agentes)', () => {
   const r = rutasDe('/d', '/tmp')
-  assert.equal(r.config, '/d/daemon/config')
-  for (const k of ['acceso', 'llaves', 'proceso'] as const) assert.ok(r[k].startsWith('/d/daemon/config/'), k)
-  assert.equal(r.web, '/d/web')
-  assert.ok(sockMotor('/' + 'x'.repeat(120), '/tmp').startsWith('/tmp/arbrain-'))
+  assert.equal(r.config, join('/d', 'daemon', 'config'))
+  for (const k of ['acceso', 'llaves', 'proceso'] as const) assert.ok(r[k].startsWith(join('/d', 'daemon', 'config') + sep), k)
+  assert.equal(r.web, join('/d', 'web'))
+  assert.ok(sockMotor('/' + 'x'.repeat(120), '/tmp').startsWith(join('/tmp', 'arbrain-')))
 })
 
 test('contraseña: 32 caracteres sin ambigüedades en grupos de 4, válida como secreto de escritorio', () => {
@@ -86,7 +86,7 @@ test('arranque automático: unidades por sistema con rutas con espacios', () => 
   const vbs = unidadWindows({ comando: ['C:\\Program Files\\nodejs\\node.exe', 'C:\\Users\\a b\\Arbrain\\arbrain\\scripts\\servidor.mjs', 'iniciar'] })
   assert.ok(vbs.includes('sh.Run """C:\\Program Files\\nodejs\\node.exe"" ""C:\\Users\\a b\\Arbrain\\arbrain\\scripts\\servidor.mjs"" ""iniciar""", 0, False'), vbs)
   assert.match(rutaUnidad('win32', 'C:\\Users\\a', { APPDATA: 'C:\\R' }), /Startup.Arbrain Servidor\.vbs$/)
-  assert.match(rutaUnidad('linux', '/home/a', {}), /\.config\/systemd\/user\/arbrain-servidor\.service$/)
+  assert.match(rutaUnidad('linux', '/home/a', {}), /\.config[\\/]systemd[\\/]user[\\/]arbrain-servidor\.service$/)
 })
 
 test('web: el modo servidor solo existe dentro de la edición cliente', () => {

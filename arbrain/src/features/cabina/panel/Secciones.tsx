@@ -55,6 +55,8 @@ import { zonaDueno } from '@/shared/lib/zona-dueno'
 import { OcultoPorDirecto } from '@/features/modo-directo/ModoDirecto'
 import { useDirecto } from '@/shared/stores/modo-directo-store'
 import { localeIntl, tr, trMarca } from '@/shared/i18n'
+import { textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
+import { isDesktopRuntime } from '@/lib/local-first/runtime'
 
 // El calendario (FullCalendar) y la pizarra (motor del lienzo) solo cargan al abrir su pestaña (6 oct 2026): este
 // archivo lo importa el layout de toda la app y los arrastraba a cada ruta aunque nadie abriera esas pestañas.
@@ -245,10 +247,11 @@ export function useReabrir() {
 }
 function FilaReabrir({ onElegido }: { onElegido: () => void }) {
   const texto = useReabrir()
+  const mac = useEsMac()
   if (!texto) return null
   return <div className={p.menuFilaCaja}><button role="menuitem" className={p.menuFila} data-reabrir onClick={() => { reabrirUltima(); onElegido() }}>
     <span className={p.menuIcono}><RotateCcw size={15} aria-hidden /></span>
-    <span className={p.menuTexto}><b>{texto}</b><small>{tr('La última pestaña que cerraste')} · Ctrl+⇧+T</small></span>
+    <span className={p.menuTexto}><b>{texto}</b><small>{tr('La última pestaña que cerraste')}{(mac || isDesktopRuntime()) && textoConAtajos(' · Ctrl+⇧+T', mac)}</small></span>
   </button></div>
 }
 

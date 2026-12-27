@@ -86,7 +86,7 @@ export function leerPermisos() {
   return invoke<EstadoPermisos>('permisos_estado')
 }
 
-export function abrirPanel(id: PermisoId | 'gestion_apps') {
+export function abrirPanel(id: PermisoId | 'gestion_apps' | 'voz_sistema') {
   return invoke<void>('permisos_abrir', { id })
 }
 

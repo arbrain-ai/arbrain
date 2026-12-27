@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto'
-import { writeFileSync, unlinkSync } from 'node:fs'
+import { unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { escribirPrivado } from '../privado.js'
 import type { LiveToolbox, LiveInput } from './tools.js'
 type ScopedTool = Pick<LiveToolbox,'call'|'signal'>
 const active=new Map<string,ScopedTool>()
 /** One-turn bridge for runtimes that cannot add dynamic tools to an existing thread. */
 export function registerLiveCapability(toolbox:ScopedTool,port:number){
- const token=randomBytes(32).toString('hex'),file=join(tmpdir(),`arbrain-live-${randomBytes(12).toString('hex')}.json`)
+ const token=randomBytes(32).toString('hex'),file=join(tmpdir(),'arbrain-live',`arbrain-live-${randomBytes(12).toString('hex')}.json`)
  toolbox.signal.throwIfAborted()
- writeFileSync(file,JSON.stringify({url:`http://127.0.0.1:${port}/live/tool`,token}),{mode:0o600,flag:'wx'})
+ escribirPrivado(file,JSON.stringify({url:`http://127.0.0.1:${port}/live/tool`,token}))
  active.set(token,toolbox)
  const close=()=>{active.delete(token);try{unlinkSync(file)}catch{}}
  toolbox.signal.addEventListener('abort',close,{once:true})

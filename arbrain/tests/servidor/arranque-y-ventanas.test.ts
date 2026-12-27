@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  avisoAppVieja, buscarAppsViejas, comandoApp, corriendoEnLista, elegirApertura, ID_APP_VIEJA, ID_ESCRITORIO, idDeBundle,
+  argumentosPowershell, avisoAppVieja, buscarAppsViejas, comandoApp, corriendoEnLista, elegirApertura, ID_APP_VIEJA, ID_ESCRITORIO, idDeBundle,
   lugaresApp, nombreRespaldo, patronProcesoBundle, scriptEnfocarWindows,
 } from '../../scripts/servidor/ventanas.mjs'
 import { avisoCaida, ESPERAS_MS, ESTABLE_MS, esperaTras, trasCaida } from '../../scripts/servidor/reintentos.mjs'
@@ -104,7 +104,7 @@ test('detecta la app 0.1.x (otro identificador) y no confunde la nueva', () => {
 })
 
 test('dónde se busca, el aviso y el respaldo (nunca se borra)', () => {
-  assert.deepEqual(lugaresApp('darwin', HOME), ['/Applications/Arbrain.app', '/Users/alumno/Applications/Arbrain.app'])
+  assert.deepEqual(lugaresApp('darwin', HOME), [join('/Applications', 'Arbrain.app'), join('/Users/alumno', 'Applications', 'Arbrain.app')])
   assert.deepEqual(lugaresApp('win32', 'C:\\U', { LOCALAPPDATA: 'C:\\U\\L' }).length, 1)
   assert.deepEqual(lugaresApp('linux', '/home/a'), [])
   // Windows: el .exe de la 0.1.x se reporta; la app nueva nunca.
@@ -216,4 +216,20 @@ test('la espera explicada ofrece Reintentar solo si no hay conexión o el motor 
   assert.equal(esperaPideReintento({ ok: true, etapas: { daemon: { ok: true }, supabase: { ok: false } } }), false)
   const panel = fuente('src/features/chat/components/ChatPanel.tsx')
   assert.match(panel, /Reconectando con el servidor…'\)\}[\s\S]{0,400}<BotonReintentar/)
+})
+
+const sinComentariosJs = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+const usaBypass = (t: string) => /-ExecutionPolicy\s+Bypass|\bBypass\b/i.test(sinComentariosJs(t))
+
+test('ni ventanas.mjs ni escritorio.mjs lanzan PowerShell con -ExecutionPolicy Bypass', () => {
+  assert.equal(usaBypass("spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', x])"), true, 'control: el detector ve un Bypass real')
+  assert.equal(usaBypass("// sin -ExecutionPolicy Bypass\nspawnSync('powershell.exe', ['-NoProfile'])"), false, 'control: un comentario no cuenta')
+  for (const archivo of ['scripts/servidor/ventanas.mjs', 'scripts/escritorio.mjs']) assert.equal(usaBypass(fuente(archivo)), false, archivo)
+  const args = argumentosPowershell('Write-Output 1')
+  assert.deepEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-EncodedCommand'])
+  assert.equal(args.some((a) => /ExecutionPolicy|Bypass/i.test(a)), false)
+  const escritorio = sinComentariosJs(fuente('scripts/escritorio.mjs'))
+  const llamadas = escritorio.match(/spawnSync\('powershell\.exe',[^)]*\)/g) ?? []
+  assert.ok(llamadas.length > 0)
+  for (const l of llamadas) assert.match(l, /argumentosPowershell\(/, l)
 })

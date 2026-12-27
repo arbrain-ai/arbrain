@@ -21,9 +21,10 @@
  * (el piso incluido). Cada acción que antes se habría frenado queda en la bitácora y en «Lo que hice solo» con su
  * categoría. Al vencer, vuelve solo lo de siempre. Solo en la instalación original: la edición cliente lo ignora.
  */
-import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DIR_ARBRAIN, esEdicionCliente } from '../edicion.js'
+import { carpetaPrivada } from '../privado.js'
 import { diaCivil, instanteDeHoraCivil, zonaDueno } from '../zona.js'
 import { trMarca } from '../i18n/tr.js'
 
@@ -212,7 +213,7 @@ export function archivoLegible(p: Politica): Record<string, unknown> {
 
 function escribir(p: Politica): Politica {
   const ruta = RUTA_POLITICA()
-  mkdirSync(dirname(ruta), { recursive: true, mode: 0o700 })
+  carpetaPrivada(dirname(ruta))
   writeFileSync(`${ruta}.tmp`, JSON.stringify(archivoLegible(p), null, 2) + '\n', { mode: 0o600 })
   renameSync(`${ruta}.tmp`, ruta)
   cache = null
@@ -259,7 +260,7 @@ export function anotarHechoSolo(h: Omit<HechoSolo, 'ts'> & { ts?: string }): voi
   if (esEdicionCliente() && !fuenteDaemon) return
   try {
     const dir = DIR_HECHO_SOLO()
-    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    carpetaPrivada(dir)
     const fila: HechoSolo = { ts: h.ts ?? new Date().toISOString(), clase: h.clase, que: h.que.replace(/\s+/g, ' ').slice(0, 240), ...(h.donde ? { donde: h.donde.slice(0, 120) } : {}), ...(h.enlace && /^https:\/\//.test(h.enlace) ? { enlace: h.enlace.slice(0, 300) } : {}), ...(h.deshacer ? { deshacer: h.deshacer.slice(0, 200) } : {}), ...(h.categoria ? { categoria: h.categoria.slice(0, 40) } : {}), ...(h.origen ? { origen: h.origen.slice(0, 30) } : {}), ...(h.ref ? { ref: h.ref.slice(0, 60) } : {}), ...(h.sesion ? { sesion: h.sesion.slice(0, 60) } : {}), ...(h.conversacion ? { conversacion: h.conversacion } : {}) }
     appendFileSync(join(dir, `${diaCivil(new Date(fila.ts))}.jsonl`), JSON.stringify(fila) + '\n', { mode: 0o600 })
   } catch { /* la anotación nunca tumba la acción */ }

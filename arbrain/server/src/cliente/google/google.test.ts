@@ -4,13 +4,14 @@
  * incorrecta, expiración (token de acceso, permiso en modo prueba y flujo), revocación, desconexión, cliente propio,
  * API apagada, sin red y que ninguna vista pública lleve secretos.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { abrirPuertoLocal, ConexionGoogle } from './conexion.js'
 import { atenderGoogle } from './rutas.js'
 import { rutaSoloApp } from '../cofre.js'
+import { esPrivado } from '../../privado.js'
 import { FULANO, GoogleFalso, MENGANO, type Cuenta } from './google-prueba.js'
 
 const G = 'https://www.googleapis.com/auth/'
@@ -88,10 +89,8 @@ describe('éxito y lectura de prueba de cada servicio', () => {
     await conectarCon(['gmail.leer'], FULANO)
     const publico = JSON.stringify([est(), await conexion.probar('gmail'), await atenderGoogle('GET', '/google/estado', {}, { secretoApp: false, conexion })])
     expect(publico).not.toMatch(/rt_\d|at_\d|code_\d|GOCSPX/)
-    if (process.platform !== 'win32') {
-      expect(statSync(archivo()).mode & 0o777).toBe(0o600)
-      expect(statSync(join(dir, 'config', 'google')).mode & 0o777).toBe(0o700)
-    }
+    expect(esPrivado(archivo(), 0o600)).toBe(true)
+    expect(esPrivado(join(dir, 'config', 'google'), 0o700)).toBe(true)
   })
 
   it('incremental: el segundo servicio pide SOLO lo suyo, con login_hint de la cuenta; lo ya concedido no reabre Google', async () => {

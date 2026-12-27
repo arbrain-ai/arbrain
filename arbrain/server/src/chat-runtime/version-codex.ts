@@ -9,7 +9,8 @@
  * desconocido, y desconocido va por `usuario`: nunca se supone una versión.
  */
 import { execFile } from 'node:child_process'
-import { realpathSync, statSync } from 'node:fs'
+import { accessSync, constants, realpathSync, statSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { IdentidadBinario, Matriz } from '../cabina/harness/capacidades.js'
 
@@ -21,8 +22,21 @@ export interface VersionDetectada {
   detalle: string
 }
 
+/** Un nombre suelto (`codex`) se busca en el PATH como lo hace `spawn` (en Windows, el `.exe`); una ruta queda igual. */
+function enPath(binario: string): string {
+  if (/[\\/]/.test(binario)) return binario
+  const win = process.platform === 'win32'
+  const nombre = win && !/\.exe$/i.test(binario) ? `${binario}.exe` : binario
+  for (const d of (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean)) {
+    const p = join(d, nombre)
+    try { if (statSync(p).isFile()) { accessSync(p, constants.X_OK); return p } } catch { /* siguiente */ }
+  }
+  return binario
+}
+
 /** Identidad de un binario: la ruta que se usa, adónde apunta de verdad, su tamaño y su fecha. null si no existe. */
-export function identidadBinario(ruta: string, fs: { stat: typeof statSync; real: typeof realpathSync } = { stat: statSync, real: realpathSync }): IdentidadBinario | null {
+export function identidadBinario(binario: string, fs: { stat: typeof statSync; real: typeof realpathSync } = { stat: statSync, real: realpathSync }): IdentidadBinario | null {
+  const ruta = enPath(binario)
   try {
     const st = fs.stat(ruta)
     if (!st.isFile()) return null

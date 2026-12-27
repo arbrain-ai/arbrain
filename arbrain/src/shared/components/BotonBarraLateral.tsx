@@ -2,6 +2,7 @@
 import { PanelLeft } from 'lucide-react'
 import { useAlternarBarras } from '@/shared/hooks/useAlternarBarras'
 import { tr } from '@/shared/i18n'
+import { textoConAtajos, useEsMac } from '@/shared/navigation/teclas-plataforma'
 
 interface Props {
   /** ¿La barra (escritorio) o el cajón (teléfono) está abierto? Cambia el texto y `aria-expanded`, nunca el lugar. */
@@ -23,10 +24,11 @@ interface Props {
  */
 export function BotonBarraLateral({ abierta, tactil = false, avisos = 0, className = '' }: Props) {
   const alternar = useAlternarBarras()
+  const mac = useEsMac()
   // En el teléfono no hay teclado que anunciar.
   const texto = tactil
     ? (abierta ? tr('Esconder las conversaciones') : tr('Mostrar las conversaciones'))
-    : (abierta ? tr('Esconder las conversaciones (⌘⇧B)') : tr('Mostrar las conversaciones (⌘⇧B)'))
+    : textoConAtajos(abierta ? tr('Esconder las conversaciones (⌘⇧B)') : tr('Mostrar las conversaciones (⌘⇧B)'), mac)
   const forma = tactil
     ? 'icon-btn relative size-9'
     : 'grid size-[var(--tam-fila)] shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand'

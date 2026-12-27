@@ -214,7 +214,8 @@ test('la CLI del alumno: siembra el ejemplo, dice qué tiene fuente, lee una con
   const raiz = mkdtempSync(path.join(tmpdir(), 'bi-cli-'))
   mkdirSync(path.join(raiz, '.claude', 'memory'), { recursive: true })
   writeFileSync(path.join(raiz, '.claude', 'memory', 'MEMORY.md'), '#')
-  const cli = (...a: string[]) => execFileSync('npx', ['--yes', 'tsx', path.join(__dirname, '..', '..', 'scripts', 'bi.ts'), ...a], { env: { ...process.env, BI_RAIZ: raiz, ARBRAIN_EDICION: 'cliente' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  const [npx, ...previo] = process.platform === 'win32' ? [process.execPath, path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js')] : ['npx']
+  const cli = (...a: string[]) => execFileSync(npx, [...previo, '--yes', 'tsx', path.join(__dirname, '..', '..', 'scripts', 'bi.ts'), ...a], { env: { ...process.env, BI_RAIZ: raiz, ARBRAIN_EDICION: 'cliente' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   assert.match(cli('fuentes'), /el motor está vacío/)
   assert.match(cli('ejemplo'), /Sembré/)
   assert.match(cli('ejemplo'), /No toqué los que ya tenías/)

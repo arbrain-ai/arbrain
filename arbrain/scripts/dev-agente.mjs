@@ -21,7 +21,7 @@ import { existsSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GuardiaError, activa, correrPesado, esCopiaDeAgente } from './compilacion-pesada.mjs';
+import { GuardiaError, activa, correrPesado, esCopiaDeAgente, esPrincipal } from './compilacion-pesada.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TOPE_DEV_GB = Number(process.env.ARBRAIN_TOPE_DEV_GB) || 8;
@@ -72,7 +72,9 @@ async function esperarQueResponda(url, hijo) {
 
 function directo(args) {
   const bin = path.join(RAIZ, 'node_modules/.bin/next');
-  const hijo = spawn(existsSync(bin) ? bin : 'next', ['dev', '--turbopack', ...args], { cwd: RAIZ, stdio: 'inherit' });
+  // Windows: el shim de .bin es un .cmd, se resuelve por PATH (npm run dev lo agrega) y con shell.
+  const win = process.platform === 'win32';
+  const hijo = spawn(existsSync(bin) && !win ? bin : 'next', ['dev', '--turbopack', ...args], { cwd: RAIZ, stdio: 'inherit', shell: win });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => hijo.kill(s));
   hijo.on('exit', (c, s) => process.exit(c ?? (s ? 1 : 0)));
 }
@@ -126,7 +128,7 @@ export async function acotado(devArgs, capturas) {
   return codigoCapturas ?? codigo;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (esPrincipal(import.meta.url)) {
   const { devArgs, capturas } = separar(process.argv.slice(2));
   if (!activa() || !esCopiaDeAgente(RAIZ)) {
     if (capturas.length) { console.error('[dev-agente] --capturas solo aplica en copias de agentes del Studio.'); process.exit(2); }

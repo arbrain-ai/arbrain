@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esEdicionCliente } from '../edicion.js'
+import { carpetasTemporales, dentroDe } from './rutas-so.js'
 
 /** src/cabina/documento.ts y dist/cabina/documento.js viven a la misma altura: tres arriba es el repo. En la edición
  * cliente el daemon viaja dentro de la app y no hay repo alrededor: la raíz es el workspace del alumno (ARBRAIN_HOME). */
@@ -34,14 +35,13 @@ export function tipoDocumento(ruta: string): TipoDocumento {
 
 /** Espejo de arbrain/src/features/cabina/documento/ruta.ts. */
 export const CARPETAS_DEL_DUENO = ['Movies', 'Desktop', 'Downloads', 'Documents', 'Pictures', 'Music']
-const CARPETA_VETADA = /^\.(ssh|gnupg|aws|kube|docker)$/
+const CARPETA_VETADA = /^\.(ssh|gnupg|aws|kube|docker)$/i
 const NOMBRE_VETADO = /^\.env|^\.netrc$|^\.npmrc$|^id_(rsa|ed25519|ecdsa|dsa)|\.(pem|key|p12|pfx|keystore|jks|kdbx)$|credencial|secret|password|contrase/i
 
 /** Una ruta absoluta ya resuelta, ¿está en las raíces permitidas y lejos de credenciales? */
 export function rutaPermitida(abs: string, raices: { repo: string; home: string }): string | null {
-  const dentro = (base: string) => abs === base || abs.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
-  const permitidas = [raices.repo, path.join(raices.home, 'Developer'), '/tmp', '/private/tmp', ...CARPETAS_DEL_DUENO.map(c => path.join(raices.home, c))]
-  if (!permitidas.some(dentro)) return 'Solo puedo mostrar archivos del repo, de ~/Developer, de /tmp o de las carpetas del dueño (Movies, Desktop, Downloads, Documents, Pictures, Music).'
+  const permitidas = [raices.repo, path.join(raices.home, 'Developer'), ...carpetasTemporales(), ...CARPETAS_DEL_DUENO.map(c => path.join(raices.home, c))]
+  if (!permitidas.some(base => dentroDe(abs, base))) return 'Solo puedo mostrar archivos del repo, de ~/Developer, de /tmp o de las carpetas del dueño (Movies, Desktop, Downloads, Documents, Pictures, Music).'
   const partes = abs.split(path.sep)
   if (partes.some(p => CARPETA_VETADA.test(p))) return 'Esa carpeta guarda credenciales: no se muestra.'
   if (NOMBRE_VETADO.test(partes[partes.length - 1] ?? '')) return 'Ese archivo parece una llave o credencial: no se muestra.'
@@ -66,7 +66,7 @@ export function volumenExterno(abs: string): string | null {
 export function destinoPermitido(real: string, raices: { repo: string; home: string; volumenes?: boolean }): string | null {
   const error = rutaPermitida(real, raices)
   if (!error || !raices.volumenes || !volumenExterno(real)) return error
-  const partes = real.split(path.sep)
+  const partes = real.split(/[\\/]/)
   if (partes.some(p => COPIA_DE_SEGURIDAD.test(p))) return 'Es una copia de seguridad: no se muestra.'
   if (partes.some(p => CARPETA_VETADA.test(p))) return 'Esa carpeta guarda credenciales: no se muestra.'
   if (NOMBRE_VETADO.test(partes[partes.length - 1] ?? '')) return 'Ese archivo parece una llave o credencial: no se muestra.'

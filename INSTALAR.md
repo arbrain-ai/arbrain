@@ -143,8 +143,10 @@ Según el camino:
 
 **Cómo correr los bloques.** Son de bash y sirven en macOS, Linux y Windows con Git Bash (la herramienta Bash de
 Claude Code). Después del PASO 2, empieza cada comando con `. ~/.arbrain/entorno.sh &&` para ver lo recién instalado sin
-cerrar Claude Code. Si en Windows solo tienes PowerShell (sin Git), sigue el PASO 1 y, desde ahí, guarda cada bloque
-en `$env:TEMP\arbrain-paso.sh` y córrelo con `& "$env:ProgramFiles\Git\bin\bash.exe" -l "$env:TEMP\arbrain-paso.sh"`.
+cerrar Claude Code. Si en Windows tu herramienta de comandos es PowerShell (sin Git Bash), no conviertas los bloques de
+bash: cada paso trae su variante `powershell` (PASO 1, PASO 2 y «Desinstalar»), con los mismos estados de salida, y se
+corre en Windows PowerShell 5.1 sin saltarse la política de ejecución (`RemoteSigned`). Después del PASO 2, empieza cada comando con
+`. "$HOME\.arbrain\entorno.ps1";`.
 
 ## PASO 0 · Preséntate (tres líneas)
 
@@ -156,6 +158,13 @@ su navegador.
 
 ```bash
 uname -s; uname -m; uname -r; git --version; git -C ~/Arbrain remote get-url dani 2>/dev/null || echo NO_INSTALADO
+```
+
+En Windows con PowerShell (sin Git Bash), el mismo chequeo:
+
+```powershell
+$env:PROCESSOR_ARCHITECTURE; git --version
+git -C "$HOME\Arbrain" remote get-url dani 2>$null; if ($LASTEXITCODE -ne 0) { 'NO_INSTALADO' }
 ```
 
 - `uname -r` con `microsoft` = WSL: dile que abra Claude Code en Windows (no en WSL) y detente.
@@ -175,7 +184,8 @@ uname -s; uname -m; uname -r; git --version; git -C ~/Arbrain remote get-url dan
   `xcode-select -p >/dev/null 2>&1 && git --version` hasta 20 minutos.
 - **Windows sin Git** (estás en PowerShell): corre
   `winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements`. Dile: «Windows te
-  va a pedir permiso para instalar Git: acepta». Luego usa Git Bash como dice «Cómo correr los bloques».
+  va a pedir permiso para instalar Git: acepta». Luego sigue el PASO 2 en su variante PowerShell (o el de bash, si tu
+  herramienta de comandos es Git Bash).
 - **Linux sin Git:** dale este único comando para su terminal (pide su contraseña):
   `sudo apt update && sudo apt install -y git curl python3`, y espera su «listo».
 
@@ -207,6 +217,38 @@ else
 fi
 ```
 
+**Variante PowerShell** (Windows 10 u 11 con Git instalado, sin Git Bash): hace lo mismo, con el `ssh-keygen` de Git y
+el instalador `instalar.ps1` de la versión firmada. Se corre en Windows PowerShell 5.1 con `RemoteSigned`: el archivo sale de
+`git show` (un archivo local, sin marca de descarga), así que `RemoteSigned` lo deja correr. Para `--sin-sesion` o
+`--reemplazar-app-vieja`, pon `$OPC = @('--sin-sesion')` (o la otra opción) en la primera línea. Sus últimas líneas
+significan lo mismo que las de la tabla de abajo.
+
+```powershell
+$D = Join-Path $HOME 'Arbrain'; $OPC = @()
+$git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+$keygen = (Join-Path (Split-Path (Split-Path $git)) 'usr\bin\ssh-keygen.exe') -replace '\\', '/'
+if (-not (Test-Path (Join-Path $D '.git'))) { git clone -q --origin dani https://github.com/arbrain-ai/arbrain.git $D; if ($LASTEXITCODE -ne 0) { 'INSTALAR_FALTA no pude bajar Arbrain de GitHub' } }
+$firmas = Join-Path $HOME '.config\arbrain\firmas-permitidas'
+New-Item -ItemType Directory -Force (Split-Path $firmas) | Out-Null
+if (-not (Test-Path $firmas)) {
+  [IO.File]::WriteAllText($firmas, (@(
+    'arbrain-publicacion namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVOP/md9wTb92dRUGuZ2GFH7In53mA3Zy56gcR+6dI0',
+    'arbrain-reserva namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKd6vdy5oKLJyUtRdycXZYrFBvY58lOIkjPHg0UbiQN4'
+  ) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
+}
+Set-Location $D; $V = 'v' + (Get-Content VERSION -Raw).Trim()
+$F = @('-c', 'gpg.format=ssh', '-c', "gpg.ssh.program=$keygen", '-c', ('gpg.ssh.allowedSignersFile=' + ($firmas -replace '\\', '/')))
+git @F verify-tag $V *> $null; $firmaOk = ($LASTEXITCODE -eq 0)
+git merge-base --is-ancestor $V HEAD *> $null; $descendiente = ($LASTEXITCODE -eq 0)
+git diff --quiet $V -- arbrain *> $null; $igual = ($LASTEXITCODE -eq 0)
+$cabeza = "$(git rev-parse HEAD)"; $etiqueta = "$(git rev-parse "$V^{commit}")"; $rama = "$(git branch --show-current)"
+if ($firmaOk -and $descendiente -and $igual -and ($cabeza -eq $etiqueta -or $rama -eq 'mi-arbrain')) {
+  "FIRMA_OK $V"; $S = Join-Path $env:TEMP 'arbrain-instalar.ps1'
+  cmd /c "git show ${V}:arbrain/scripts/instalar/instalar.ps1 > `"$S`""
+  & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy RemoteSigned -File $S $D @OPC
+} else { "FIRMA_FALLA $V"; git @F verify-tag $V }
+```
+
 `FIRMA_OK`: dile solo «Arbrain verificado» la primera vez. `FIRMA_FALLA` (o `git` anterior a 2.34): **detente.** No uses
 la copia ni intentes otra forma de instalar. Dile que la copia que bajó no está firmada por Arbrain y que lo avise en el
 grupo con el texto exacto del error. Si el archivo `~/.config/arbrain/firmas-permitidas` ya existía, no lo cambies.
@@ -229,7 +271,8 @@ como cualquier app (Mac: Launchpad o Spotlight, «Arbrain»; Windows: menú Inic
 menú de aplicaciones) y que cerrar la ventana no lo apaga. Con `app=navegador` la app no se pudo verificar o bajar y se
 abrió en el navegador: anota las líneas `· app:` para decírselas al cerrar. Desde aquí, para abrir Arbrain usa solo
 `. ~/.arbrain/entorno.sh && cd ~/Arbrain/arbrain && node scripts/servidor.mjs abrir`: con la app instalada abre o trae
-al frente la app; sin ella, el navegador. Nunca abras las dos.
+al frente la app; sin ella, el navegador. Nunca abras las dos. En PowerShell:
+`. "$HOME\.arbrain\entorno.ps1"; Set-Location "$HOME\Arbrain\arbrain"; node scripts/servidor.mjs abrir`.
 
 ## Lo que ya tenía (una sola pregunta, y solo si salió `CARPETA_ANTERIOR`)
 
@@ -385,6 +428,24 @@ if [ ! -f "$D" ]; then
     verify-tag "$V" >/dev/null 2>&1 && git -C ~/Arbrain show "$V:arbrain/scripts/instalar/desinstalar.sh" > "$D" || D=""
 fi
 if [ -n "$D" ]; then bash "$D"; else echo "DESINSTALAR_FALTA no pude verificar el desinstalador de Arbrain"; fi
+```
+
+En Windows con PowerShell (sin Git Bash), la misma lógica con `desinstalar.ps1`; si la copia es anterior a la versión que
+lo trae, toma el de la última etiqueta firmada:
+
+```powershell
+Set-Location $HOME; $entorno = Join-Path $HOME '.arbrain\entorno.ps1'; if (Test-Path $entorno) { . $entorno }
+$D = Join-Path $HOME 'Arbrain\arbrain\scripts\instalar\desinstalar.ps1'
+if (-not (Test-Path $D)) {
+  $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+  $keygen = (Join-Path (Split-Path (Split-Path $git)) 'usr\bin\ssh-keygen.exe') -replace '\\', '/'
+  $firmas = (Join-Path $HOME '.config\arbrain\firmas-permitidas') -replace '\\', '/'
+  git -C "$HOME\Arbrain" fetch -q dani --tags; $V = "$(git -C "$HOME\Arbrain" tag -l 'v*' --sort=-v:refname | Select-Object -First 1)"
+  $D = Join-Path $env:TEMP 'desinstalar-arbrain.ps1'
+  git -C "$HOME\Arbrain" -c gpg.format=ssh -c "gpg.ssh.program=$keygen" -c "gpg.ssh.allowedSignersFile=$firmas" verify-tag $V *> $null
+  if ($LASTEXITCODE -eq 0) { cmd /c "git -C `"$HOME\Arbrain`" show ${V}:arbrain/scripts/instalar/desinstalar.ps1 > `"$D`"" } else { $D = $null }
+}
+if ($D) { & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy RemoteSigned -File $D } else { 'DESINSTALAR_FALTA no pude verificar el desinstalador de Arbrain' }
 ```
 
 - `DESINSTALADO <respaldo>`: dile que Arbrain quedó desinstalado, que todo lo suyo está guardado en esa carpeta y que,

@@ -135,6 +135,11 @@ sh.Run "${linea.replace(/"/g, '""')}", 0, False\r
 `
 }
 
+/** wscript lee el .vbs en la página ANSI: una ruta con acento (C:\Users\José) se rompe en silencio. Con algo no ASCII va en UTF-16 LE con BOM. */
+export function bytesVbs(texto) {
+  return /^[\x00-\x7f]*$/.test(texto) ? Buffer.from(texto, 'utf8') : Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(texto, 'utf16le')])
+}
+
 const correr = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' })
 
 /** Escribe la unidad y la registra. Devuelve { ruta, notas[] }. `simular`: solo devuelve el texto. */
@@ -143,7 +148,7 @@ export function activar({ plataforma, home, env, comando, path, log, simular = f
   const texto = plataforma === 'darwin' ? unidadLaunchd({ comando, path, log }) : plataforma === 'win32' ? unidadWindows({ comando }) : unidadSystemd({ comando, path })
   if (simular) return { ruta, texto, notas: ['simulado: no se escribió nada'] }
   mkdirSync(dirname(ruta), { recursive: true })
-  writeFileSync(ruta, texto, { mode: 0o644 })
+  writeFileSync(ruta, plataforma === 'win32' ? bytesVbs(texto) : texto, { mode: 0o644 })
   const notas = []
   if (plataforma === 'darwin') {
     correr('launchctl', ['bootout', `gui/${uid}/${ETIQUETA_LAUNCHD}`])

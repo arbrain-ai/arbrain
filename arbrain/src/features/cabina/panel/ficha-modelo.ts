@@ -17,7 +17,7 @@ import type { Actividad, Visible } from './actividad-modelo'
 // ── 1. Objetivo en una línea ──
 
 /** Frases de logística del encargo (leer un archivo, el modelo, el nivel, el worktree): no dicen qué se quiere lograr. */
-const LOGISTICA = /(?:^|\s)(?:~\/|\/(?:private|tmp|Users|home|var)\/)|\.md\b|^(?:lee|leer|abre|eres|modelo|solo (?:claude|codex|gpt|opus)|sin hijos|encargo de nivel|nivel \d|implementa en tu|comprueba toda|trabajas|\[)/i
+const LOGISTICA = /(?:^|\s)(?:~\/|\/(?:private|tmp|Users|home|var)\/|[a-z]:[\\/])|\.md\b|^(?:lee|leer|abre|eres|modelo|solo (?:claude|codex|gpt|opus)|sin hijos|encargo de nivel|nivel \d|implementa en tu|comprueba toda|trabajas|\[)/i
 const TOPE_OBJETIVO = 110
 
 /** «Mejora el pulso… navegable.» → «Mejora el pulso… navegable». Si la primera frase es logística, el título manda. */
@@ -56,7 +56,7 @@ const FAMILIA: Record<string, Familia> = {
   Skill: { clave: 'habilidad', uno: trMarca('Usó una habilidad'), varios: trMarca('Usó {n} habilidades'), vivo: trMarca('Usando una habilidad') },
   otra: { clave: 'otra', uno: trMarca('Usó una herramienta'), varios: trMarca('Usó {n} herramientas'), vivo: trMarca('Usando una herramienta') },
 }
-const ALIAS: Record<string, string> = { Write: 'Edit', MultiEdit: 'Edit', NotebookEdit: 'Edit', Glob: 'Grep', Task: 'Agent' }
+const ALIAS: Record<string, string> = { Write: 'Edit', MultiEdit: 'Edit', NotebookEdit: 'Edit', Glob: 'Grep', Task: 'Agent', PowerShell: 'Bash' }
 export const familiaDe = (nombre: string): Familia => FAMILIA[ALIAS[nombre] ?? nombre] ?? FAMILIA.otra
 
 /** Quita del texto público lo que no debe viajar a la ficha: rutas, URLs (queda el dominio) y cadenas con forma de llave. */
@@ -71,6 +71,7 @@ export function sinSensibles(texto: string): string {
     .replace(/\b(?:bearer\s+|(?:authorization|api[_-]?key|token|password|contraseña)\s*[:=]\s*).*/gi, '•••')
     .replace(/\b(?:sk|pk|ghp|gho|xox[abp]|AKIA)[-_A-Za-z0-9]{8,}/g, '•••')
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '•••')
+    .replace(/(?:\b[A-Za-z]:|\\\\[\w.$?-]+)([\\/])\1*(?:[^\\/"'\n:*?<>|]*[^\s\\/"':*?<>|]\1+)*[^\s\\/"':*?<>|,;()]*/g, '…')
     .replace(/(?:~|\.{1,2})?\/(?:[\w.@-]+\/)+[\w.@-]*/g, '…')
     .replace(/\s+/g, ' ').trim()
 }

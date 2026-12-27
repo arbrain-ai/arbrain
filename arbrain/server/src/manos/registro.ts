@@ -52,7 +52,7 @@ const LLAVES = ['MANOS_CEREBRO_MODELO', 'MANOS_CEREBRO_ESCALA', 'MANOS_JEV_VE_AR
  */
 export function cargarEntornoManos(ruta = fileURLToPath(new URL('../../.env', import.meta.url))): void {
   if (!existsSync(ruta)) return
-  for (const linea of readFileSync(ruta, 'utf8').split('\n')) {
+  for (const linea of readFileSync(ruta, 'utf8').replace(/^﻿/, '').split(/\r?\n/)) {
     const m = linea.match(/^([A-Z_]+)=(.*)$/)
     if (!m || !LLAVES.includes(m[1]) || process.env[m[1]]) continue
     process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')

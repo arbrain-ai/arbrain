@@ -32,6 +32,11 @@ impl Hijo {
     pub fn salida(&mut self) -> Option<i32> {
         self.child.try_wait().ok().flatten().and_then(|s| s.code())
     }
+
+    #[cfg(all(test, windows))]
+    pub fn en_job(&self) -> bool {
+        self.job.is_some()
+    }
 }
 
 /// Ajusta el comando antes de lanzarlo (grupo propio, sin consola).
@@ -54,6 +59,7 @@ pub fn preparar(cmd: &mut Command) {
 }
 
 /// Envuelve un hijo lanzado a la manera de siempre (instalación de Daniel): sin grupo propio ni Job Object.
+#[cfg_attr(windows, allow(dead_code))]
 pub fn adoptar(child: Child) -> Hijo {
     #[cfg(windows)]
     return Hijo { child, job: None };
@@ -134,8 +140,15 @@ pub fn terminar_pid(pid: u32) {
     windows::terminar_pid(pid);
 }
 
+/// Ejecutable en disco del proceso `pid` (None si no existe o no hay permiso para mirarlo).
+#[cfg(windows)]
+pub fn ruta_imagen(pid: u32) -> Option<std::path::PathBuf> {
+    windows::ruta_imagen(pid)
+}
+
 #[cfg(windows)]
 mod windows {
+    use std::os::windows::ffi::OsStringExt;
     use std::os::windows::io::AsRawHandle;
     use std::process::Child;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
@@ -143,7 +156,24 @@ mod windows {
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
         TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
-    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    };
+
+    pub fn ruta_imagen(pid: u32) -> Option<std::path::PathBuf> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            // 32 768 es el máximo de una ruta con prefijo `\\?\`.
+            let mut buf = vec![0u16; 32_768];
+            let mut largo = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut largo) != 0;
+            CloseHandle(h);
+            ok.then(|| std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..largo as usize])))
+        }
+    }
 
     pub struct Job(HANDLE);
     // El handle del job solo se usa para cerrarlo o terminarlo; Windows lo permite desde cualquier hilo.

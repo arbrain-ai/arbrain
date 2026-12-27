@@ -7,11 +7,12 @@
  * Plantilla probada en docs/builds/motor-estandar-2026-10-02/poc/poc.mts (seis turnos A-F).
  */
 import { textoFaltaLlave } from '../edicion.js'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readEnvFile } from '../env.js'
+import { carpetaPrivada } from '../privado.js'
 import { proveedor, type Ruta } from './registro.js'
 
 const CATALOGOS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'modelos', 'catalogos')
@@ -68,7 +69,7 @@ export function catalogoJson(ruta: Ruta): string {
 /** Deja listo el CODEX_HOME de la ruta (idempotente: solo escribe si cambió). Devuelve su ruta. */
 export function prepararHome(ruta: Ruta): string {
   const home = homeDeRuta(ruta)
-  mkdirSync(home, { recursive: true, mode: 0o700 })
+  carpetaPrivada(home)
   for (const [nombre, contenido] of [['config.toml', configToml(ruta, home)], ['models.json', catalogoJson(ruta)]] as const) {
     const destino = path.join(home, nombre)
     if (!existsSync(destino) || readFileSync(destino, 'utf8') !== contenido) writeFileSync(destino, contenido, { mode: 0o600 })

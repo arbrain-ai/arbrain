@@ -33,8 +33,22 @@ const correr = (exe: string, args: string[], cwd?: string) => new Promise<string
 /** Huella de las fuentes: un cambio del helper recompila; el mismo código reusa el binario. */
 export function huellaFuente(dir = DIR_FUENTE()): string {
   const h = createHash('sha256')
-  for (const f of ['GenerarInterop.cs', 'ManosWindows.cs']) h.update(readFileSync(join(dir, f)))
+  for (const f of FUENTES_HELPER) h.update(readFileSync(join(dir, f)))
   return h.digest('hex').slice(0, 12)
+}
+
+const FUENTES_HELPER = ['GenerarInterop.cs', 'ManosWindows.cs', 'OcrWindows.cs']
+const WINMD = ['Foundation', 'Graphics', 'Globalization', 'Media', 'Storage']
+const SYSTEM32 = () => join(process.env.WINDIR || 'C:\\Windows', 'System32')
+const FRAMEWORK = () => join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319')
+
+/** Argumentos de csc para ManosWindows.exe: UIA por interop y el OCR (Windows.Media.Ocr) por los metadatos WinRT del propio Windows. */
+export function argsCompilarManos(dir: string, fuente: string, exe: string): string[] {
+  return ['/nologo', '/optimize', '/nowarn:1690', '/target:exe', `/out:${exe}`, `/r:${join(dir, 'Interop.UIAutomationClient.dll')}`,
+    ...WINMD.map(m => `/r:${join(SYSTEM32(), 'WinMetadata', `Windows.${m}.winmd`)}`),
+    `/r:${join(FRAMEWORK(), 'System.Runtime.dll')}`, `/r:${join(FRAMEWORK(), 'System.Runtime.WindowsRuntime.dll')}`,
+    '/r:System.Web.Extensions.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Core.dll',
+    ...FUENTES_HELPER.filter(f => f !== 'GenerarInterop.cs').map(f => join(fuente, f))]
 }
 
 let compilando: Promise<string> | null = null
@@ -50,8 +64,7 @@ export function asegurarBinario(): Promise<string> {
     mkdirSync(dir, { recursive: true })
     await correr(CSC(), ['/nologo', '/optimize', `/out:${join(dir, 'GenerarInterop.exe')}`, join(fuente, 'GenerarInterop.cs')])
     await correr(join(dir, 'GenerarInterop.exe'), [dir], dir)
-    await correr(CSC(), ['/nologo', '/optimize', '/nowarn:1690', '/target:exe', `/out:${exe}`, `/r:${join(dir, 'Interop.UIAutomationClient.dll')}`,
-      '/r:System.Web.Extensions.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Core.dll', join(fuente, 'ManosWindows.cs')], dir)
+    await correr(CSC(), argsCompilarManos(dir, fuente, exe), dir)
     return exe
   })().catch(e => { compilando = null; throw e }))
 }
@@ -66,7 +79,7 @@ export class ClienteWindows {
   ultimoMsApp = 0
   readonly sesion: string
 
-  constructor(private readonly exe?: string, sesion?: string, private readonly quien = process.env.MANOS_QUIEN || 'manos') {
+  constructor(private readonly exe?: string, sesion?: string, private readonly quien = process.env.MANOS_QUIEN || 'manos', private readonly args: string[] = [], private readonly plataforma: NodeJS.Platform = process.platform) {
     this.sesion = sesion ?? `${this.quien}-${process.pid}-${randomBytes(3).toString('hex')}`
   }
 
@@ -74,9 +87,9 @@ export class ClienteWindows {
     if (this.hijo && this.hijo.exitCode === null) return this.hijo
     return (this.arrancando ??= (async () => {
       try {
-        if (process.platform !== 'win32' && !this.exe) throw new Error('El adaptador windows solo corre en Windows (en macOS usa MANOS_ADAPTADOR=casa).')
+        if (this.plataforma !== 'win32' && !this.exe) throw new Error('El adaptador windows solo corre en Windows (en macOS usa MANOS_ADAPTADOR=casa).')
         const exe = this.exe ?? await asegurarBinario()
-        const h = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+        const h = spawn(exe, this.args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
         h.stdout.setEncoding('utf8')
         h.stdout.on('data', (d: string) => this.recibir(d))
         h.stderr.on('data', () => {})
@@ -135,8 +148,8 @@ export class AdaptadorWindows implements Adaptador {
   readonly nombre = 'windows'
   readonly cliente: ClienteWindows
 
-  constructor(opts: { exe?: string; sesion?: string; quien?: string } = {}) {
-    this.cliente = new ClienteWindows(opts.exe, opts.sesion, opts.quien)
+  constructor(opts: { exe?: string; sesion?: string; quien?: string; args?: string[]; plataforma?: NodeJS.Platform } = {}) {
+    this.cliente = new ClienteWindows(opts.exe, opts.sesion, opts.quien, opts.args, opts.plataforma)
   }
 
   private objetivo(o: Objetivo): Record<string, unknown> {

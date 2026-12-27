@@ -11,6 +11,7 @@ import { speechProviders, type SpeechProvider } from '../live/transcribe.js'
 import { llaveVoz } from './cofre.js'
 import { a16k, leerWav, marcasLemonfox, transcribirConTiempos, wav, type Marca } from './marcas-groq.js'
 import { idiomaInstalacion, type Idioma } from '../idioma.js'
+import { idiomasVozGuardados } from './voz-idiomas.js'
 import { tr } from '../i18n/tr.js'
 
 export function proveedoresVoz(cliente: boolean, envArchivo: () => Record<string, string | undefined>, llave: string | undefined = llaveVoz()): SpeechProvider[] {
@@ -69,6 +70,11 @@ export function vozLemonfox(idioma: Idioma, voz?: unknown): { voice: string; lan
 }
 const SPEECH = 'https://api.lemonfox.ai/v1/audio/speech'
 
+export function idiomaDeLaVoz(idiomas: readonly string[] = idiomasVozGuardados(), app: Idioma = idiomaInstalacion()): Idioma {
+  const lengua = idiomas[0]?.slice(0, 2)
+  return lengua === 'en' || lengua === 'es' ? lengua : app
+}
+
 /**
  * `marcas`: la tabla de `X-Marcas` (marcas-groq.ts) o `null`. `sinMarcas` dice por qué no vino, para `X-Marcas-Falta`:
  * `sin_llave_groq` es lo único que la web le cuenta al alumno (una vez: con su llave gratis de Groq el resaltado sigue
@@ -87,7 +93,7 @@ export async function hablarLemonfox(texto: string, tempo: number | undefined, l
   if (!llave?.trim()) return null
   const velocidad = typeof tempo === 'number' && Number.isFinite(tempo) ? Math.min(3, Math.max(0.5, tempo)) : 1
   const conMarcas = !!opciones.marcas && !!opciones.llaveGroq?.trim()
-  const idioma = opciones.idioma ?? idiomaInstalacion()
+  const idioma = opciones.idioma ?? idiomaDeLaVoz()
   try {
     const r = await transport(SPEECH, {
       method: 'POST',

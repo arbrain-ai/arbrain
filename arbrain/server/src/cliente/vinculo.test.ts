@@ -4,10 +4,11 @@
  * conectar llegan solos el expediente, el norte, el retrato y el camino. Datos de prueba inventados.
  */
 import { describe, it, expect, afterEach } from 'vitest'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
+import { esPrivado } from '../privado.js'
 import { Progreso } from './progreso.js'
 
 const EDICION = process.env.ARBRAIN_EDICION
@@ -67,7 +68,7 @@ describe('conectar de un clic', () => {
     expect(r.conectado).toBe(true)
     expect(r.pista).toBe(TOKEN.slice(0, 8))
     expect(JSON.stringify(r)).not.toContain(TOKEN)
-    expect(statSync(join(datos, 'progreso.json')).mode & 0o777).toBe(0o600)
+    expect(esPrivado(join(datos, 'progreso.json'), 0o600)).toBe(true)
     expect(llamadas.find(l => l.url.endsWith('/expediente'))?.auth).toBe(`Bearer ${TOKEN}`)
     expect(readFileSync(join(raiz, '.claude/memory/project/meta-90-dias.md'), 'utf8')).toContain('900 USD al mes')
     expect(readFileSync(join(raiz, '.claude/memory/RETRATO.md'), 'utf8')).toContain('«Tiempo con mi familia»')

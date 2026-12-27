@@ -110,6 +110,7 @@ fn url_panel(id: &str, bundle_id: Option<&str>) -> Option<String> {
         "entrada" => privacidad("Privacy_ListenEvent"),
         "disco" => privacidad("Privacy_AllFiles"),
         "gestion_apps" => privacidad("Privacy_AppBundles"),
+        "voz_sistema" => "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent".to_string(),
         "notificaciones" => match bundle_id {
             Some(b) => format!("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={b}"),
             None => "x-apple.systempreferences:com.apple.Notifications-Settings.extension".to_string(),

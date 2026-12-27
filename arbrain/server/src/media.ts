@@ -38,7 +38,7 @@ export function esDocumento(ruta: string): boolean {
 
 /** Nombre original de un adjunto subido por el chat (`chat-<ms>-<rand>-<nombre>`). */
 export function nombreOriginalDeAdjunto(ruta: string): string {
-  const ultimo = ruta.split(/[?#]/)[0].split('/').pop() ?? ''
+  const ultimo = basename(ruta.split(/[?#]/)[0])
   let nombre = ultimo
   try { nombre = decodeURIComponent(ultimo) } catch { /* crudo */ }
   return nombre.replace(/^(web-\d+-)?chat-\d+-[a-z0-9]{3,8}-/, '') || nombre

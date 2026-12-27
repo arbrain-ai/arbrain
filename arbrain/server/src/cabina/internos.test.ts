@@ -108,7 +108,7 @@ describe('tareas internas de Levy (subagentes del SDK y comandos en segundo plan
 })
 
 describe('transcripción de un subagente: título, modelo, contexto y lo que dijo', () => {
-  const homeAntes = process.env.HOME
+  const homeAntes = process.env.HOME, perfilAntes = process.env.USERPROFILE
   let home: string
   const linea = (o: unknown) => JSON.stringify(o) + '\n'
   const asistente = (content: unknown[], extra: Record<string, unknown> = {}) => linea({ type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', content, usage: { input_tokens: 2, cache_creation_input_tokens: 1000, cache_read_input_tokens: 9000, output_tokens: 50 }, ...extra } })
@@ -124,13 +124,13 @@ describe('transcripción de un subagente: título, modelo, contexto y lo que dij
 
   beforeEach(() => {
     process.env.ARBRAIN_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'internos-')); olvidarEnMemoria(); olvidarTranscripciones()
-    home = mkdtempSync(join(tmpdir(), 'home-')); process.env.HOME = home
+    home = mkdtempSync(join(tmpdir(), 'home-')); process.env.HOME = home; process.env.USERPROFILE = home
     const sub = join(home, '.claude/projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'), 'sesion-1/subagents')
     mkdirSync(sub, { recursive: true })
     writeFileSync(join(sub, 'agent-ag1.jsonl'), transcripcion())
     writeFileSync(join(sub, 'agent-ag1.meta.json'), JSON.stringify({ agentType: 'general-purpose', description: 'Quitar el buscador de Arbrain', toolUseId: 'tu' }))
   })
-  afterEach(() => { process.env.HOME = homeAntes })
+  afterEach(() => { process.env.HOME = homeAntes; if (perfilAntes === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = perfilAntes })
 
   it('analizarTranscripcion: encargo, modelo, contexto, lo dicho y herramientas agrupadas', () => {
     const d = analizarTranscripcion(transcripcion())

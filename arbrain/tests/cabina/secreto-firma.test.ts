@@ -3,9 +3,10 @@
 // petición nueva). Ahora vive en un archivo de la carpeta de configuración y lo comparten todos los procesos.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { esPrivado } from '../../src/lib/archivo-privado'
 import { ARCHIVO_SECRETO, leerOCrearSecreto, olvidarSecretoResuelto, secretoDeFirma } from '../../src/lib/secreto-firma'
 import { firmarArchivo, verificarArchivo } from '../../src/lib/archivos-chat-server'
 
@@ -23,7 +24,7 @@ test('la primera vez crea el archivo (0600, 64 hex) y las siguientes lo leen igu
   const uno = leerOCrearSecreto(a), dos = leerOCrearSecreto(a)
   assert.equal(uno.toString(), dos.toString())
   assert.match(readFileSync(a, 'utf8').trim(), /^[0-9a-f]{64}$/)
-  assert.equal(statSync(a).mode & 0o777, 0o600)
+  assert.equal(esPrivado(a, 0o600), true)
 })
 
 test('un archivo corrupto (vacío o a medias) se reemplaza por uno válido y queda estable', () => {

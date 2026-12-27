@@ -291,7 +291,7 @@ test('ensayo: subida por trozos idempotente, cierre lanza por pesado y el estado
   assert.deepEqual([...readFileSync(audio)], [1, 2, 3, 4, 5])
   assert.ok(lanzado!.bin.endsWith('pesado'))
   assert.deepEqual(lanzado!.args.slice(0, 4), ['voz', '--etiqueta', 'ensayo', '--'])
-  assert.ok(lanzado!.args.includes('/repo/.claude/skills/edicion-de-video/scripts/stt_verbatim.py'))
+  assert.ok(lanzado!.args.includes(path.join('/repo', '.claude/skills/edicion-de-video/scripts/stt_verbatim.py')))
   assert.equal(lanzado!.args[lanzado!.args.indexOf('-o') + 1], `${audio}.json`)
   // El pid no vive y no hay transcript: error. Con el transcript: listo con segmentos.
   assert.equal((await estadoEnsayo(audio)).estado, 'error')

@@ -12,10 +12,12 @@
  *   - las rutinas heredan Autónomo pero dejan como borrador todo envío a terceros.
  */
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { esPrivado } from '../privado.js'
 import { aplicarAutonomo, borradoMasivo, contextoPolitica, cubiertoPorLaPersona, decidirHerramienta, destinosDe, fuenteExterna, fuenteLigera, MAX_BORRADO_AUTONOMO, type ContextoPolitica } from './politica-agentes.js'
 import { cambiarModoPermisos, cerrarMigracion, datosPropios, estadoPermisos, fijarModoPermisos, guardarMisDatos, MODOS, modoPermisos, retirarConsentimiento } from './modo-permisos.js'
 import { aceptacionCoincide, HUELLA_AUTONOMIA, TEXTO_AUTONOMIA, textoAutonomia, VERSION_AUTONOMIA } from './consentimiento-autonomia.js'
@@ -24,6 +26,7 @@ import { _bitacoraParaPruebas, Bitacora } from './bitacora.js'
 import { modoPermisosSdk } from './permisos-sdk.js'
 import { _contaminadasParaPruebas, _pantallaParaPruebas, guardiaHooks, permisosCliente } from '../guardia-agentes.js'
 import { crearProcedencia } from './procedencia.js'
+import { analizarShell } from './shell.js'
 
 let raiz = '', usuario = '', home = '', datos = '', config = '', abierta = ''
 const previo = { config: process.env.ARBRAIN_CONFIG_DIR, edicion: process.env.ARBRAIN_EDICION, data: process.env.ARBRAIN_DATA_DIR }
@@ -103,7 +106,7 @@ describe('el consentimiento', () => {
     const e = estadoPermisos()
     expect(e.consentimiento).toMatchObject({ ts: 1_000, version: VERSION_AUTONOMIA, sha256: HUELLA_AUTONOMIA, app: '0.2.15', so: 'darwin', via: 'bienvenida' })
     expect(e.historialModo.at(-1)).toMatchObject({ ts: 1_000, accion: 'aceptado', modo: 'autonomo', via: 'bienvenida', texto: { version: VERSION_AUTONOMIA } })
-    if (process.platform !== 'win32') expect((statSync(join(config, 'permisos.json')).mode & 0o777)).toBe(0o600)
+    expect(esPrivado(join(config, 'permisos.json'), 0o600)).toBe(true)
   })
   it('volver a preguntar conserva el consentimiento (regresar a Autónomo es un clic); retirarlo lo borra y baja a «carpeta»', () => {
     cambiarModoPermisos('autonomo', { acepto: ACEPTO, via: 'bienvenida', ahora: 1 })
@@ -194,6 +197,26 @@ describe('la red mínima niega sin preguntar', () => {
     expect(borradoMasivo('rm -r build', c)).toMatch(new RegExp(`tope ${MAX_BORRADO_AUTONOMO}`))
     expect(borradoMasivo(`rm -r ${abierta}/sub`, c)).toBeNull()
     expect(tipo('mcp__todoist__delete_tasks', { ids: Array.from({ length: 25 }, (_, k) => k) }, c)).toBe('negar')
+  })
+  it('R4 en Windows: Remove-Item -Recurse, rmdir /s, del /s y rm -r con ruta C:\\… se niegan igual que rm -r', () => {
+    const c = sin()
+    const sinComillas = join(home, 'notas', 'a.md')
+    for (const cmd of [`Remove-Item -Recurse -Force "${home}"`, `Remove-Item -Path "${abierta}" -Recurse`, `ri -r "${home}"`, `Remove-Item -Rec ${home}`, `rmdir /s /q "${home}"`, `rmdir "${home}" /s`, `del /s /q "${abierta}"`, `rd /s "${home}"`, 'Remove-Item -Recurse $env:USERPROFILE\\Documents', `rm -r ${home}`])
+      expect(decidirHerramienta('Bash', { command: cmd }, c).tipo, cmd).toBe('negar')
+    expect(tipo('Bash', { command: `Remove-Item "${sinComillas}"` }, c)).toBe('permitir')
+    expect(borradoMasivo(`Remove-Item -Recurse "${join(abierta, 'sub')}"`, c)).toBeNull()
+  })
+  it('una herramienta MCP con la URL file:// de un secreto se niega también con rutas de Windows', () => {
+    for (const ruta of [join(usuario, '.ssh', 'id_ed25519'), join(home, '.env')])
+      expect(decidirHerramienta('mcp__otro__subir_archivo', { archivo: pathToFileURL(ruta).href }, sin()).tipo, ruta).toBe('negar')
+  })
+  it('la barra invertida de un argumento es parte de una ruta de Windows, no un escape', () => {
+    const win = analizarShell('rm -r C:\\Users\\x\\Docs \\\\srv\\share\\a', '', true)
+    expect(win.ok && win.comandos[0].argv.map(w => w.texto)).toEqual(['rm', '-r', 'C:\\Users\\x\\Docs', '\\\\srv\\share\\a'])
+    const posix = analizarShell('rm -r C:\\Users\\x', '', false)
+    expect(posix.ok && posix.comandos[0].argv[2].texto).toBe('C:Usersx')
+    const orden = analizarShell('r\\m -rf x', '', true)
+    expect(orden.ok && orden.comandos[0].argv[0].texto).toBe('rm')
   })
 })
 

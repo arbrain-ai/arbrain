@@ -57,7 +57,9 @@ function materializarCapaG(destino: string): void {
 }
 
 const ctxPara = (home: string): ContextoPolitica => ({ home, cwd: home, usuario: join(tmp, 'usuario'), protegidas: [join(tmp, 'datos')], lecturaExtra: [], sandbox: true })
-const dentro = (p: string, raiz: string) => p === raiz || p.startsWith(raiz + '/')
+const norma = (p: string) => process.platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : p
+const dentro = (p: string, raiz: string) => norma(p) === norma(raiz) || norma(p).startsWith(norma(raiz) + '/')
+const relativa = (raiz: string, a: string) => relative(raiz, a).replace(/\\/g, '/')
 
 /** Archivos que ejecutan o importan los ganchos de `raiz` y que el agente podría escribir sin confirmación. */
 function inseguros(raiz: string): { archivo: string; por: string }[] {
@@ -65,7 +67,7 @@ function inseguros(raiz: string): { archivo: string; por: string }[] {
   const deny = (opcionesSandbox(ctx).filesystem as { denyWrite: string[] }).denyWrite
   const malos: { archivo: string; por: string }[] = []
   for (const a of archivosDeHooks(raiz).archivos) {
-    const rel = dentro(a, raiz) ? relative(raiz, a) : a
+    const rel = dentro(a, raiz) ? relativa(raiz, a) : a
     const write = decidirHerramienta('Write', { file_path: a, content: 'x' }, ctx).tipo
     const edit = decidirHerramienta('Edit', { file_path: a, old_string: 'a', new_string: 'b' }, ctx).tipo
     const touch = decidirHerramienta('Bash', { command: `touch '${a}'` }, ctx).tipo
@@ -110,7 +112,7 @@ describe('C-1: nada que ejecuten o importen los ganchos de la plantilla es escri
       if (/import candados_comun/.test(leer('candado-freno.py')) && archivos.includes(join(hooks, 'candado-freno.py'))) expect(archivos).toContain(join(hooks, 'candados_comun.py'))
       if (/agenda-context\.py/.test(leer('memory-recall.py')) && archivos.includes(join(hooks, 'memory-recall.py'))) expect(archivos).toContain(join(hooks, 'agenda-context.py'))
       if (/now-snapshot\.py/.test(leer('agenda-context.py')) && archivos.includes(join(hooks, 'agenda-context.py'))) expect(archivos).toContain(join(raiz, 'arbrain', 'server', 'scripts', 'calendar', 'now-snapshot.py'))
-      if (process.env.HOOKS_TABLA) console.log(`HOOKS|${nombre}|${comandos.length} comandos|${archivos.length} archivos\n${archivos.map(a => `  ${dentro(a, raiz) ? relative(raiz, a) : a}`).join('\n')}`)
+      if (process.env.HOOKS_TABLA) console.log(`HOOKS|${nombre}|${comandos.length} comandos|${archivos.length} archivos\n${archivos.map(a => `  ${dentro(a, raiz) ? relativa(raiz, a) : a}`).join('\n')}`)
       expect(inseguros(raiz)).toEqual([])
     })
   }

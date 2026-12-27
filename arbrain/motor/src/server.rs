@@ -12,24 +12,36 @@
 //! - **Relevo** (`handoff`): un motor nuevo recibe los masters por SCM_RIGHTS y el viejo
 //!   se retira sin matar. Actualizar el motor deja de costar conversaciones.
 //! - **Responder**: contesta consultas de terminal cuando ninguna vista mira.
+//!
+//! Windows: mismo cable por una tubería con nombre (`canal`), PTYs de ConPTY (portable-pty) y el
+//! vigía por stdin igual. Sin relevo (no hay paso de descriptores): actualizar el motor allí lo reinicia limpio.
+//! Sin grupos de procesos: el «primer plano» es el descendiente más nuevo del shell (`procinfo::primer_plano`).
 
+use crate::canal::{Listener, Stream};
+#[cfg(unix)]
 use crate::fdpass;
 use crate::proto::*;
 use crate::responder::Responder;
+#[cfg(unix)]
 use base64::Engine as _;
 use portable_pty::{native_pty_system, Child, CommandBuilder, PtySize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 const RING_MAX: usize = 4 * 1024 * 1024;
 /// Replay que viaja en un relevo por terminal (el resto lo repinta el TUI).
+#[cfg(unix)]
 const HANDOFF_RING_MAX: usize = 1024 * 1024;
 const CLIENT_QUEUE_MAX: usize = 4096;
 /// Ids propios muy por encima del contador del ptyd viejo: las adoptadas conservan
@@ -85,6 +97,7 @@ impl Config {
 /// Carpeta del socket privada (red team 4 M4-3): existe, es un directorio de verdad (no un enlace), es del usuario
 /// que corre el motor y queda en 0700. En Linux `/tmp` es compartido: si otro usuario ya creó `arbrain-<hash>`, o es
 /// un enlace, el motor NO escucha ahí.
+#[cfg(unix)]
 pub fn carpeta_privada(dir: &std::path::Path) -> Result<(), String> {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     std::fs::create_dir_all(dir).map_err(|e| format!("no pude crear {dir:?}: {e}"))?;
@@ -98,12 +111,23 @@ pub fn carpeta_privada(dir: &std::path::Path) -> Result<(), String> {
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())
 }
 
+#[cfg(unix)]
 pub enum Backend {
     Own {
         fd: RawFd,
         child: Mutex<Option<Box<dyn Child + Send + Sync>>>,
         write: Mutex<()>,
         parked: AtomicBool,
+    },
+}
+
+/// ConPTY: el maestro (tamaño; soltarlo cierra la consola), su escritor y quien mata al shell.
+#[cfg(windows)]
+pub enum Backend {
+    Own {
+        master: Mutex<Option<Box<dyn portable_pty::MasterPty + Send>>>,
+        writer: Mutex<Box<dyn Write + Send>>,
+        killer: Mutex<Box<dyn portable_pty::ChildKiller + Send + Sync>>,
     },
 }
 
@@ -119,6 +143,7 @@ pub struct Term {
     pub backend: Backend,
 }
 
+#[cfg(unix)]
 impl Drop for Term {
     fn drop(&mut self) {
         let Backend::Own { fd, .. } = &self.backend;
@@ -148,6 +173,7 @@ impl Term {
             backend,
         }
     }
+    #[cfg(unix)]
     fn fd(&self) -> RawFd {
         let Backend::Own { fd, .. } = &self.backend;
         *fd
@@ -163,7 +189,7 @@ impl Term {
 pub struct Client {
     pub id: u64,
     out: SyncSender<Vec<u8>>,
-    sock: UnixStream,
+    sock: Stream,
     attached: Mutex<HashSet<u32>>,
     /// El cliente del relevo no recibe eventos: su stream debe quedar limpio para los fds.
     quiet: AtomicBool,
@@ -177,9 +203,11 @@ pub struct Hub {
     clients: Mutex<Vec<Arc<Client>>>,
     next_id: AtomicU32,
     next_client: AtomicU64,
+    #[cfg(unix)]
     paused: AtomicBool,
     pub started_ms: u64,
     pub relevos: AtomicU32,
+    #[cfg(unix)]
     listener_fd: AtomicU32,
 }
 
@@ -191,9 +219,11 @@ impl Hub {
             clients: Mutex::new(Vec::new()),
             next_id: AtomicU32::new(OWN_ID_BASE),
             next_client: AtomicU64::new(1),
+            #[cfg(unix)]
             paused: AtomicBool::new(false),
             started_ms: now_ms(),
             relevos: AtomicU32::new(0),
+            #[cfg(unix)]
             listener_fd: AtomicU32::new(u32::MAX),
         })
     }
@@ -264,6 +294,7 @@ impl Hub {
         }
     }
 
+    #[cfg(unix)]
     pub fn write_term(&self, term: &Term, bytes: &[u8]) -> Result<(), String> {
         match &term.backend {
             Backend::Own { fd, write, .. } => {
@@ -271,6 +302,15 @@ impl Hub {
                 write_all_fd(*fd, bytes).map_err(|e| e.to_string())
             }
         }
+    }
+
+    #[cfg(windows)]
+    pub fn write_term(&self, term: &Term, bytes: &[u8]) -> Result<(), String> {
+        let Backend::Own { writer, .. } = &term.backend;
+        let mut w = lock(writer);
+        w.write_all(bytes)
+            .and_then(|_| w.flush())
+            .map_err(|e| e.to_string())
     }
 
     /// Una terminal terminó (su shell murió): se retira y se avisa a todos.
@@ -281,8 +321,33 @@ impl Hub {
         }
     }
 
+    #[cfg(unix)]
     fn fg_pgid(&self, t: &Term) -> i32 {
         unsafe { libc::tcgetpgrp(t.fd()) }
+    }
+
+    #[cfg(windows)]
+    fn fg_pgid(&self, t: &Term) -> i32 {
+        crate::procinfo::primer_plano(t.pid)
+    }
+
+    #[cfg(unix)]
+    fn resize_term(&self, t: &Term, cols: u16, rows: u16) -> bool {
+        set_winsize(t.fd(), cols, rows)
+    }
+
+    #[cfg(windows)]
+    fn resize_term(&self, t: &Term, cols: u16, rows: u16) -> bool {
+        let Backend::Own { master, .. } = &t.backend;
+        lock(master).as_ref().is_some_and(|m| {
+            m.resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .is_ok()
+        })
     }
 
     fn sorted_terms(&self) -> Vec<Arc<Term>> {
@@ -292,6 +357,7 @@ impl Hub {
     }
 }
 
+#[cfg(unix)]
 fn write_all_fd(fd: RawFd, mut bytes: &[u8]) -> std::io::Result<()> {
     while !bytes.is_empty() {
         let n = unsafe { libc::write(fd, bytes.as_ptr() as *const _, bytes.len()) };
@@ -311,6 +377,7 @@ fn write_all_fd(fd: RawFd, mut bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn set_winsize(fd: RawFd, cols: u16, rows: u16) -> bool {
     let ws = libc::winsize {
         ws_row: rows,
@@ -323,6 +390,7 @@ fn set_winsize(fd: RawFd, cols: u16, rows: u16) -> bool {
 
 /// Lector de una PTY propia. Usa poll con timeout para poder ESTACIONARSE durante un
 /// relevo (Herdr: «solo un servidor lee cada PTY a la vez») sin cerrar nada.
+#[cfg(unix)]
 fn start_reader(hub: Arc<Hub>, term: Arc<Term>) {
     std::thread::spawn(move || {
         let Backend::Own {
@@ -381,6 +449,40 @@ fn start_reader(hub: Arc<Hub>, term: Arc<Term>) {
     });
 }
 
+/// Lector de una ConPTY. La salida de ConPTY no da fin cuando el shell sale (la consola sigue abierta): un segundo
+/// hilo espera al shell, suelta el maestro (cierra la consola) y así el lector ve el fin tras drenar lo último.
+#[cfg(windows)]
+fn start_reader(
+    hub: Arc<Hub>,
+    term: Arc<Term>,
+    mut reader: Box<dyn std::io::Read + Send>,
+    mut child: Box<dyn Child + Send + Sync>,
+) {
+    let (fin_tx, fin_rx) = std::sync::mpsc::channel::<()>();
+    let lector = term.clone();
+    let hub_lector = hub.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 16384];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => hub_lector.feed(&lector, &buf[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+        let _ = fin_tx.send(());
+    });
+    std::thread::spawn(move || {
+        let code = child.wait().ok().map(|s| s.exit_code() as i32);
+        let Backend::Own { master, .. } = &term.backend;
+        drop(lock(master).take());
+        let _ = fin_rx.recv_timeout(Duration::from_secs(3));
+        hub.exit_term(term.id, code);
+    });
+}
+
+#[cfg(unix)]
 fn shell_inject_dir() -> Option<PathBuf> {
     let d = std::env::var("ARBRAIN_MOTOR_SHELL_INJECT")
         .map(PathBuf::from)
@@ -393,6 +495,7 @@ fn shell_inject_dir() -> Option<PathBuf> {
     d.join(".zshrc").exists().then_some(d)
 }
 
+#[cfg(unix)]
 fn expand_tilde(p: &str) -> String {
     match (p.strip_prefix("~"), std::env::var("HOME")) {
         (Some(rest), Ok(h)) => format!("{h}{rest}"),
@@ -403,6 +506,7 @@ fn expand_tilde(p: &str) -> String {
 /// Mismo shell que SFTerm (login + interactivo, scrub de la sesión Claude anidada).
 /// Con `command`: `$SHELL -l -i -c '<cmd>; exec $SHELL -l -i'` — el comando corre SIN
 /// teclearlo a ciegas (el ptyd lo escribía tras 700 ms) y al salir queda un shell.
+#[cfg(unix)]
 fn build_command(
     id: u32,
     cwd: Option<String>,
@@ -416,6 +520,59 @@ fn build_command(
         Some(c) => cmd.args(["-l", "-i", "-c", &format!("{c}; exec {shell} -l -i")]),
         None => cmd.args(["-l", "-i"]),
     }
+    entorno_de_terminal(&mut cmd, id, colorfgbg);
+    if shell_integration.unwrap_or(true) && shell.ends_with("zsh") {
+        if let Some(inject) = shell_inject_dir() {
+            let user_zdot = std::env::var("ZDOTDIR")
+                .unwrap_or_else(|_| std::env::var("HOME").unwrap_or_default());
+            cmd.env("SFTERM_INJECT_DIR", inject.to_string_lossy().to_string());
+            cmd.env("SFTERM_USER_ZDOTDIR", user_zdot);
+            cmd.env("ZDOTDIR", inject.to_string_lossy().to_string());
+        }
+    }
+    let cwd_final =
+        expand_tilde(&cwd.unwrap_or_else(|| std::env::var("HOME").unwrap_or_else(|_| "/".into())));
+    if std::path::Path::new(&cwd_final).is_dir() {
+        cmd.cwd(&cwd_final);
+    }
+    (cmd, cwd_final)
+}
+
+/// Windows: PowerShell (o el shell de `ARBRAIN_MOTOR_SHELL`, p. ej. `%COMSPEC%`). Con `command`, el comando corre y
+/// queda el shell (`-NoExit -Command` / `cmd /K`). Sin cwd, la carpeta del usuario.
+#[cfg(windows)]
+fn build_command(
+    id: u32,
+    cwd: Option<String>,
+    _shell_integration: Option<bool>,
+    colorfgbg: Option<String>,
+    command: Option<String>,
+) -> (CommandBuilder, String) {
+    let shell = std::env::var("ARBRAIN_MOTOR_SHELL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "powershell.exe".into());
+    let es_cmd = std::path::Path::new(&shell)
+        .file_stem()
+        .is_some_and(|s| s.eq_ignore_ascii_case("cmd"));
+    let mut cmd = CommandBuilder::new(&shell);
+    match (command.as_deref().map(str::trim).filter(|c| !c.is_empty()), es_cmd) {
+        (Some(c), true) => cmd.args(["/K", c]),
+        (Some(c), false) => cmd.args(["-NoLogo", "-NoExit", "-Command", c]),
+        (None, true) => {}
+        (None, false) => cmd.arg("-NoLogo"),
+    }
+    entorno_de_terminal(&mut cmd, id, colorfgbg);
+    let cwd_final = cwd
+        .filter(|c| !c.trim().is_empty())
+        .unwrap_or_else(|| crate::home().to_string_lossy().to_string());
+    if std::path::Path::new(&cwd_final).is_dir() {
+        cmd.cwd(&cwd_final);
+    }
+    (cmd, cwd_final)
+}
+
+fn entorno_de_terminal(cmd: &mut CommandBuilder, id: u32, colorfgbg: Option<String>) {
     for (key, _) in std::env::vars() {
         if key == "CLAUDECODE"
             || key == "CLAUDE_EFFORT"
@@ -441,23 +598,9 @@ fn build_command(
     if let Some(v) = colorfgbg {
         cmd.env("COLORFGBG", v);
     }
-    if shell_integration.unwrap_or(true) && shell.ends_with("zsh") {
-        if let Some(inject) = shell_inject_dir() {
-            let user_zdot = std::env::var("ZDOTDIR")
-                .unwrap_or_else(|_| std::env::var("HOME").unwrap_or_default());
-            cmd.env("SFTERM_INJECT_DIR", inject.to_string_lossy().to_string());
-            cmd.env("SFTERM_USER_ZDOTDIR", user_zdot);
-            cmd.env("ZDOTDIR", inject.to_string_lossy().to_string());
-        }
-    }
-    let cwd_final =
-        expand_tilde(&cwd.unwrap_or_else(|| std::env::var("HOME").unwrap_or_else(|_| "/".into())));
-    if std::path::Path::new(&cwd_final).is_dir() {
-        cmd.cwd(&cwd_final);
-    }
-    (cmd, cwd_final)
 }
 
+#[cfg(unix)]
 pub fn spawn_term(
     hub: &Arc<Hub>,
     cwd: Option<String>,
@@ -507,8 +650,63 @@ pub fn spawn_term(
     Ok((id, pid))
 }
 
+#[cfg(windows)]
+pub fn spawn_term(
+    hub: &Arc<Hub>,
+    cwd: Option<String>,
+    cols: u16,
+    rows: u16,
+    si: Option<bool>,
+    cfb: Option<String>,
+    command: Option<String>,
+) -> Result<(u32, u32), String> {
+    let pair = native_pty_system()
+        .openpty(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| e.to_string())?;
+    let id = hub.next_id.fetch_add(1, Ordering::SeqCst);
+    let (cmd, cwd_final) = build_command(id, cwd, si, cfb, command);
+    let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    let pid = child.process_id().unwrap_or(0);
+    drop(pair.slave);
+    let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    let killer = child.clone_killer();
+    let term = Arc::new(Term::new(
+        id,
+        pid,
+        cwd_final.clone(),
+        cols,
+        rows,
+        now_ms(),
+        Backend::Own {
+            master: Mutex::new(Some(pair.master)),
+            writer: Mutex::new(writer),
+            killer: Mutex::new(killer),
+        },
+    ));
+    lock(&hub.terms).insert(id, term.clone());
+    start_reader(hub.clone(), term, reader, child);
+    hub.log(&format!("terminal {id} nacida (pid {pid}) en {cwd_final}"));
+    Ok((id, pid))
+}
+
+/// Windows: sin señales ni grupos. Primero los descendientes del shell (lo que corría dentro) y después el shell; al
+/// salir el shell, su hilo de espera cierra la consola.
+#[cfg(windows)]
+fn kill_term_tree(t: &Term) {
+    crate::procinfo::matar_descendientes(t.pid);
+    let Backend::Own { killer, .. } = &t.backend;
+    let _ = lock(killer).kill();
+}
+
 /// Cierre completo, cortesía primero (SIGHUP al grupo en primer plano y al del shell)
 /// y certeza después (SIGKILL a los 1.5 s si ignoró). Misma semántica que el ptyd.
+#[cfg(unix)]
 fn kill_term_tree(t: &Term) {
     let Backend::Own { fd, child, .. } = &t.backend;
     let fg = unsafe { libc::tcgetpgrp(*fd) };
@@ -535,7 +733,48 @@ fn kill_term_tree(t: &Term) {
 
 // ───────────────────────── servidor ─────────────────────────
 
+/// Windows: la tubería nace con la DACL del usuario y como primera instancia (si el nombre ya existe, no escucha).
+/// La ruta del socket solo da el nombre de la tubería y, a su lado, el log.
+#[cfg(windows)]
+pub fn run(cfg: Config) {
+    let hub = Hub::new(cfg.clone());
+    if Stream::connect(&cfg.sock).is_ok() {
+        hub.log("ya había un motor vivo en la tubería, salgo");
+        return;
+    }
+    if let Some(dir) = cfg.log.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if cfg.token_requerido && cfg.token.is_none() {
+        hub.log("se pidió token por stdin y no llegó: no escucho");
+        return;
+    }
+    let listener = match Listener::bind(&cfg.sock) {
+        Ok(l) => l,
+        Err(e) => {
+            hub.log(&format!("no pude escuchar en {:?}: {e}", cfg.sock));
+            return;
+        }
+    };
+    if cfg.token_requerido {
+        vigia_stdin(hub.clone());
+    }
+    hub.log(&format!(
+        "motor arriba (pid {}) en {}",
+        std::process::id(),
+        crate::tuberia::nombre(&cfg.sock)
+    ));
+    serve(hub, listener);
+}
+
+/// Windows no tiene relevo (el paso de descriptores es de Unix): actualizar el motor allí lo reinicia limpio.
+#[cfg(windows)]
+pub fn run_relevo(_cfg: Config) -> Result<(), String> {
+    Err("el relevo del motor no existe en Windows: reinícialo".into())
+}
+
 /// Arranque normal: si ya hay un motor vivo en el socket, no se hace nada.
+#[cfg(unix)]
 pub fn run(cfg: Config) {
     let hub = Hub::new(cfg.clone());
     if UnixStream::connect(&cfg.sock).is_ok() {
@@ -574,6 +813,7 @@ pub fn run(cfg: Config) {
 }
 
 /// Arranque por relevo: toma las PTYs y el socket del motor vivo; él se retira sin matar.
+#[cfg(unix)]
 pub fn run_relevo(cfg: Config) -> Result<(), String> {
     let hub = Hub::new(cfg.clone());
     let mut s = UnixStream::connect(&cfg.sock)
@@ -692,6 +932,7 @@ fn vigia_stdin(hub: Arc<Hub>) {
     });
 }
 
+#[cfg(unix)]
 fn read_res(s: &mut UnixStream, want: u32) -> Result<Res, String> {
     loop {
         match read_frame(s).map_err(|e| e.to_string())? {
@@ -704,8 +945,10 @@ fn read_res(s: &mut UnixStream, want: u32) -> Result<Res, String> {
     }
 }
 
+#[cfg(unix)]
 static LOG_FD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
+#[cfg(unix)]
 extern "C" fn al_morir(sig: libc::c_int) {
     // async-signal-safe: solo write(2) sobre un fd ya abierto y _exit
     let fd = LOG_FD.load(Ordering::SeqCst);
@@ -724,6 +967,7 @@ extern "C" fn al_morir(sig: libc::c_int) {
 /// app que lo lanzó no es razón — y (2) dejar escrito POR QUÉ murió si algo lo mata.
 /// Hallazgo del 30 sep: un motor de prueba murió sin una línea en su log.
 fn blindar(hub: &Hub) {
+    #[cfg(unix)]
     if let Ok(f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -732,6 +976,7 @@ fn blindar(hub: &Hub) {
         use std::os::fd::IntoRawFd;
         LOG_FD.store(f.into_raw_fd(), Ordering::SeqCst);
     }
+    #[cfg(unix)]
     unsafe {
         libc::signal(libc::SIGHUP, libc::SIG_IGN);
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
@@ -750,8 +995,9 @@ fn blindar(hub: &Hub) {
     }));
 }
 
-fn serve(hub: Arc<Hub>, listener: UnixListener) {
+fn serve(hub: Arc<Hub>, listener: Listener) {
     blindar(&hub);
+    #[cfg(unix)]
     hub.listener_fd
         .store(listener.as_raw_fd() as u32, Ordering::SeqCst);
     for stream in listener.incoming() {
@@ -765,7 +1011,7 @@ fn serve(hub: Arc<Hub>, listener: UnixListener) {
     }
 }
 
-fn serve_client(hub: Arc<Hub>, stream: UnixStream) {
+fn serve_client(hub: Arc<Hub>, stream: Stream) {
     let id = hub.next_client.fetch_add(1, Ordering::SeqCst);
     let (tx, rx) = sync_channel::<Vec<u8>>(CLIENT_QUEUE_MAX);
     let (Ok(csock), Ok(mut wsock)) = (stream.try_clone(), stream.try_clone()) else {
@@ -866,6 +1112,7 @@ fn serve_client(hub: Arc<Hub>, stream: UnixStream) {
             let _ = client.out.send(ctl_bytes(frame.id, &res));
             continue;
         }
+        #[cfg(unix)]
         if matches!(req, Req::Handoff) {
             if handoff(&hub, &client, &mut rsock, frame.id) {
                 // relevo consumado: el motor nuevo ya tiene todo. Salir SIN matar nada
@@ -884,6 +1131,7 @@ fn serve_client(hub: Arc<Hub>, stream: UnixStream) {
 }
 
 /// Lado del motor viejo. Devuelve true si el nuevo confirmó (hay que salir ya).
+#[cfg(unix)]
 fn handoff(hub: &Arc<Hub>, client: &Arc<Client>, rsock: &mut UnixStream, req_id: u32) -> bool {
     let sock_fd = rsock.as_raw_fd();
     let send_err = |msg: &str| {
@@ -1061,11 +1309,10 @@ fn handle(hub: &Arc<Hub>, client: &Arc<Client>, req: Req) -> Res {
                     msg: format!("no existe la terminal {id}"),
                 };
             };
-            let fd = term.fd();
             {
                 *lock(&term.size) = (cols, rows);
                 lock(&term.vt).set_size(rows.max(2), cols.max(10));
-                if set_winsize(fd, cols, rows) {
+                if hub.resize_term(&term, cols, rows) {
                     Res::Ok
                 } else {
                     Res::Err {
@@ -1167,8 +1414,13 @@ fn handle(hub: &Arc<Hub>, client: &Arc<Client>, req: Req) -> Res {
                 rows,
             }
         }
+        #[cfg(unix)]
         Req::Handoff | Req::HandoffCommit => Res::Err {
             msg: "relevo fuera de lugar".into(),
+        },
+        #[cfg(windows)]
+        Req::Handoff | Req::HandoffCommit => Res::Err {
+            msg: "el relevo del motor no existe en Windows".into(),
         },
         Req::Shutdown => {
             // Solo las PROPIAS: las adoptadas son del ptyd de SFTerm y jamás se apagan desde aquí.

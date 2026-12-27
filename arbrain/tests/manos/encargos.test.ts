@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync, existsSync } from 'node:fs'
+import { esPrivado } from '../../src/lib/archivo-privado'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -194,7 +195,7 @@ test('escribir la orden deja <id>.detener con «detener» o «control» (0600) y
   escribirOrden(dir, 'enc-mw4b1015-689e2a', 'control')
   const ruta = join(dir, 'enc-mw4b1015-689e2a.detener')
   assert.equal(readFileSync(ruta, 'utf8'), 'control')
-  assert.equal(statSync(ruta).mode & 0o777, 0o600)
+  assert.equal(esPrivado(ruta, 0o600), true)
   assert.equal(existsSync(`${ruta}.tmp`), false)
   assert.throws(() => escribirOrden(dir, '../fuera', 'detener'))
   assert.throws(() => escribirOrden(dir, 'enc-mw4b1015-689e2a', 'borrar' as never))

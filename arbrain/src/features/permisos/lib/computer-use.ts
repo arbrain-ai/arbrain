@@ -11,8 +11,9 @@
  * (`app/api/manos/interruptor/route.ts`). Aquí, en cliente, nunca se escribe el archivo.
  * Solo servidor.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { escribirPrivado } from '@/lib/archivo-privado'
 import { esEdicionCliente } from '@/lib/edicion'
 import { dirConfigArbrain } from '@/lib/rutas-instalacion'
 
@@ -54,9 +55,7 @@ export function leerComputerUse(): EstadoComputerUse {
 export function fijarComputerUse(encendido: boolean): EstadoComputerUse {
   if (edicionCliente()) throw new Error('En la edición cliente computer use se decide en el daemon, no en un archivo.')
   const r = ruta()
-  mkdirSync(join(r, '..'), { recursive: true, mode: 0o700 })
-  writeFileSync(`${r}.tmp`, JSON.stringify({ encendido, decidido_en: new Date().toISOString(), por: 'arbrain-ajustes' }, null, 1), { mode: 0o600 })
-  renameSync(`${r}.tmp`, r)
+  escribirPrivado(r, JSON.stringify({ encendido, decidido_en: new Date().toISOString(), por: 'arbrain-ajustes' }, null, 1))
   return leerComputerUse()
 }
 

@@ -1,5 +1,6 @@
 // Cuentas alternas de suscripción (red team 3, A-7): en la edición cliente no existen; en la original sus carpetas son
 // dato de la instalación (instalacion.json), con nombres neutros si no lo declara.
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { carpetaClaudeAlterna, carpetasClaude, dirClaudeAlterna, dirClaudeAlternaO, dirCodexAlterna, dirCodexPrincipal, CUENTA_ALTERNA_NO_DISPONIBLE } from './cuentas-alternas.js'
 import { carpetaOriginal, instalacionOriginal } from './dueno.js'
@@ -21,8 +22,8 @@ describe('cuentas alternas', () => {
     const declaradas = (instalacionOriginal() as { cuentas_alternas?: { claude?: string; codex?: string } }).cuentas_alternas
     const claude = declaradas?.claude ?? '.claude-alterna'
     const codex = declaradas?.codex ?? '.codex-alterna'
-    expect(dirClaudeAlterna(ORIGINAL, '/h')).toBe(`/h/${claude}`)
-    expect(dirCodexAlterna(ORIGINAL, '/h')).toBe(`/h/${codex}`)
+    expect(dirClaudeAlterna(ORIGINAL, '/h')).toBe(join('/h', claude))
+    expect(dirCodexAlterna(ORIGINAL, '/h')).toBe(join('/h', codex))
     expect(carpetasClaude(ORIGINAL).slice(0, 2)).toEqual(['.claude', claude])
     if (!carpetaOriginal()) expect(claude).toBe('.claude-alterna')
   })

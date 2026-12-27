@@ -141,7 +141,7 @@ describe('qué tarjeta ofrece «Permitir siempre» y qué aplica', () => {
   it('escribir en una carpeta que abriste («Preguntar siempre») y en una habilidad', () => {
     const f = join(abierta, 'src', 'a.ts')
     const p = patronDe('Write', { file_path: f, content: 'x' }, ctxDe())
-    expect(p).toBe(`${(process.platform === 'darwin' || process.platform === 'win32') ? abierta.toLowerCase() : abierta}/**`)
+    expect(p).toBe(`${(process.platform === 'darwin' || process.platform === 'win32') ? abierta.toLowerCase() : abierta}/**`.replace(/\\/g, '/'))
     agregarReglaDe('Escribir', p!, 'x')
     expect(decidirHerramienta('Edit', { file_path: join(abierta, 'otro.ts'), old_string: 'a', new_string: 'b' }, ctxDe())).toMatchObject({ tipo: 'permitir', porRegla: p })
     // .git dentro de la carpeta abierta: no lo cubre.

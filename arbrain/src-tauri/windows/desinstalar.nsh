@@ -8,4 +8,6 @@
 !macro NSIS_HOOK_PREUNINSTALL
   RMDir /r "$INSTDIR\next\standalone\.next\server\route-cache"
   RMDir /r "$INSTDIR\next\standalone\.next\cache"
+  ; El ayudante de computer use se compila en %LOCALAPPDATA%\Arbrain\manos-windows\<huella>, que es esta misma carpeta.
+  RMDir /r "$INSTDIR\manos-windows"
 !macroend

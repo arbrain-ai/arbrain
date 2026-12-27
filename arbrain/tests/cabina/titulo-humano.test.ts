@@ -6,7 +6,7 @@ import { esTituloTecnico, nombreDeJuez, tituloHumano, titulosDistintos } from '.
 const R = 'Conversación sin título'
 
 test('un comando o una ruta nunca es el título: sale el respaldo', () => {
-  for (const t of ['/model gpt-6.3-astra', '  /goal terminar el taller', '', '   ', 'https://ejemplo.test/x', 'src/features/cabina/Taller.tsx', '\\\\ruta']) {
+  for (const t of ['/model gpt-6.3-astra', '  /goal terminar el taller', '', '   ', 'https://ejemplo.test/x', 'src/features/cabina/Taller.tsx', '\\\\ruta', 'arbrain\\src\\lib\\edicion.ts', 'C:\\Users\\Ana\\x.md', 'C:/Users/Ana/x.md']) {
     assert.equal(esTituloTecnico(t), true, t)
     assert.equal(tituloHumano(t, R), R)
   }

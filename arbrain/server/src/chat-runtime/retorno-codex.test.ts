@@ -7,12 +7,13 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const f = vi.hoisted(() => {
-  process.env.CLAUDECLAW_STORE_DIR = `/tmp/arbrain-retorno-store-${process.pid}`
+const f = await vi.hoisted(async () => {
+  const { tmpdir } = await import('node:os'), { join } = await import('node:path')
+  process.env.CLAUDECLAW_STORE_DIR = join(tmpdir(), `arbrain-retorno-store-${process.pid}`)
   return { conectar: vi.fn(), log: vi.fn(), sesiones: new Map<string, string>() }
 })
 vi.mock('../logger.js', () => ({ logger: { info: f.log, warn: f.log, error: f.log, debug: f.log } }))
@@ -36,9 +37,10 @@ import { puertoMotor, revisarSubagentes } from '../cabina/aviso-subagentes.js'
 import { leerRegistro, mutarRegistro, type Subagente } from '../cabina/cuerpo.js'
 import { ADAPTADORES } from '../cabina/harness/index.js'
 import { leerEstiloClaude } from '../cabina/harness/claude.js'
+import { tmpPrincipal } from '../cabina/rutas-so.js'
 
 const raiz = mkdtempSync(join(tmpdir(), 'retorno-codex-'))
-const cwd = `/tmp/arbrain-retorno-${process.pid}`
+const cwd = join(tmpPrincipal(), `arbrain-retorno-${process.pid}`)
 const antes = { env: { ...process.env }, opencode: ADAPTADORES.opencode }
 const id: TurnIdentity = { owner: 'persona-ficticia', account: 'yt', conversationId: 'sala-A', turnId: 'pedido' }
 const clave = `${id.owner}:${id.conversationId}::${id.account}`
@@ -46,15 +48,19 @@ const input: ChatJobInput = { message: 'Encárgalo y sigue conmigo.', source: 'd
   codexSelection: { model: 'gpt-sim', effort: 'medium', serviceTier: 'default' } }
 
 /** Primera línea del encargo: «<qué hace> [<compuerta>]». Con compuerta, el CLI espera a que exista ese archivo. */
-const CLI = `#!/bin/sh
-if [ "$1" = "--resume" ]; then S="$2"; shift 2; else S="s-$$"; fi
-echo '{"type":"system","subtype":"init","session_id":"'"$S"'"}'
-P=$(printf '%s' "$1" | head -1)
-QUE=$(printf '%s' "$P" | cut -d' ' -f1); PUERTA=$(printf '%s' "$P" | cut -s -d' ' -f2)
-[ -n "$PUERTA" ] && while [ ! -f "$PUERTA" ]; do sleep 0.05; done
-[ "$QUE" = "revienta" ] && { echo 'sin memoria' >&2; exit 3; }
-R="entrega de $QUE"; [ "$QUE" = "duda" ] && R="Hay dos rutas. ¿Uso la corta?"
-printf '{"type":"result","subtype":"success","session_id":"%s","result":"%s","usage":{"input_tokens":10,"output_tokens":5}}\\n' "$S" "$R"
+const CLI = `import { existsSync } from 'node:fs'
+const a = process.argv.slice(2)
+const reanuda = a[0] === '--resume'
+const S = reanuda ? a[1] : 's-' + process.pid
+console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: S }))
+const [QUE, PUERTA] = (reanuda ? a[2] : a[0]).split('\\n')[0].split(' ')
+const cerrar = () => {
+  if (PUERTA && !existsSync(PUERTA)) return setTimeout(cerrar, 50)
+  if (QUE === 'revienta') { process.stderr.write('sin memoria\\n'); process.exitCode = 3; return }
+  const R = QUE === 'duda' ? 'Hay dos rutas. ¿Uso la corta?' : 'entrega de ' + QUE
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', session_id: S, result: R, usage: { input_tokens: 10, output_tokens: 5 } }))
+}
+cerrar()
 `
 
 let db: Database.Database, j: ChatJournal, d: Despertadores, sim: AppServerSimulado, w: ChatSupervisor
@@ -63,13 +69,13 @@ let n = 0
 
 beforeAll(() => {
   mkdirSync(join(raiz, 'bin'), { recursive: true })
-  writeFileSync(join(raiz, 'bin', 'cli-retorno-falso'), CLI)
-  chmodSync(join(raiz, 'bin', 'cli-retorno-falso'), 0o755)
-  ADAPTADORES.opencode = { nombre: 'opencode', binario: 'cli-retorno-falso', modeloDefault: () => null, modeloOk: () => true, sesionPropia: false,
-    lanzar: p => [p.encargo], reanudar: p => ['--resume', p.sesion, p.texto], leerEvento: l => leerEstiloClaude(l, u => Number(u.input_tokens) + Number(u.output_tokens)), interactivo: s => ['--resume', s] }
+  const falso = join(raiz, 'bin', 'cli-retorno-falso.mjs')
+  writeFileSync(falso, CLI)
+  ADAPTADORES.opencode = { nombre: 'opencode', binario: 'node', modeloDefault: () => null, modeloOk: () => true, sesionPropia: false,
+    lanzar: p => [falso, p.encargo], reanudar: p => [falso, '--resume', p.sesion, p.texto],leerEvento: l => leerEstiloClaude(l, u => Number(u.input_tokens) + Number(u.output_tokens)), interactivo: s => ['--resume', s] }
 })
 beforeEach(() => {
-  Object.assign(process.env, { PATH: `${join(raiz, 'bin')}:${antes.env.PATH}`, ARBRAIN_CONFIG_DIR: join(raiz, `config-${++n}`), ARBRAIN_MOTOR_SOCK: join(raiz, 'sin-motor.sock'),
+  Object.assign(process.env, { ARBRAIN_CONFIG_DIR: join(raiz, `config-${++n}`), ARBRAIN_MOTOR_SOCK: join(raiz, 'sin-motor.sock'),
     ARBRAIN_REPO: join(raiz, 'sin-repo'), CABINA_MAX_SUBAGENTES: '8', CABINA_TOPE_TOKENS_DIA: 'off', CABINA_DELEGAR_MODO: 'sin-pantalla', ARBRAIN_JUEZ: '0' })
   delete process.env.ARBRAIN_CABINA_SCOPE
   f.sesiones.clear(); f.log.mockClear()
@@ -87,7 +93,7 @@ afterAll(() => {
   ADAPTADORES.opencode = antes.opencode
   for (const k of Object.keys(process.env)) if (!(k in antes.env)) delete process.env[k]
   Object.assign(process.env, antes.env)
-  for (const x of [raiz, cwd, `/tmp/arbrain-retorno-store-${process.pid}`]) rmSync(x, { recursive: true, force: true })
+  for (const x of [raiz, cwd, join(tmpdir(), `arbrain-retorno-store-${process.pid}`)]) rmSync(x, { recursive: true, force: true })
 })
 
 /** El proceso del servidor: base, vigía, pulso y supervisor. Volver a llamarlo es un reinicio sobre la misma base. */
